@@ -31,6 +31,24 @@ type UploadMode = 'html' | 'archive';
  * css / js，而那些文件不在这次上传里 ⇒ 同样是「上传成功、打开没样式」。
  * 那条由上传后的 `WebappMissingRefsNotice` 接住（服务端扫，**不阻断上传**）。
  */
+const EXTERNAL_IDENTITY_PROMPT = `请为我的 HTTPS 网页接入 ClassNode 探究空间的学生信息自动填入功能。
+在 iframe 内尽早监听 message。ClassNode 加载网页后会发送 { type: "classnode:identity-hello", version: 1 }。只接收直接父窗口的问候（event.source === window.parent），从浏览器给出的 HTTPS event.origin 取课堂来源。
+向 window.parent 发送 { type: "classnode:identity-request", version: 1, requestId }，精确使用上一步的来源作为目标。不要使用 "*"。每次握手生成新的 requestId。
+仅接收来自同一父窗口、同一来源且 requestId 匹配的 { type: "classnode:identity", version: 1, requestId, profile }。
+profile 可为 null，也可包含 name（姓名）和 studentNo（字符串学号，可能为 null）。只填入实际收到的字段，保留学号前导零。字段缺失、超时或直接打开网页时，保留手动输入流程。
+收到有效回应后移除监听并停止定时器。超时可重试一次。使用 textContent 或表单 value 显示数据。不要把学生信息写入网址、日志、分析平台或浏览器持久存储。此消息仅用于自动填入，不作为登录凭证。`;
+
+function PermissionSwitch({ label, enabled, onToggle }: { label: string; enabled: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className={styles.permissionSwitch} role="switch" aria-checked={enabled} onClick={onToggle}>
+      {label}
+      <span className={styles.switchState} aria-hidden="true">
+        {enabled ? '开启' : '关闭'}<span className={styles.switchTrack} />
+      </span>
+    </button>
+  );
+}
+
 export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary | null; onClose: () => void; onSaved: () => void }) {
   const editing = webapp !== null;
   const [replacing, setReplacing] = useState(false);
@@ -42,6 +60,8 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
   const [externalMode, setExternalMode] = useState(webapp?.externalMode === 'camera' ? 'embed' : webapp?.externalMode ?? 'link');
   const [cameraEnabled, setCameraEnabled] = useState(webapp?.cameraEnabled ?? webapp?.externalMode === 'camera');
   const [microphoneEnabled, setMicrophoneEnabled] = useState(webapp?.microphoneEnabled ?? false);
+  const [shareStudentName, setShareStudentName] = useState(webapp?.shareStudentName ?? false);
+  const [shareStudentNo, setShareStudentNo] = useState(webapp?.shareStudentNo ?? false);
   const [previewUrl, setPreviewUrl] = useState('');
   const [mode, setMode] = useState<UploadMode>('html');   // ★ 教师定的：左栏默认
   const [page, setPage] = useState<File | null>(null);    // 单 HTML
@@ -99,7 +119,9 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
       if (external && validUrl) {
         const payload = { name: name.trim(), externalUrl: validUrl, externalMode,
           cameraEnabled: externalMode === 'embed' && cameraEnabled,
-          microphoneEnabled: externalMode === 'embed' && microphoneEnabled };
+          microphoneEnabled: externalMode === 'embed' && microphoneEnabled,
+          shareStudentName: externalMode === 'embed' && shareStudentName,
+          shareStudentNo: externalMode === 'embed' && shareStudentNo };
         if (webapp) await api.updateWebapp(webapp.id, payload);
         else await api.createExternalWebapp(payload);
         onSaved();
@@ -164,17 +186,17 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
 
   return (
     <div className="modal-overlay">
-      <div className="modal-content teacher-dialog teacher-form-dialog webapp-form-modal" role="dialog" aria-modal="true" aria-labelledby="webapp-form-title" onClick={e => e.stopPropagation()} style={{ maxWidth: 620, padding: 0, borderRadius: 14 }}>
-        <div style={{ padding: '22px 24px 4px', background: '#f5f8fc', borderBottom: '1px solid var(--border)', position: 'relative' }}>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="关闭网页表单" style={{ position: 'absolute', top: 12, right: 12, width: 28, height: 28, borderRadius: 6, border: 'none', background: 'transparent', color: 'var(--text-muted, #64748b)', cursor: 'pointer', fontSize: '1rem', lineHeight: 1 }}>✕</button>
-          <h2 id="webapp-form-title" style={{ fontSize: '1rem', fontWeight: 700, margin: '0 0 2px' }}>{created ? '上传成功' : editing ? '编辑探究网页' : '添加探究网页'}</h2>
-          <p style={{ fontSize: "0.8125rem", color: 'var(--text-secondary)', margin: '0 0 12px' }}>
+      <div className={`modal-content teacher-dialog teacher-form-dialog webapp-form-modal ${styles.dialog}`} role="dialog" aria-modal="true" aria-labelledby="webapp-form-title" onClick={e => e.stopPropagation()}>
+        <div className={styles.dialogHeader}>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="关闭网页表单">✕</button>
+          <h2 id="webapp-form-title">{created ? '上传成功' : editing ? '编辑探究网页' : '添加探究网页'}</h2>
+          <p>
             {created ? `「${created.name}」已经可以用在课堂里了。` : editing ? '修改网页名称及打开设置。' : '上传静态网页，或添加已发布的应用链接。'}
           </p>
         </div>
 
         {created ? (
-          <div style={{ padding: '18px 24px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className={styles.dialogBody}>
             <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 10, padding: '12px 14px', fontSize: '0.813rem', color: '#065f46' }}>
               {replacing ? '网页已更新，课堂关联和权限已保留。' : <>入口是 <strong>{created.entryPath}</strong>。创建课堂时可以在「关联探究网页」里勾选它。</>}
             </div>
@@ -185,7 +207,8 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
             </div>
           </div>
         ) : (
-        <form onSubmit={handleSubmit} style={{ padding: '18px 24px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form onSubmit={handleSubmit} className={styles.form}>
+          <div className={styles.dialogBody}>
           <div className={styles.field}>
             <label htmlFor="webapp-name">网页名称 <span className={styles.required}>*</span></label>
             <input id="webapp-name" className="input" value={name} onChange={e => { setName(e.target.value); clearError('name'); }} placeholder="如：太阳系模拟实验"
@@ -203,28 +226,35 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
           )}
 
           {external ? (
+            <>
             <div className={styles.field}>
               <label htmlFor="webapp-external-url">应用发布链接 <span className={styles.required}>*</span></label>
               <input id="webapp-external-url" type="url" className="input" value={externalUrl} placeholder="https://…"
                 disabled={saving} aria-invalid={Boolean(fieldErrors.externalUrl)} maxLength={4096}
-                onChange={e => { setExternalUrl(e.target.value); setPreviewUrl(''); setCameraEnabled(false); setMicrophoneEnabled(false); clearError('externalUrl'); }} />
+                onChange={e => { setExternalUrl(e.target.value); setPreviewUrl(''); setCameraEnabled(false); setMicrophoneEnabled(false); setShareStudentName(false); setShareStudentNo(false); clearError('externalUrl'); }} />
               {fieldErrors.externalUrl && <FieldError message={fieldErrors.externalUrl} />}
-              <p className={styles.help}>填写学生可以访问的发布链接，勿粘贴带个人令牌的地址。建议先用未登录的浏览器检查。</p>
+              <p className={styles.help}>填写学生可以访问的发布链接，勿粘贴带个人令牌的地址。</p>
+            </div>
+            <div className={styles.field}>
               <label htmlFor="webapp-external-mode">学生打开方式</label>
               <select id="webapp-external-mode" className="input" value={externalMode} disabled={saving}
                 onChange={e => setExternalMode(e.target.value)}>
                 <option value="link">在新标签页打开</option>
                 <option value="embed">在课堂内嵌入</option>
               </select>
-              <p className={styles.help}>嵌入需要发布网站允许。申请摄像头或麦克风的外部网页需要加入服务端的媒体权限信任名单。</p>
+              {externalMode === 'embed' && <p className={styles.help}>嵌入需要发布网站允许。</p>}
+              <div className={styles.previewActions}>
               {validUrl && externalMode !== 'link' && <button type="button" className="btn btn-secondary"
+                aria-expanded={Boolean(previewUrl)}
                 onClick={() => setPreviewUrl(previewUrl ? '' : new URL(validUrl).origin === window.location.origin ? '' : validUrl)}>
-                {previewUrl ? '关闭预览' : '试预览嵌入'}
+                {previewUrl ? '关闭预览' : '预览嵌入'}
               </button>}
+              {validUrl && <a href={validUrl} target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a>}
+              </div>
               {previewUrl && externalMode !== 'link' && <iframe className={styles.externalPreview} title="外部网页嵌入预览"
                 src={previewUrl} sandbox={WEBAPP_IFRAME_SANDBOX} allow="camera 'none'; microphone 'none'; geolocation 'none'" referrerPolicy="no-referrer" />}
-              {validUrl && <a className={`btn btn-secondary ${styles.externalOpen}`} href={validUrl} target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a>}
             </div>
+            </>
           ) : editing && webapp && !replacing ? (
             <div className={styles.field}>
               <label htmlFor="webapp-entry">入口页面</label>
@@ -288,22 +318,29 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
           {!replacing && (!external || externalMode === 'embed') && (
             <fieldset className={styles.mediaPermissions} disabled={saving}>
               <legend>课堂内设备权限</legend>
-              <button type="button" className={styles.permissionSwitch} role="switch" aria-checked={cameraEnabled}
-                onClick={() => setCameraEnabled(enabled => !enabled)}>
-                允许摄像头 <span aria-hidden="true" />
-              </button>
-              <button type="button" className={styles.permissionSwitch} role="switch" aria-checked={microphoneEnabled}
-                onClick={() => setMicrophoneEnabled(enabled => !enabled)}>
-                允许麦克风 <span aria-hidden="true" />
-              </button>
-              <p className={styles.help}>学生需通过可信 HTTPS 进入课堂，并在浏览器中授权。修改后请刷新已打开的学生课堂页面。</p>
+              <PermissionSwitch label="允许摄像头" enabled={cameraEnabled} onToggle={() => setCameraEnabled(enabled => !enabled)} />
+              <PermissionSwitch label="允许麦克风" enabled={microphoneEnabled} onToggle={() => setMicrophoneEnabled(enabled => !enabled)} />
+              <p className={styles.help}>学生需通过可信 HTTPS 进入课堂，并在浏览器中授权。修改后请刷新学生课堂页面。{external && <>外链还需加入<a href="/teacher/settings/?tab=network#external-device-origins" target="_blank" rel="noreferrer">课堂连接中的设备权限信任名单</a>。</>}</p>
             </fieldset>
           )}
-          {fieldErrors.submit && <div role="alert" style={{ fontSize: '0.75rem', color: '#a85d5d' }}>{fieldErrors.submit}</div>}
-
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving} style={{ fontSize: "0.875rem", padding: '7px 18px' }}>取消</button>
-            <button type="submit" className="btn btn-primary" disabled={saving} style={{ fontSize: "0.875rem", padding: '7px 20px' }}>
+          {external && externalMode === 'embed' && (
+            <fieldset className={styles.mediaPermissions} disabled={saving}>
+              <legend>学生身份共享</legend>
+              <PermissionSwitch label="共享姓名" enabled={shareStudentName} onToggle={() => setShareStudentName(enabled => !enabled)} />
+              <PermissionSwitch label="共享学号" enabled={shareStudentNo} onToggle={() => setShareStudentNo(enabled => !enabled)} />
+              <p className={styles.help}>仅向此嵌入网页共享所选字段，用于自动填入学生信息。请为信任且确实需要的网页开启。</p>
+              <details className={styles.identityPrompt}>
+                <summary>查看网页制作提示词</summary>
+                <textarea className="input" rows={9} readOnly aria-label="网页制作提示词"
+                  onFocus={event => event.currentTarget.select()} value={EXTERNAL_IDENTITY_PROMPT} />
+              </details>
+            </fieldset>
+          )}
+          </div>
+          <div className={styles.dialogFooter}>
+            {fieldErrors.submit && <div role="alert" className={styles.submitError}>{fieldErrors.submit}</div>}
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>取消</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
               {saving ? '保存中...' : replacing ? '上传并替换' : editing ? '保存修改' : external ? '添加网页' : '上传网页'}
             </button>
           </div>

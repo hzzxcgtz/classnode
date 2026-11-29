@@ -10,9 +10,12 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
-import classroomRoutes from '../routes/classroom.js';
+import classroomRoutes, { classroomAccessGate } from '../routes/classroom.js';
 import { createTeacherSession, requireTeacher } from '../middleware/auth.js';
+import { createStudentToken } from '../middleware/student-auth.js';
 import webappRoutes from '../routes/webapps.js';
+import { lanHttpsAdminRoutes } from '../routes/lan-https.js';
+import { devicePermissionsPolicy, externalDeviceOrigins } from '../services/external-webapp-policy.js';
 
 /**
  * 创建课堂 / 保存课堂设置的**规则**：三件套（AI 智能体 / 探究网页 / 学习单）、
@@ -71,13 +74,14 @@ function teacherCookie(): string {
 }
 
 /** 起真实路由（真 prisma），返回 fetch 用的地址与 cookie。 */
-async function startServer(t: { after: (fn: () => void) => void }, prisma: PrismaClient) {
+async function startServer(t: { after: (fn: () => void) => void }, prisma: PrismaClient, enforceAccess = false) {
   const app = express();
   app.use(express.json());
   app.set('prisma', prisma);
   app.set('io', { to: () => ({ emit: () => {} }) });
-  app.use('/api/classroom', classroomRoutes);
+  app.use('/api/classroom', ...(enforceAccess ? [classroomAccessGate, classroomRoutes] : [classroomRoutes]));
   app.use('/api/webapps', requireTeacher, webappRoutes);
+  app.use('/api/lan-https', requireTeacher, lanHttpsAdminRoutes());
   const server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
@@ -94,6 +98,9 @@ async function startServer(t: { after: (fn: () => void) => void }, prisma: Prism
     put: send('PUT'),
     // GET 没有 body：包一层，免得每个调用点都要写个多余的 `undefined`。
     get: (pathname: string) => send('GET')(pathname, undefined),
+    studentGet: (pathname: string, token?: string) => fetch(`http://127.0.0.1:${port}${pathname}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }),
   };
 }
 
@@ -1168,6 +1175,64 @@ test('外部探究网页支持独立打开方式，并下发到课堂和小组',
   const changedUrl = await server.put(`/api/webapps/${webapp.id}`, { externalUrl: url });
   assert.equal(changedUrl.status, 200);
   assert.equal((await changedUrl.json()).externalMode, 'embed');
+
+  const settingsPath = '/api/lan-https/external-device-origins';
+  assert.equal((await server.studentGet(settingsPath)).status, 401);
+  assert.ok((await (await server.get(settingsPath)).json()).origins.includes('https://stu28-2.space.aiec.wflaiedu.com'));
+  assert.equal((await server.put(settingsPath, { origins: ['https://apps.example.invalid/demo'] })).status, 400);
+  const saved = await server.put(settingsPath, { origins: ['https://apps.example.invalid/', 'https://apps.example.invalid'] });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { origins: ['https://apps.example.invalid'] });
+  assert.deepEqual(await (await server.get(settingsPath)).json(), { origins: ['https://apps.example.invalid'] });
+  const byTeacher = await server.put(`/api/webapps/${webapp.id}`, { cameraEnabled: true });
+  assert.equal(byTeacher.status, 200);
+  assert.equal((await byTeacher.json()).cameraEnabled, true);
+  const origins = await externalDeviceOrigins(db.prisma);
+  assert.equal(devicePermissionsPolicy('/classroom/', origins, origins),
+    'camera=(self "https://apps.example.invalid"), microphone=(self "https://apps.example.invalid"), geolocation=()');
+  assert.equal((await server.put(settingsPath, { origins: [] })).status, 200);
+  const cleared = await externalDeviceOrigins(db.prisma);
+  assert.equal(devicePermissionsPolicy('/classroom/', cleared, cleared), 'camera=(self), microphone=(self), geolocation=()');
+  assert.equal((await server.put(`/api/webapps/${webapp.id}`, { cameraEnabled: true })).status, 400);
+});
+
+test('外部网页身份共享仅返回当前会话获授权的字段，并在地址改变后关闭共享', async t => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const { cls, student } = await seed(db.prisma, 0);
+  await db.prisma.student.update({ where: { id: student.id }, data: { studentNo: '001' } });
+  const server = await startServer(t, db.prisma, true);
+  const externalUrl = 'https://lab.example.invalid/demo';
+  const created = await server.post('/api/webapps/external', { name: '实验', externalUrl, externalMode: 'embed' });
+  assert.equal(created.status, 201);
+  const webapp = await created.json();
+  assert.equal(webapp.shareStudentName, false);
+  assert.equal(webapp.shareStudentNo, false);
+  const lesson = await server.post('/api/classroom/create', { title: '开课', classIds: [cls.id], webappIds: [webapp.id] });
+  assert.equal(lesson.status, 200);
+  const { id: classroomId } = await lesson.json();
+  const participant = await db.prisma.classroomStudent.findFirstOrThrow({ where: { classroomId, studentId: student.id } });
+  const token = createStudentToken(classroomId, participant.id);
+  const read = (participantId = participant.id, webappId = webapp.id) =>
+    `/api/classroom/${classroomId}/explore-identity?${new URLSearchParams({ participantId, webappId })}`;
+  assert.equal((await server.studentGet(read())).status, 401);
+  assert.equal((await server.studentGet(read(), token)).status, 403);
+  assert.equal((await server.put(`/api/webapps/${webapp.id}`, { externalMode: 'link', shareStudentNo: true })).status, 400);
+  assert.equal((await server.put(`/api/webapps/${webapp.id}`, { shareStudentNo: true })).status, 200);
+  assert.equal((await server.studentGet(read('different-participant'), token)).status, 403);
+  assert.equal((await server.studentGet(read(participant.id, 'different-webapp'), token)).status, 403);
+  const profile = await server.studentGet(read(), token);
+  assert.equal(profile.status, 200);
+  assert.equal(profile.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await profile.json(), { origin: 'https://lab.example.invalid', profile: { studentNo: '001' } });
+  const group = await db.prisma.classroomStudent.create({ data: { classroomId, type: 'group' } });
+  assert.equal((await server.studentGet(read(group.id), createStudentToken(classroomId, group.id))).status, 403);
+  await db.prisma.classroomModule.updateMany({ where: { classroomId, moduleKey: 'explorer' }, data: { state: 'hidden' } });
+  assert.equal((await server.studentGet(read(), token)).status, 403);
+  await db.prisma.classroomModule.updateMany({ where: { classroomId, moduleKey: 'explorer' }, data: { state: 'open' } });
+  const updated = await server.put(`/api/webapps/${webapp.id}`, { externalUrl: 'https://another.example.invalid/' });
+  assert.equal((await updated.json()).shareStudentNo, false);
+  assert.equal((await server.studentGet(read(), token)).status, 403);
 });
 
 test('编辑本地网页可分别开启设备权限，端口按网页保留', async t => {

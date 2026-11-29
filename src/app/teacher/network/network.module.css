@@ -68,6 +68,14 @@
 :global([data-settings-section='network']) .connection { margin-top:0; }
 
 .entryPanel { margin-bottom: 16px; padding-bottom: 20px; border: 1px solid #dbe3ed; border-radius: 18px; background: #fff; }
+.originsForm { display: grid; justify-items: start; gap: 9px; margin: 0 32px; color: #263b50; }
+.originsForm label { font-weight: 600; }
+.originsForm p { margin: 0; font-size: .86rem; }
+.originsForm p:where(:not(.error)) { color: #5e6d80; }
+.originsForm textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid #a7b7cb; border-radius: 10px; font: inherit; color: inherit; resize: vertical; }
+.originsForm textarea:focus-visible { outline: 2px solid #365f8d; outline-offset: 2px; }
+@media(max-width: 900px) { .originsForm { margin-inline: 24px; } }
+@media(max-width: 640px) { .originsForm { margin-inline: 20px; } }
 .guideDetails > summary { padding: 16px 24px; border-top: 1px solid #e3eaf1; color: #365f8d; font-weight: 600; cursor: pointer; }
 .windowsSetup { margin: 0 32px; padding: 4px 0 24px; }
 .windowsActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }

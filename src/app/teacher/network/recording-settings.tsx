@@ -9,6 +9,8 @@ import { IpadCertificateGuide } from './ipad-certificate-guide';
 
 type HttpsStatus = { enabled: boolean; running: boolean; busy: boolean; error: string; port: number; webappPort: number; root: { fingerprint: string; expiresAt: string } | null };
 type ServerInfo = { selectedIp: string; studentUrl: string; httpsSetupUrl: string };
+type ExternalDeviceSettings = { origins: string[] };
+const externalDeviceSettingsUrl = '/api/lan-https/external-device-origins';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${getApiBaseUrl()}${url}`, { credentials: 'include', ...options });
@@ -24,6 +26,11 @@ export function ClassroomConnectionSettings() {
   const [device, setDevice] = useState<'Windows' | 'iPad'>('Windows');
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
+  const [savedOrigins, setSavedOrigins] = useState<string | null>(null);
+  const [originDraft, setOriginDraft] = useState('');
+  const [savingOrigins, setSavingOrigins] = useState(false);
+  const [originError, setOriginError] = useState('');
+  const [originNotice, setOriginNotice] = useState('');
   const load = async () => {
     const [nextStatus, nextInfo] = await Promise.all([request<HttpsStatus>('/api/lan-https'), request<ServerInfo>('/api/server-info')]);
     setStatus(nextStatus); setInfo(nextInfo);
@@ -34,6 +41,33 @@ export function ClassroomConnectionSettings() {
       .catch(problem => { if (alive) setError(problem instanceof Error ? problem.message : '读取网络设置失败'); });
     return () => { alive = false; };
   }, []);
+  useEffect(() => {
+    let alive = true;
+    request<ExternalDeviceSettings>(externalDeviceSettingsUrl).then(({ origins }) => {
+      if (!alive) return;
+      const value = origins.join('\n');
+      setSavedOrigins(value);
+      setOriginDraft(value);
+    }).catch(problem => { if (alive) setOriginError(problem instanceof Error ? problem.message : '读取信任名单失败'); });
+    return () => { alive = false; };
+  }, []);
+  const saveOrigins = async () => {
+    if (savedOrigins === null || savingOrigins) return;
+    setSavingOrigins(true); setOriginError(''); setOriginNotice('');
+    try {
+      const { origins } = await request<ExternalDeviceSettings>(externalDeviceSettingsUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ origins: originDraft.split('\n').map(line => line.trim()).filter(Boolean) }),
+      });
+      const value = origins.join('\n');
+      setSavedOrigins(value);
+      setOriginDraft(value);
+      setOriginNotice('已保存。请刷新已打开的学生课堂页面。');
+    } catch (problem) {
+      setOriginError(problem instanceof Error ? problem.message : '保存信任名单失败');
+    } finally { setSavingOrigins(false); }
+  };
   const change = async (enabled: boolean) => {
     if (busy) return;
     setBusy(true); setError('');
@@ -80,6 +114,25 @@ export function ClassroomConnectionSettings() {
       </button>
     </section>
     {(error || status?.error) && <p className={styles.error} role="alert">{error || status?.error}</p>}
+    <section className={styles.entryPanel} id="external-device-origins" aria-labelledby="external-device-title">
+      <div className={styles.setupHeading}>
+        <h2 id="external-device-title">外链设备权限信任名单</h2>
+        <p>名单中的外链可在课堂内申请摄像头或麦克风。请只添加你信任的实验网站，并在对应的探究网页中开启所需权限。</p>
+      </div>
+      <form className={styles.originsForm} onSubmit={event => { event.preventDefault(); void saveOrigins(); }}>
+        <label htmlFor="external-device-addresses">允许的 HTTPS 来源</label>
+        <p id="external-device-hint">每行一个，填写协议、主机和端口，例如 https://192.168.6.130:8787。</p>
+        <textarea id="external-device-addresses" aria-describedby="external-device-hint" rows={4}
+          spellCheck={false} autoCapitalize="none" maxLength={6020} value={originDraft} disabled={savedOrigins === null || savingOrigins}
+          placeholder={savedOrigins === null && !originError ? '正在读取…' : 'https://192.168.6.130:8787'}
+          onChange={event => { setOriginDraft(event.target.value); setOriginNotice(''); setOriginError(''); }} />
+        <button className="btn btn-primary" type="submit" disabled={savedOrigins === null || savingOrigins || originDraft === savedOrigins}>
+          {savingOrigins ? '正在保存…' : '保存信任名单'}
+        </button>
+        {originError && <p className={styles.error} role="alert">{originError}</p>}
+        {originNotice && <p role="status">{originNotice}</p>}
+      </form>
+    </section>
     {info && (
       <section className={styles.entryPanel} aria-labelledby="student-entry-title">
         <div className={styles.setupHeading}>

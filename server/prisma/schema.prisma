@@ -325,6 +325,8 @@ model Webapp {
   externalMode String @default("link")
   cameraEnabled Boolean @default(false)
   microphoneEnabled Boolean @default(false)
+  shareStudentName Boolean @default(false)
+  shareStudentNo Boolean @default(false)
   mediaPort Int?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

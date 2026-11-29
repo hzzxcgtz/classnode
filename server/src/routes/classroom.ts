@@ -16,7 +16,7 @@ import { abortClassroomStreams, broadcastWebappDemand } from '../socket/index.js
 import type { WebappUsageRow } from '../socket/index.js';
 import { captureFieldsFromInput, DEFAULT_WEBAPP_CAPTURE, normalizeCaptureConfig } from '../services/webapp-capture.js';
 import { loadClassroomWebapps } from './webapps.js';
-import { EMPTY_GROUP_MATERIAL_VIEW, resolveGroupMaterialViews } from '../services/group-material-resolve.js';
+import { EMPTY_GROUP_MATERIAL_VIEW, resolveGroupMaterialViews, resolveParticipantWebappId } from '../services/group-material-resolve.js';
 import { studentAgentView } from '../services/agent-purpose.js';
 import { formatDuration } from '../services/worksheet-report.js';
 // ★ 2026-09-30：课堂级「逐题开放」。判据在那个服务里（含 `normalizeWorksheetOpen`），
@@ -39,9 +39,11 @@ export const classroomAccessGate: RequestHandler = (req, res, next) => {
   const student = getStudentSession(req);
   const message = req.path.match(/^\/([^/]+)\/student\/([^/]+)\/messages\/?$/);
   const notifications = req.path.match(/^\/([^/]+)\/notifications\/?$/);
+  const exploreIdentity = req.path.match(/^\/([^/]+)\/explore-identity\/?$/);
   if (req.method === 'GET' && student && (
     (message && student.classroomId === message[1] && student.studentId === message[2]) ||
-    (notifications && student.classroomId === notifications[1])
+    (notifications && student.classroomId === notifications[1]) ||
+    (exploreIdentity && student.classroomId === exploreIdentity[1])
   )) return next();
   requireTeacher(req, res, next);
 };
@@ -2062,6 +2064,39 @@ router.get('/history/all', async (req, res) => {
       res.status(500).json({ error: "获取在线状态失败" });
     }
   });
+
+router.get('/:id/explore-identity', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const session = getStudentSession(req);
+  const classroomId = req.params.id;
+  const deny = () => res.status(403).json({ error: '当前探究网页未获学生身份共享权限' });
+  if (!session || session.classroomId !== classroomId || session.studentId !== req.query.participantId) return deny();
+  try {
+    const prisma: PrismaClient = req.app.get('prisma');
+    const [participant, webappId] = await Promise.all([
+      prisma.classroomStudent.findFirst({
+        where: { id: session.studentId, classroomId, type: 'student',
+          classroom: { status: 'active', modules: { some: { moduleKey: 'explorer', state: 'open' } } } },
+        select: { student: { select: { name: true, studentNo: true, disabled: true } } },
+      }),
+      resolveParticipantWebappId(prisma, { classroomId, participantId: session.studentId }),
+    ]);
+    if (!participant?.student || participant.student.disabled || !webappId || webappId !== req.query.webappId) return deny();
+    const webapp = await prisma.webapp.findUnique({ where: { id: webappId }, select: {
+      externalUrl: true, externalMode: true, shareStudentName: true, shareStudentNo: true,
+    } });
+    if (!webapp?.externalUrl || !['embed', 'camera'].includes(webapp.externalMode)
+        || !(webapp.shareStudentName || webapp.shareStudentNo) || !getStudentSession(req)) return deny();
+    const target = new URL(webapp.externalUrl);
+    if (target.protocol !== 'https:' || target.username || target.password) return deny();
+    return res.json({ origin: target.origin, profile: {
+      ...(webapp.shareStudentName ? { name: participant.student.name } : {}),
+      ...(webapp.shareStudentNo ? { studentNo: participant.student.studentNo } : {}),
+    } });
+  } catch {
+    return res.status(500).json({ error: '无法读取当前学生身份' });
+  }
+});
 
 // 获取教师通知（学生端页面加载 / 重连时调用）
 router.get('/:id/notifications', async (req, res) => {

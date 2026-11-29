@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-import { classroomCameraPolicy, classroomMicrophonePolicy } from './server/src/services/external-webapp-policy';
+import { devicePermissionsPolicy } from './server/src/services/external-webapp-policy';
 
 const nextConfig: NextConfig = {
   output: 'export',
@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
       return [
         { source: '/:path*', headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
         { source: '/classroom', headers: [{ key: 'Permissions-Policy',
-          value: `camera=${classroomCameraPolicy('/classroom')}, microphone=${classroomMicrophonePolicy('/classroom')}, geolocation=()` }] },
+          value: devicePermissionsPolicy('/classroom') }] },
       ];
     },
   } : {}),

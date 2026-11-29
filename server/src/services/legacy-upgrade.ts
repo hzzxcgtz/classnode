@@ -134,6 +134,8 @@ export async function migrateLegacyDatabase(prisma: PrismaClient, backupDatabase
       for (const [name, sql] of [
         ['cameraEnabled', 'BOOLEAN NOT NULL DEFAULT false'],
         ['microphoneEnabled', 'BOOLEAN NOT NULL DEFAULT false'],
+        ['shareStudentName', 'BOOLEAN NOT NULL DEFAULT false'],
+        ['shareStudentNo', 'BOOLEAN NOT NULL DEFAULT false'],
         ['mediaPort', 'INTEGER'],
       ]) {
         if (!webappColumns.some(column => column.name === name)) {

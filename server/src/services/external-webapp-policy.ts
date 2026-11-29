@@ -1,4 +1,14 @@
+import type { PrismaClient } from '@prisma/client';
+
 const pilotOrigin = 'https://stu28-2.space.aiec.wflaiedu.com';
+export const externalDeviceOriginsKey = 'external-device-origins';
+export const classroomDocumentPath = /^\/classroom\/?$/;
+
+export function normalizeExternalDeviceOrigin(value: string): string | null {
+  const text = value.trim();
+  if (text.length > 300 || !/^https:\/\/[a-z0-9.:[\]-]+\/?$/i.test(text)) return null;
+  try { return new URL(text).origin; } catch { return null; }
+}
 
 export function trustedExternalCameraOrigins(raw = process.env.CLASSNODE_EXPLORE_CAMERA_ORIGINS): string[] {
   const values = raw === undefined ? [pilotOrigin] : raw.split(',');
@@ -12,8 +22,19 @@ export function trustedExternalCameraOrigins(raw = process.env.CLASSNODE_EXPLORE
   }))];
 }
 
-export function canUseExternalCamera(url: string): boolean {
-  return trustedExternalCameraOrigins().includes(new URL(url).origin);
+export async function externalDeviceOrigins(prisma: PrismaClient): Promise<string[]> {
+  const stored = await prisma.setting.findUnique({ where: { key: externalDeviceOriginsKey }, select: { value: true } });
+  return trustedExternalCameraOrigins(stored?.value);
+}
+
+export async function saveExternalDeviceOrigins(prisma: PrismaClient, origins: string[]): Promise<void> {
+  const value = origins.join(',');
+  const key = externalDeviceOriginsKey;
+  await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+}
+
+export function canUseExternalCamera(url: string, origins: readonly string[]): boolean {
+  return origins.includes(new URL(url).origin);
 }
 
 export function localCameraOrigin(host: string | undefined, port: number | undefined): string | undefined {
@@ -25,14 +46,15 @@ export function localCameraOrigin(host: string | undefined, port: number | undef
   } catch { return; }
 }
 
-export function classroomCameraPolicy(path: string, ...localOrigins: Array<string | undefined>): string {
-  if (!/^\/classroom\/?$/.test(path)) return '()';
-  const origins = trustedExternalCameraOrigins();
-  origins.push(...localOrigins.filter((origin): origin is string => Boolean(origin)));
-  return `(self${origins.map(origin => ` "${origin}"`).join('')})`;
+function classroomDevicePolicy(origins: Array<string | undefined>): string {
+  return `(self${[...new Set(origins.filter(Boolean))].map(origin => ` "${origin}"`).join('')})`;
 }
 
-export function classroomMicrophonePolicy(path: string, ...localOrigins: Array<string | undefined>): string {
-  if (!/^\/classroom\/?$/.test(path)) return '(self)';
-  return `(self${[...trustedExternalCameraOrigins(), ...localOrigins.filter(Boolean)].map(origin => ` "${origin}"`).join('')})`;
+export function devicePermissionsPolicy(
+  path: string,
+  cameraOrigins: Array<string | undefined> = [],
+  microphoneOrigins: Array<string | undefined> = [],
+): string {
+  if (!classroomDocumentPath.test(path)) return 'camera=(), microphone=(self), geolocation=()';
+  return `camera=${classroomDevicePolicy(cameraOrigins)}, microphone=${classroomDevicePolicy(microphoneOrigins)}, geolocation=()`;
 }

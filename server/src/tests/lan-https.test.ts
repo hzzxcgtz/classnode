@@ -15,7 +15,8 @@ import { installRequestSecurity, type OriginPolicy } from '../middleware/request
 import { createTeacherSession, requireTeacher } from '../middleware/auth.js';
 import { lanHttpsAdminRoutes, lanHttpsSetupRoutes } from '../routes/lan-https.js';
 import { createCameraWebappHost } from '../services/webapp-host.js';
-import { classroomCameraPolicy, classroomMicrophonePolicy, localCameraOrigin } from '../services/external-webapp-policy.js';
+import { windowsRootRemover } from '../services/windows-root-installer.js';
+import { devicePermissionsPolicy, localCameraOrigin, trustedExternalCameraOrigins } from '../services/external-webapp-policy.js';
 
 const listen = (server: http.Server, port = 0) => new Promise<number>(resolve => server.listen(port, '0.0.0.0', () => resolve((server.address() as { port: number }).port)));
 const freePort = async () => { const server = http.createServer(); const port = await listen(server); await new Promise<void>(resolve => server.close(() => resolve())); return port; };
@@ -68,7 +69,8 @@ test('the camera HTTPS origin serves only the approved upload and the classroom 
   const main = http.createServer((req, res) => {
     const origin = localCameraOrigin(req.headers.host, cameraPort);
     const microphone = localCameraOrigin(req.headers.host, microphonePort);
-    res.setHeader('Permissions-Policy', `camera=${classroomCameraPolicy(req.url ?? '', origin)}, microphone=${classroomMicrophonePolicy(req.url ?? '', microphone)}`);
+    const external = trustedExternalCameraOrigins();
+    res.setHeader('Permissions-Policy', devicePermissionsPolicy(req.url ?? '', [...external, origin], [...external, microphone]));
     res.end();
   });
   const web = http.createServer((_req, res) => res.end());
@@ -116,7 +118,7 @@ test('the camera HTTPS origin serves only the approved upload and the classroom 
   const classroom = await request(`${parent}/classroom/`, ca);
   assert.ok(classroom.headers['permissions-policy']?.includes(`"${experiment}"`));
   assert.ok(!classroom.headers['permissions-policy']?.includes(`:${webappHttpsPort}"`));
-  assert.equal((await request(`${parent}/teacher/`, ca)).headers['permissions-policy'], 'camera=(), microphone=(self)');
+  assert.equal((await request(`${parent}/teacher/`, ca)).headers['permissions-policy'], 'camera=(), microphone=(self), geolocation=()');
 });
 
 test('HTTPS shares HTTP app and Socket.IO, verifies trusted CA, serves isolated webapps and protected admin', async t => {
@@ -139,6 +141,8 @@ test('HTTPS shares HTTP app and Socket.IO, verifies trusted CA, serves isolated 
   t.after(async () => { manager.stop(); await new Promise<void>(resolve => sockets.close(() => resolve())); await new Promise<void>(resolve => web.close(() => resolve())); fs.rmSync(dir, { recursive: true, force: true }); });
   await manager.initialize(); assert.equal(fs.existsSync(path.join(dir, 'root.json')), false);
   assert.equal((await request(`http://127.0.0.1:${mainPort}/api/lan-https`, undefined)).status, 401);
+  const installerPath = '/api/lan-https/windows-installer';
+  assert.equal((await request(`http://127.0.0.1:${mainPort}${installerPath}`)).status, 401);
   await manager.setEnabled(true);
   const root = manager.certificate();
   const secured = `https://127.0.0.1:${httpsPort}`;
@@ -172,6 +176,27 @@ test('HTTPS shares HTTP app and Socket.IO, verifies trusted CA, serves isolated 
   assert.match(login.headers['set-cookie']![0], /Secure/);
   const cookie = login.headers['set-cookie']![0].split(';')[0];
   assert.equal((await request(`${secured}/api/lan-https`, root, { headers: { Cookie: cookie, Origin: secured } })).status, 200);
+  const installer = await request(`${secured}${installerPath}`, root, { headers: { Cookie: cookie, Origin: secured } });
+  assert.equal(installer.status, 200);
+  assert.equal(installer.headers['content-disposition'], 'attachment; filename="Install-ClassNode-HTTPS.cmd"');
+  assert.equal(installer.headers['cache-control'], 'no-store');
+  const certificate = new X509Certificate(root);
+  const embedded = installer.body.match(/set "CN_ROOT_DER=([A-Za-z0-9+/=]+)"/)?.[1];
+  assert.deepEqual(Buffer.from(embedded ?? '', 'base64'), certificate.raw);
+  const thumbprint = certificate.fingerprint.replaceAll(':', '');
+  for (const [script, operation, success] of [
+    [installer.body, 'addstore', '证书已安装并核对成功'],
+    [windowsRootRemover(root), 'delstore', '支点课堂证书已移除并核对成功'],
+  ]) {
+    assert.doesNotMatch(script, /[^\x00-\x7f]/);
+    const command = script.split('\r\n').find(line => line.includes('-EncodedCommand'));
+    assert.ok(command && command.length < 8000);
+    const payload = Buffer.from(command.split(' ').at(-1)!, 'base64').toString('utf16le');
+    assert.ok(payload.includes(thumbprint) && payload.includes("'Root', 'CurrentUser'"));
+    assert.ok(payload.includes(`-user -${operation} Root`) && payload.includes('$LASTEXITCODE -ne 0'));
+    assert.ok(payload.includes(success));
+    assert.doesNotMatch(payload, /PRIVATE KEY|192\.168\.1\.10|LocalMachine/);
+  }
   const plain = client(`http://127.0.0.1:${mainPort}`, { transports: ['websocket'], reconnection: false });
   const secure = client(secured, { transports: ['websocket'], ca: root, rejectUnauthorized: true, reconnection: false });
   t.after(() => { plain.disconnect(); secure.disconnect(); });
@@ -181,6 +206,7 @@ test('HTTPS shares HTTP app and Socket.IO, verifies trusted CA, serves isolated 
   plain.disconnect(); secure.disconnect();
   await manager.refresh(); assert.equal(manager.certificate(), root);
   await manager.setEnabled(false); assert.equal(manager.status().running, false);
+  assert.equal((await request(`http://127.0.0.1:${mainPort}${installerPath}`, undefined, { headers: { Cookie: cookie } })).status, 503);
   assert.equal((await request(`http://127.0.0.1:${mainPort}/api/echo`)).status, 200);
   await manager.setEnabled(true); assert.equal(manager.certificate(), root);
 });

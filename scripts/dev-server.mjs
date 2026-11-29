@@ -4,6 +4,11 @@ import { spawn } from 'node:child_process';
 import { root, requireRuntime } from './lib/project.mjs';
 
 requireRuntime();
+try {
+  process.loadEnvFile(path.join(root, 'server/.env.development.local'));
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 const require = createRequire(path.join(root, 'server/package.json'));
 const child = spawn(process.execPath, [require.resolve('tsx/cli'), 'watch', 'src/index.ts'], {
   cwd: path.join(root, 'server'),

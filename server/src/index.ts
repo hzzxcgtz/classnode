@@ -17,7 +17,7 @@ import { lanHttpsAdminRoutes, lanHttpsSetupRoutes } from './routes/lan-https.js'
 import './services/file-logger.js';
 
 import { DEFAULT_USAGE_ENDPOINT } from './services/usage-config.js';
-import { classroomCameraPolicy, classroomMicrophonePolicy, localCameraOrigin } from './services/external-webapp-policy.js';
+import { classroomDocumentPath, devicePermissionsPolicy, externalDeviceOrigins, localCameraOrigin } from './services/external-webapp-policy.js';
 import { UsageReporting } from './services/usage-reporting.js';
 
 import { resetSocketData, setupSocketHandlers } from './socket/index.js';
@@ -102,13 +102,18 @@ async function main() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
-    const media = req.secure ? publishedMedia : [];
-    const origins = (key: 'cameraEnabled' | 'microphoneEnabled') => media.filter(host => host[key])
-      .map(host => localCameraOrigin(req.headers.host, host.port));
-    const camera = classroomCameraPolicy(req.path, ...origins('cameraEnabled'));
-    const microphone = classroomMicrophonePolicy(req.path, ...origins('microphoneEnabled'));
-    res.setHeader('Permissions-Policy', `camera=${camera}, microphone=${microphone}, geolocation=()`);
-    next();
+    if (!classroomDocumentPath.test(req.path)) {
+      res.setHeader('Permissions-Policy', devicePermissionsPolicy(req.path));
+      return next();
+    }
+    void externalDeviceOrigins(prisma).then(external => {
+      const media = req.secure ? publishedMedia : [];
+      const origins = (key: 'cameraEnabled' | 'microphoneEnabled') => [
+        ...external, ...media.filter(host => host[key]).map(host => localCameraOrigin(req.headers.host, host.port)),
+      ];
+      res.setHeader('Permissions-Policy', devicePermissionsPolicy(req.path, origins('cameraEnabled'), origins('microphoneEnabled')));
+      next();
+    }, next);
   });
   app.use(express.json({ limit: '10mb' }));
   // API 中包含教师配置、学生名单和对话内容；避免浏览器或代理复用旧响应。

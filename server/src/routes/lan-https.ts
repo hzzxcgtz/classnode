@@ -1,12 +1,38 @@
 import { Router, static as serveStatic } from 'express';
+import type { PrismaClient } from '@prisma/client';
+import { externalDeviceOrigins, normalizeExternalDeviceOrigin, saveExternalDeviceOrigins } from '../services/external-webapp-policy.js';
 import { ipadGuideDirectory, ipadGuideSteps } from '../services/ipad-recording-guide.js';
 import type { LanHttps } from '../services/lan-https.js';
-
 import { windowsRootInstaller } from '../services/windows-root-installer.js';
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 export function lanHttpsAdminRoutes(): Router {
   const router = Router();
+  router.get('/external-device-origins', async (req, res, next) => {
+    try {
+      const prisma: PrismaClient = req.app.get('prisma');
+      return res.json({ origins: await externalDeviceOrigins(prisma) });
+    } catch (error) { next(error); }
+  });
+  router.put('/external-device-origins', async (req, res, next) => {
+    const values: unknown = req.body?.origins;
+    if (!Array.isArray(values) || values.length > 20) {
+      return res.status(400).json({ error: '最多可保存 20 个 HTTPS 来源' });
+    }
+    const origins = new Set<string>();
+    for (const [index, value] of values.entries()) {
+      const origin = typeof value === 'string' ? normalizeExternalDeviceOrigin(value) : null;
+      if (!origin) return res.status(400).json({ error: `第 ${index + 1} 个地址无效，请填写 HTTPS 协议、主机和端口` });
+      origins.add(origin);
+    }
+    const list = [...origins];
+    if (list.join(',').length > 3000) return res.status(400).json({ error: '信任名单的地址总长度超过限制' });
+    try {
+      const prisma: PrismaClient = req.app.get('prisma');
+      await saveExternalDeviceOrigins(prisma, list);
+      return res.json({ origins: list });
+    } catch (error) { next(error); }
+  });
   router.get('/', (req, res) => {
     const manager = req.app.get('lanHttps') as LanHttps | undefined;
     if (!manager) return res.status(503).json({ error: '网络服务正在初始化，请稍后刷新' });

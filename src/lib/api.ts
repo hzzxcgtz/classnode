@@ -268,6 +268,10 @@ export const api = {
       method: 'POST', body: JSON.stringify({ studentId, groupMemberId, switchMember }),
     }),
   getClassroomStudents: (id: string) => request<ClassroomStudentSummary[]>(`/api/classroom/${id}/students`),
+  getExploreIdentity: (classroomId: string, participantId: string, webappId: string, signal: AbortSignal) =>
+    request<{ origin: string; profile: { name?: string; studentNo?: string | null } }>(
+      `/api/classroom/${encodeURIComponent(classroomId)}/explore-identity?${new URLSearchParams({ participantId, webappId })}`,
+      { signal, cache: 'no-store' }, FORM_REQUEST_TIMEOUT_MS),
   getStudentMessages: (classroomId: string, studentId: string) =>
     request<ClassroomMessage[]>(`/api/classroom/${classroomId}/student/${studentId}/messages`),
   getTeacherNotifications: (classroomId: string, studentId?: string) =>
@@ -546,9 +550,9 @@ export const api = {
   createWebapp: (data: FormData) => formRequest<WebappUploadResult>('/api/webapps', 'POST', data),
   replaceWebapp: (id: string, data: FormData) => formRequest<WebappUploadResult>(`/api/webapps/${encodeURIComponent(id)}/replace`, 'POST', data),
   retryWebappMedia: (id: string) => request<WebappSummary>(`/api/webapps/${encodeURIComponent(id)}/retry-media`, { method: 'POST' }),
-  createExternalWebapp: (data: { name: string; externalUrl: string; externalMode?: string; cameraEnabled?: boolean; microphoneEnabled?: boolean }) =>
+  createExternalWebapp: (data: { name: string; externalUrl: string; externalMode?: string; cameraEnabled?: boolean; microphoneEnabled?: boolean; shareStudentName?: boolean; shareStudentNo?: boolean }) =>
     request<WebappSummary>('/api/webapps/external', { method: 'POST', body: JSON.stringify(data) }),
-  updateWebapp: (id: string, data: { name?: string; entryPath?: string; externalUrl?: string; externalMode?: string; cameraEnabled?: boolean; microphoneEnabled?: boolean }) =>
+  updateWebapp: (id: string, data: { name?: string; entryPath?: string; externalUrl?: string; externalMode?: string; cameraEnabled?: boolean; microphoneEnabled?: boolean; shareStudentName?: boolean; shareStudentNo?: boolean }) =>
     request<WebappSummary>(`/api/webapps/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteWebapp: (id: string) => request(`/api/webapps/${id}`, { method: 'DELETE' }),
   // 网页有**两条**关联路径：课堂级（`ClassroomWebapp`，标准/分组模式）与组级

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { PrismaClient, Prisma } from '@prisma/client';
+import { externalDeviceOriginsKey } from '../services/external-webapp-policy.js';
 import { hashPassword, isAcceptablePassword, SCRYPT_PREFIX, verifyPassword } from '../services/password-security.js';
 import {
   createTeacherSession,
@@ -213,6 +214,7 @@ router.put('/:key', async (req, res) => {
     const { key } = req.params;
     if (key === 'admin_password') return res.status(400).json({ error: '请使用修改密码接口' });
     if (key === 'lan-access') return res.status(400).json({ error: '局域网访问已改为始终开放' });
+    if (key === externalDeviceOriginsKey) return res.status(400).json({ error: '请在课堂连接设置中修改外链设备权限信任名单' });
     const value = typeof req.body?.value === 'string' ? req.body.value : '';
     const setting = await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
     if (key === 'bind-ip') req.app.get('io')?.emit('nic-changed', { ip: value });

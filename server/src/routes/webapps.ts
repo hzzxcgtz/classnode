@@ -1,4 +1,4 @@
-import { canUseExternalCamera } from '../services/external-webapp-policy.js';
+import { canUseExternalCamera, externalDeviceOrigins } from '../services/external-webapp-policy.js';
 import { Router } from 'express';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import type { Prisma, PrismaClient } from '@prisma/client';
@@ -419,6 +419,17 @@ function mediaSettings(body: Record<string, unknown>) {
   return settings;
 }
 
+function identitySharingSettings(body: Record<string, unknown>) {
+  const settings: { shareStudentName?: boolean; shareStudentNo?: boolean } = {};
+  for (const key of ['shareStudentName', 'shareStudentNo'] as const) {
+    if (!(key in body)) continue;
+    const value = body[key];
+    if (typeof value !== 'boolean') throw new UploadRejected('无效的学生身份共享设置');
+    settings[key] = value;
+  }
+  return settings;
+}
+
 export async function reserveMediaPort(prisma: PrismaClient, lastUsedPort = 41999) {
   const key = 'explore-media-port';
   const rows = await prisma.$queryRaw<{ port: number }[]>`
@@ -435,6 +446,8 @@ export async function reserveMediaPort(prisma: PrismaClient, lastUsedPort = 4199
 
 const PUBLIC_WEBAPP_SELECT = {
   ...CLASSROOM_WEBAPP_SELECT,
+  shareStudentName: true,
+  shareStudentNo: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -594,9 +607,9 @@ function normalizeExternalWebappUrl(value: unknown): string | null {
   }
 }
 
-function externalModeError(mode: unknown, url: string): string | null {
+function externalModeError(mode: unknown, url: string, origins: readonly string[]): string | null {
   if (mode !== 'link' && mode !== 'embed' && mode !== 'camera') return '无效的外部网页打开方式';
-  if (mode === 'camera' && !canUseExternalCamera(url)) return '该网址的来源未加入摄像头信任名单';
+  if (mode === 'camera' && !canUseExternalCamera(url, origins)) return '请先在「设置 → 课堂连接」将此来源加入外链设备权限信任名单';
   return null;
 }
 
@@ -607,18 +620,23 @@ router.post('/external', async (req, res) => {
   if (!name) return res.status(400).json({ error: '请输入网页名称' });
   if (!externalUrl) return res.status(400).json({ error: '请输入有效的 HTTPS 发布链接，网址中不能包含用户名或密码' });
   const externalMode = body.externalMode === undefined ? 'link' : body.externalMode;
-  const modeError = externalModeError(externalMode, externalUrl);
-  if (modeError) return res.status(400).json({ error: modeError });
   try {
     const prisma: PrismaClient = req.app.get('prisma');
+    const origins = await externalDeviceOrigins(prisma);
+    const modeError = externalModeError(externalMode, externalUrl, origins);
+    if (modeError) return res.status(400).json({ error: modeError });
     const flags = mediaSettings(body);
+    const identity = identitySharingSettings(body);
     const cameraEnabled = flags.cameraEnabled ?? externalMode === 'camera';
     const microphoneEnabled = flags.microphoneEnabled ?? false;
-    if ((cameraEnabled || microphoneEnabled) && (externalMode === 'link' || !canUseExternalCamera(externalUrl))) {
-      return res.status(400).json({ error: '外部网页须选择课堂内嵌入，且来源须加入媒体权限信任名单' });
+    if ((cameraEnabled || microphoneEnabled) && (externalMode === 'link' || !canUseExternalCamera(externalUrl, origins))) {
+      return res.status(400).json({ error: '请使用课堂内嵌入，并在「设置 → 课堂连接」将此来源加入外链设备权限信任名单' });
+    }
+    if (externalMode === 'link' && (identity.shareStudentName || identity.shareStudentNo)) {
+      return res.status(400).json({ error: '仅课堂内嵌外链可共享学生身份' });
     }
     const webapp = await prisma.webapp.create({
-      data: { name, entryPath: '', externalUrl, externalMode: externalMode as string, cameraEnabled, microphoneEnabled },
+      data: { name, entryPath: '', externalUrl, externalMode: externalMode as string, cameraEnabled, microphoneEnabled, ...identity },
       select: PUBLIC_WEBAPP_SELECT,
     });
     return res.status(201).json(webapp);
@@ -841,8 +859,9 @@ router.put('/:id', async (req, res) => {
     const existing = await prisma.webapp.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: '网页不存在' });
 
-    const data: { name?: string; entryPath?: string; externalUrl?: string; externalMode?: string;
-      cameraEnabled?: boolean; microphoneEnabled?: boolean } = {};
+    const data: Pick<Prisma.WebappUpdateInput, 'name' | 'entryPath'> &
+      { externalUrl?: string; externalMode?: string; cameraEnabled?: boolean; microphoneEnabled?: boolean;
+        shareStudentName?: boolean; shareStudentNo?: boolean } = {};
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.name === 'string' && body.name.trim()) data.name = body.name.trim().slice(0, 120);
 
@@ -852,16 +871,22 @@ router.put('/:id', async (req, res) => {
       if (!url) return res.status(400).json({ error: '请输入有效的 HTTPS 发布链接，网址中不能包含用户名或密码' });
       data.externalUrl = url;
     }
+    const origins = existing.externalUrl ? await externalDeviceOrigins(prisma) : [];
     if ('externalMode' in body) {
       const url = data.externalUrl ?? existing.externalUrl;
       if (!url) return res.status(400).json({ error: '仅外部网页可设置打开方式' });
-      const modeError = externalModeError(body.externalMode, url);
+      const modeError = externalModeError(body.externalMode, url, origins);
       if (modeError) return res.status(400).json({ error: modeError });
       data.externalMode = body.externalMode as string;
     } else if (data.externalUrl && data.externalUrl !== existing.externalUrl && existing.externalMode === 'camera') {
       data.externalMode = 'embed';
     }
     const flags = mediaSettings(body);
+    const identity = identitySharingSettings(body);
+    if ((!existing.externalUrl || (data.externalMode ?? existing.externalMode) === 'link')
+        && (identity.shareStudentName || identity.shareStudentNo)) {
+      return res.status(400).json({ error: '仅课堂内嵌外链可共享学生身份' });
+    }
     if (existing.externalUrl) {
       const url = typeof data.externalUrl === 'string' ? data.externalUrl : existing.externalUrl;
       const mode = data.externalMode ?? existing.externalMode;
@@ -869,13 +894,15 @@ router.put('/:id', async (req, res) => {
       if (url !== existing.externalUrl || mode === 'link') {
         flags.cameraEnabled ??= false;
         flags.microphoneEnabled ??= false;
+        identity.shareStudentName ??= false;
+        identity.shareStudentNo ??= false;
       }
-      if ((flags.cameraEnabled || flags.microphoneEnabled) && (mode === 'link' || !canUseExternalCamera(url))) {
-        return res.status(400).json({ error: '外部网页须选择课堂内嵌入，且来源须加入媒体权限信任名单' });
+      if ((flags.cameraEnabled || flags.microphoneEnabled) && (mode === 'link' || !canUseExternalCamera(url, origins))) {
+        return res.status(400).json({ error: '请使用课堂内嵌入，并在「设置 → 课堂连接」将此来源加入外链设备权限信任名单' });
       }
       if (flags.cameraEnabled === false && mode === 'camera') data.externalMode = 'embed';
     }
-    Object.assign(data, flags);
+    Object.assign(data, flags, identity);
     if (typeof body.entryPath === 'string' && body.entryPath.trim()) {
       if (existing.externalUrl) return res.status(400).json({ error: '外部网页没有本地入口文件' });
       const wanted = body.entryPath.trim();

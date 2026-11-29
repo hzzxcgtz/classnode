@@ -6,6 +6,7 @@ import type { Socket } from 'socket.io-client';
 import type { ClassroomWebappSummary } from '@/lib/types';
 import type { WebappDemand, WebappEvent } from '@/lib/socket-events';
 import { effectiveGroupWebapp } from '@/lib/classroom-material';
+import { api } from '@/lib/api';
 import { WEBAPP_IFRAME_SANDBOX } from '@/lib/webapp-sandbox';
 import { externalWebappHref } from '@/lib/external-webapp';
 import { MODULE_META } from '../module-meta';
@@ -110,8 +111,10 @@ export interface ExplorePanelProps extends ModulePanelProps {
  */
 export function ExplorePanel(props: ExplorePanelProps) {
   const webapp = effectiveGroupWebapp(props.classroom, props.session);
-  if (webapp?.externalUrl) return <ExternalExplorePanel key={webapp.id} webapp={webapp} active={props.active} />;
   const sessionKey = `${props.classroom?.id ?? ''}:${props.session?.id ?? ''}:${webapp?.id ?? ''}`;
+  if (webapp?.externalUrl) return <ExternalExplorePanel key={sessionKey} webapp={webapp} active={props.active}
+    classroomId={props.state === 'open' ? props.classroom?.id : undefined}
+    participantId={props.session?.participantType === 'student' ? props.session.id : undefined} />;
   return <LocalExplorePanel key={sessionKey} {...props} webapp={webapp} />;
 }
 
@@ -133,24 +136,57 @@ function LocalExplorePanel({ webapp, ...props }: ExplorePanelProps & { webapp: C
   return <ExplorePanelContent {...props} webapp={openedWebapp} />;
 }
 
-function EmbeddedWebapp({ href, name, active, needsCamera, needsMicrophone, keepMounted = false }: {
+function EmbeddedWebapp({ href, name, active, needsCamera, needsMicrophone, keepMounted = false, webappId, classroomId, participantId }: {
   href: string; name: string; active: boolean; needsCamera: boolean; needsMicrophone: boolean;
   keepMounted?: boolean;
+  webappId?: string; classroomId?: string; participantId?: string;
 }) {
-  const camera = needsCamera && window.isSecureContext ? new URL(href).origin : undefined;
-  const microphone = needsMicrophone && window.isSecureContext ? new URL(href).origin : undefined;
+  const origin = new URL(href).origin;
+  const camera = needsCamera && window.isSecureContext ? origin : undefined;
+  const microphone = needsMicrophone && window.isSecureContext ? origin : undefined;
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [armed, setArmed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [help, setHelp] = useState<'hidden' | 'available' | 'open'>('hidden');
-  const mounted = (!needsCamera && !needsMicrophone) || active || keepMounted;
+  const [loadFailed, setLoadFailed] = useState(false);
+  const mounted = (!webappId || armed) && ((!needsCamera && !needsMicrophone) || active || keepMounted);
   useEffect(() => {
-    if (!mounted) return;
-    // Cross-origin load events also fire on blocked embeds. Keep the recovery action available.
-    const timer = window.setTimeout(() => setHelp(current => current === 'hidden' ? 'available' : current), 8000);
-    return () => window.clearTimeout(timer);
-  }, [mounted, href, attempt]);
+    if (!webappId || !active) return;
+    const controller = new AbortController();
+    let pending = false;
+    const handleIdentityRequest = async (event: MessageEvent) => {
+      const frame = frameRef.current;
+      const source = frame?.contentWindow;
+      const message = event.data;
+      if (!source || event.source !== source || event.origin !== origin
+          || message?.type !== 'classnode:identity-request' || message.version !== 1
+          || typeof message.requestId !== 'string' || !message.requestId || message.requestId.length > 128
+          || pending) return;
+      const reply = { type: 'classnode:identity', version: 1, requestId: message.requestId };
+      pending = true;
+      try {
+        const result = classroomId && participantId
+          ? await api.getExploreIdentity(classroomId, participantId, webappId, controller.signal) : null;
+        if (controller.signal.aborted || frameRef.current !== frame) return;
+        source.postMessage({ ...reply, profile: result?.origin === origin ? result.profile : null }, origin);
+      } catch {
+        if (!controller.signal.aborted && frameRef.current === frame) {
+          source.postMessage({ ...reply, profile: null }, origin);
+        }
+      } finally {
+        pending = false;
+      }
+    };
+    window.addEventListener('message', handleIdentityRequest);
+    setArmed(true);
+    return () => {
+      controller.abort();
+      window.removeEventListener('message', handleIdentityRequest);
+    };
+  }, [active, origin, attempt, webappId, classroomId, participantId]);
   return (
     <div className={styles.panel}>
       {mounted && <iframe
+        ref={frameRef}
         key={`${href}:${attempt}`}
         src={href}
         title={name}
@@ -158,35 +194,37 @@ function EmbeddedWebapp({ href, name, active, needsCamera, needsMicrophone, keep
         sandbox={SANDBOX}
         allow={`camera ${camera ?? "'none'"}; microphone ${microphone ?? "'none'"}; geolocation 'none'`}
         referrerPolicy="no-referrer"
-        onError={() => setHelp('open')}
+        onLoad={event => {
+          if (webappId && active && window.location.protocol === 'https:') {
+            event.currentTarget.contentWindow?.postMessage({ type: 'classnode:identity-hello', version: 1 }, origin);
+          }
+        }}
+        onError={() => setLoadFailed(true)}
       />}
-      {mounted && help !== 'hidden' && (
+      {mounted && loadFailed && (
         <aside className={styles.embedRecovery} aria-label="网页加载帮助">
-          {help === 'available' ? (
-            <button type="button" onClick={() => setHelp('open')}>网页打不开？</button>
-          ) : (
-            <>
-              <p>如果网页空白或提示禁止嵌入，可以重试或在浏览器标签页中打开。</p>
-              <div>
-                <button type="button" onClick={() => { setHelp('hidden'); setAttempt(value => value + 1); }}>重试</button>
-                <a href={href} target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a>
-                <button type="button" onClick={() => setHelp('available')}>收起</button>
-              </div>
-            </>
-          )}
+          <p>网页加载失败，可以重试或在浏览器标签页中打开。</p>
+          <div>
+            <button type="button" onClick={() => { setLoadFailed(false); setAttempt(value => value + 1); }}>重试</button>
+            <a href={href} target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a>
+            <button type="button" onClick={() => setLoadFailed(false)}>关闭</button>
+          </div>
         </aside>
       )}
     </div>
   );
 }
 
-function ExternalExplorePanel({ webapp, active }: { webapp: ClassroomWebappSummary; active: boolean }) {
+function ExternalExplorePanel({ webapp, active, classroomId, participantId }: {
+  webapp: ClassroomWebappSummary; active: boolean; classroomId?: string; participantId?: string;
+}) {
   const href = externalWebappHref(webapp.externalUrl);
   const origin = href ? new URL(href).origin : undefined;
   const canEmbed = origin && typeof window !== 'undefined' && origin !== window.location.origin
     && (webapp.externalMode === 'embed' || webapp.externalMode === 'camera');
   if (canEmbed && href) {
     return <EmbeddedWebapp key={`${href}:${webapp.cameraEnabled}:${webapp.microphoneEnabled}`} href={href} name={webapp.name} active={active}
+      webappId={webapp.id} classroomId={classroomId} participantId={participantId}
       needsCamera={webapp.cameraEnabled ?? webapp.externalMode === 'camera'} needsMicrophone={webapp.microphoneEnabled ?? false} />;
   }
   return (

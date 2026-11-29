@@ -234,6 +234,8 @@ export interface WorksheetMaterialSummary {
  * `PUBLIC_WEBAPP_SELECT` 的子集，**没有任何磁盘路径字段**。
  */
 export interface WebappSummary extends ClassroomWebappSummary {
+  shareStudentName?: boolean;
+  shareStudentNo?: boolean;
   mediaStatus?: 'ready' | 'https-required' | 'port-unavailable';
   createdAt: string;
   updatedAt: string;

@@ -57,17 +57,17 @@ function Matrix({ rowLabel, colLabel, rows, cols, cells }: {
   }
   const max = Math.max(1, ...cells.map((cell) => cell.count));
   const at = (rowId: string, colId: string) => cells.filter((cell) => cell.rowId === rowId && cell.colId === colId)[0];
-  const shade = (count: number) => (count === 0 ? '#f8fafc' : `rgba(var(--primary-focus-rgb), ${(0.10 + (count / max) * 0.62).toFixed(2)})`);
+  const shade = (count: number) => (count === 0 ? '#f8fafc' : `rgba(44, 148, 151, ${(0.10 + (count / max) * 0.62).toFixed(2)})`);
   // ★ 行列合计（展示用）：教师要看的是「**这一条左项**有 12 人连错」，
   // 而不是逐个格子去加 —— 那是这张图最重要的一栏，而裸表里没有。
   const rowTotal = (rowId: string) => cells.filter((cell) => cell.rowId === rowId).reduce((sum, cell) => sum + cell.count, 0);
   const colTotal = (colId: string) => cells.filter((cell) => cell.colId === colId).reduce((sum, cell) => sum + cell.count, 0);
-  const th: React.CSSProperties = { padding: '6px 10px', fontSize: '0.75rem', fontWeight: 500, color: CHART.muted };
+  const th: React.CSSProperties = { padding: '10px 12px', fontSize: '0.75rem', fontWeight: 600, color: CHART.muted };
   const totalStyle: React.CSSProperties = { ...th, fontWeight: 700, color: CHART.ink, textAlign: 'center' };
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div className={styles.matrixSurface}>
       {/* 圆角格 + 2px 间隙（**不画网格线**）：表格线是数据录入的长相，间隙才是热力图的长相。 */}
-      <table style={{ borderCollapse: 'separate', borderSpacing: 2, fontSize: '0.813rem' }}>
+      <table style={{ borderCollapse: 'separate', borderSpacing: 4, width: '100%', fontSize: '0.813rem', fontVariantNumeric: 'tabular-nums' }}>
         <thead>
           <tr>
             <th style={{ ...th, textAlign: 'left' }}>{rowLabel} ＼ {colLabel}</th>
@@ -93,12 +93,12 @@ function Matrix({ rowLabel, colLabel, rows, cols, cells }: {
                 return (
                   <td key={col.id} title={`${row.text || row.id} → ${col.text || col.id}：${count} 人`}
                     style={{
-                      padding: '7px 10px', textAlign: 'center', borderRadius: 6, background: shade(count),
+                      padding: '10px 12px', textAlign: 'center', borderRadius: 7, background: shade(count),
                       color: count > 0 ? CHART.ink : CHART.faint, fontWeight: count > 0 ? 700 : 400,
                       // 正确答案那一格加**绿框**（不靠深浅 —— 深浅已经用在人数上了）。
                       boxShadow: cell?.correct ? `inset 0 0 0 2px ${CHART.correct}` : undefined,
                     }}>
-                    {count || '·'}
+                    {count}
                   </td>
                 );
               })}

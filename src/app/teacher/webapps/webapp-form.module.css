@@ -1,5 +1,5 @@
 .fileInput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.dropZone { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 20px; border: 1.5px dashed #b4c6dc; border-radius: 12px; background: #f8fafd; color: #355a83; cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
+.dropZone { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 16px; border: 1.5px dashed #b4c6dc; border-radius: 12px; background: #f8fafd; color: #355a83; cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
 .dropZone:hover, .dragging { background: #eef5fd; border-color: #416da0; }
 .dropZone:focus-visible { outline: 3px solid #9fc3ec; outline-offset: 3px; }
 .dropZone:disabled { opacity: .6; cursor: wait; }
@@ -62,19 +62,6 @@
 
 .submitError { flex-basis: 100%; font-size: .8125rem; color: var(--danger); }
 
-.sourceOptions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.sourceOptions button[aria-pressed='true'],
-.sourceOptions button[aria-checked='true'] {
-  background: var(--primary-tint);
-  border-color: var(--primary);
-  color: var(--primary-dark);
-}
-
 .field {
   display: grid;
   gap: 8px;
@@ -130,55 +117,15 @@
 .identityPrompt summary { cursor: pointer; color: var(--primary); }
 .identityPrompt textarea { width: 100%; margin-top: 8px; resize: vertical; }
 
-.permissionSwitch {
-  display: flex;
-  align-items: center;
+.mediaPermissions .permissionSwitch {
   justify-content: space-between;
-  gap: 8px;
   min-height: 44px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #f6f8fa;
+  padding-inline: 4px;
   color: var(--text);
-  font: inherit;
-  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 500;
 }
-
-.switchState {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  color: #536276;
-  font-size: .75rem;
-  font-weight: 650;
-}
-
-.switchTrack {
-  width: 34px;
-  height: 20px;
-  padding: 2px;
-  border-radius: 999px;
-  background: #d4dde7;
-}
-
-.switchTrack::before {
-  display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 1px #8d9aad;
-  content: '';
-}
-
-.permissionSwitch[aria-checked='true'] { background: #edf8f2; border-color: #88b6a2; }
-.permissionSwitch[aria-checked='true'] .switchState { color: #156146; }
-.permissionSwitch[aria-checked='true'] .switchTrack { background: #217353; }
-.permissionSwitch[aria-checked='true'] .switchTrack::before { transform: translateX(14px); box-shadow: none; }
-.permissionSwitch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.permissionSwitch:disabled { opacity: 0.6; cursor: wait; }
+.permissionSwitch input:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 @media (max-width: 440px) {
   .dialogBody, .dialogFooter { padding-inline: 15px; }

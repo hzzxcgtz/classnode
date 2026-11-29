@@ -6,9 +6,10 @@ import { PromptText } from '@/lib/worksheet-prompt-text';
 import type { Bar as Count, QuestionDistribution } from './worksheet-question-stats';
 import { selectionRate, combinationSlices } from './question-option-distribution-data';
 import { CHART, VerdictDonut } from './question-stats-charts';
+import { categoryColor } from './question-chart-palette';
 import styles from './question-type-distributions.module.css';
 
-const COLORS = ['#5b83a5', '#85a4bd', '#abc0d0', '#c7d6e0', '#dbe5ed', '#edf1f5'];
+
 function useChartAnimation() {
   const [animate, setAnimate] = useState(false);
   useEffect(() => {
@@ -22,18 +23,19 @@ function useChartAnimation() {
 
 export function BlankDistribution({ blanks, total, unit }: { blanks: Extract<QuestionDistribution, {kind:'blanks'}>['blanks']; total: number; unit: string }) {
   return <div className={styles.blocks}>{blanks.map(blank => {
-    const slices = combinationSlices(blank.bars, total, '其他答案', '留空');
+    const slices = combinationSlices(blank.bars, total, blank.distinct > blank.bars.length ? '其他写法或留空' : '留空', '留空');
     return <div className={styles.blank} key={blank.label}>
       <div className={styles.heading}><strong>{blank.label}</strong><small>{blank.distinct} 种写法 · 已交 {total} {unit}</small></div>
-      <div className={styles.shareTrack} aria-label={`${blank.label}答案占比`}>
-        {slices.map((slice,index) => <span key={slice.label} style={{width:`${total ? slice.count / total * 100 : 0}%`,background:COLORS[index % COLORS.length]}} title={`${slice.label}：${slice.count}${unit}`} />)}
-      </div>
-      <ul className={styles.answers}>{slices.map((slice,index) => <li key={slice.label}><i style={{background:COLORS[index % COLORS.length]}} /><span><PromptText text={slice.label} placeholder="留空" /></span><strong>{slice.count} {unit}</strong><small>{selectionRate(slice.count,total)}%</small></li>)}</ul>
+      {!slices.length && <p>暂无文字或选词可统计。</p>}
+      {slices.length > 0 && <div className={styles.shareTrack} aria-label={`${blank.label}答案占比`}>
+        {slices.map((slice,index) => <span key={slice.label} style={{width:`${total ? slice.count / total * 100 : 0}%`,background:categoryColor(index).ink}} title={`${slice.label}：${slice.count}${unit}`} />)}
+      </div>}
+      <ul className={styles.answers}>{slices.map((slice,index) => <li key={slice.label}><i style={{background:categoryColor(index).ink}} /><span><PromptText text={slice.label} placeholder="留空" /></span><strong>{slice.count} {unit}</strong><small>{selectionRate(slice.count,total)}%</small></li>)}</ul>
     </div>;
   })}</div>;
 }
 
-export function OrderDistribution({ positions, orders, total, unit }: { positions: Array<{index:number;hits:number}>; orders: readonly Count[]; total:number;unit:string }) {
+export function OrderDistribution({ positions, orders, total, unit }: { positions: Array<{index:number;hits:number}>; orders: readonly (Count & { steps: string[] })[]; total:number;unit:string }) {
   const animate = useChartAnimation();
   const data = positions.map(position=>({label:`第${position.index+1}位`,rate:selectionRate(position.hits,total),hits:position.hits}));
   return <div className={styles.blocks}>
@@ -43,14 +45,14 @@ export function OrderDistribution({ positions, orders, total, unit }: { position
           <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{fontSize:12,fill:CHART.muted}} />
           <YAxis domain={[0,100]} ticks={[0,50,100]} width={36} axisLine={false} tickLine={false} tick={{fontSize:12,fill:CHART.faint}} tickFormatter={value=>`${value}%`} />
           <Tooltip formatter={(value)=>[`${value}%`,'位置命中率']} />
-          <Line type="linear" dataKey="rate" stroke="#648ba9" strokeWidth={2} dot={{r:5,fill:'#648ba9',stroke:'#fff',strokeWidth:2}} isAnimationActive={animate} animationDuration={600} />
+          <Line type="linear" dataKey="rate" stroke={categoryColor(3).ink} strokeWidth={2} dot={{r:5,fill:categoryColor(3).ink,stroke:'#fff',strokeWidth:2}} isAnimationActive={animate} animationDuration={600} />
         </LineChart></ResponsiveContainer>
       </div>
       <div className={styles.positions}>{data.map(item=><span key={item.label}>{item.label} <b>{item.hits}/{total}</b> {unit}</span>)}</div>
     </div>}
     {orders.length>0 && <div><div className={styles.heading}><strong>常见排序路径</strong><small>前三种，不代表全部作答</small></div>
-      <ol className={styles.paths}>{orders.map(order=><li key={order.label}>
-        <div className={styles.pathSteps}>{order.label.split(' → ').map((step,index)=><span key={index}><small>{index+1}</small><PromptText text={step} placeholder="未填写" /></span>)}</div>
+      <ol className={styles.paths}>{orders.map(order=><li key={JSON.stringify(order.steps)}>
+        <div className={styles.pathSteps}>{order.steps.map((step,index)=><span key={index}><small style={{ background: categoryColor(index).track, color: categoryColor(index).ink }}>{index+1}</small><PromptText text={step} placeholder="未填写" /></span>)}</div>
         <strong>{order.count} {unit} <small>{selectionRate(order.count,total)}%</small></strong>
       </li>)}</ol>
     </div>}

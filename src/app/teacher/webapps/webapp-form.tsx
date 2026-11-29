@@ -40,12 +40,10 @@ profile 可为 null，也可包含 name（姓名）和 studentNo（字符串学�
 
 function PermissionSwitch({ label, enabled, onToggle }: { label: string; enabled: boolean; onToggle: () => void }) {
   return (
-    <button type="button" className={styles.permissionSwitch} role="switch" aria-checked={enabled} onClick={onToggle}>
-      {label}
-      <span className={styles.switchState} aria-hidden="true">
-        {enabled ? '开启' : '关闭'}<span className={styles.switchTrack} />
-      </span>
-    </button>
+    <label className={`worksheet-editor-drawing-switch ${styles.permissionSwitch}`}>
+      <span>{label}</span>
+      <input type="checkbox" role="switch" checked={enabled} onChange={onToggle} />
+    </label>
   );
 }
 
@@ -217,11 +215,14 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
           </div>
 
           {!editing && (
-            <div className={styles.sourceOptions} role="group" aria-label="网页来源">
+            <div className={styles.field}>
+              <span className={styles.fieldLabel} id="webapp-source-label">网页来源</span>
+              <div className="purpose-segmented-control" role="group" aria-labelledby="webapp-source-label">
               {([['upload', '上传网页'], ['external', '外部链接']] as const).map(([value, label]) => (
-                <button key={value} type="button" className="btn btn-secondary" aria-pressed={source === value} disabled={saving}
+                <button key={value} type="button" className={source === value ? 'is-selected' : ''} aria-pressed={source === value} disabled={saving}
                   onClick={() => { setSource(value); setFieldErrors({}); }}>{label}</button>
               ))}
+              </div>
             </div>
           )}
 
@@ -279,16 +280,16 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
               {replacing && <p className={styles.help}>已打开的学生页面继续使用原版。新打开或刷新页面时使用新版，课堂关联和设备权限会保留。</p>}
               <div className={styles.field}>
                 <div className={styles.fieldLabel}>网页文件 <span className={styles.required}>*</span></div>
-                <div role="radiogroup" aria-label="上传方式" className={styles.sourceOptions}>
-{([['html', '单个 HTML 文件（推荐）'], ['archive', '上传压缩包']] as Array<[UploadMode, string]>).map(([value, label]) => (
-                    <button key={value} type="button" className="btn btn-secondary" role="radio" aria-checked={mode === value}
+                <div role="group" aria-label="上传方式" className="purpose-segmented-control">
+                  {([['html', '单个 HTML'], ['archive', '压缩包']] as const).map(([value, label]) => (
+                    <button key={value} type="button" className={mode === value ? 'is-selected' : ''} aria-pressed={mode === value}
                       disabled={saving} onClick={() => { setMode(value); clearError('file'); }}>
                       {label}
                     </button>
                   ))}
                 </div>
 
-<input ref={fileInput} type="file" accept=".html,.htm,.zip,.rar,.7z" aria-label="选择网页或压缩包" className={styles.fileInput} disabled={saving}
+<input ref={fileInput} type="file" accept={mode === 'html' ? '.html,.htm' : '.zip,.rar,.7z'} tabIndex={-1} aria-label="选择网页或压缩包" className={styles.fileInput} disabled={saving}
   onChange={e => { selectFile(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
 <button type="button" className={`${styles.dropZone} ${dragging ? styles.dragging : ''}`} disabled={saving}
   onClick={() => fileInput.current?.click()}
@@ -296,9 +297,9 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
   onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
   onDrop={e => { e.preventDefault(); setDragging(false); selectFile(Array.from(e.dataTransfer.files)); }}>
   <span className={styles.uploadIcon}><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></svg></span>
-  <strong>{dragging ? '松开即可选择文件' : selectedFile ? selectedFile.name : '拖拽网页或压缩包到这里'}</strong>
+  <strong>{dragging ? '松开即可选择文件' : selectedFile ? selectedFile.name : mode === 'html' ? '拖入 HTML 文件' : '拖入网页压缩包'}</strong>
   <span>{selectedFile ? `${(selectedFile.size / 1024 / 1024).toFixed(2)} MB · 点击或拖入文件以更换` : '也可以点击选择文件'}</span>
-  <small>HTML / HTM · ZIP / RAR / 7Z</small>
+  <small>{mode === 'html' ? 'HTML / HTM' : 'ZIP / RAR / 7Z'}</small>
 </button>
 <p className={styles.help}>{mode === 'html' ? '单个 HTML 适合样式与脚本内嵌的网页。含图片、CSS、JS 等独立资源时，请将整个网页文件夹打包上传。' : '压缩包保留网页目录结构，支持包含图片、CSS、JS 等资源。默认自动查找 index.html。'}</p>
                 {fieldErrors.file && <FieldError message={fieldErrors.file} />}

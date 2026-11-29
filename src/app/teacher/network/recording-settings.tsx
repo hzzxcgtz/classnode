@@ -27,6 +27,7 @@ export function ClassroomConnectionSettings() {
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const [savedOrigins, setSavedOrigins] = useState<string | null>(null);
+  const [editingOrigins, setEditingOrigins] = useState(false);
   const [originDraft, setOriginDraft] = useState('');
   const [savingOrigins, setSavingOrigins] = useState(false);
   const [originError, setOriginError] = useState('');
@@ -63,6 +64,7 @@ export function ClassroomConnectionSettings() {
       const value = origins.join('\n');
       setSavedOrigins(value);
       setOriginDraft(value);
+      setEditingOrigins(false);
       setOriginNotice('已保存。请刷新已打开的学生课堂页面。');
     } catch (problem) {
       setOriginError(problem instanceof Error ? problem.message : '保存信任名单失败');
@@ -116,22 +118,42 @@ export function ClassroomConnectionSettings() {
     {(error || status?.error) && <p className={styles.error} role="alert">{error || status?.error}</p>}
     <section className={styles.entryPanel} id="external-device-origins" aria-labelledby="external-device-title">
       <div className={styles.setupHeading}>
-        <h2 id="external-device-title">外链设备权限信任名单</h2>
-        <p>名单中的外链可在课堂内申请摄像头或麦克风。请只添加你信任的实验网站，并在对应的探究网页中开启所需权限。</p>
+        <div className={styles.originsHeader}>
+          <h2 id="external-device-title">外链设备权限信任名单</h2>
+          {!editingOrigins && savedOrigins !== null && <button type="button" className="btn btn-secondary"
+            onClick={() => { setOriginDraft(savedOrigins); setEditingOrigins(true); setOriginNotice(''); }}>
+            {savedOrigins ? '编辑名单' : '添加来源'}
+          </button>}
+        </div>
+        <p>在这里添加受信任的网站，再到对应的探究网页开启摄像头或麦克风权限。</p>
       </div>
-      <form className={styles.originsForm} onSubmit={event => { event.preventDefault(); void saveOrigins(); }}>
-        <label htmlFor="external-device-addresses">允许的 HTTPS 来源</label>
-        <p id="external-device-hint">每行一个，填写协议、主机和端口，例如 https://192.168.6.130:8787。</p>
-        <textarea id="external-device-addresses" aria-describedby="external-device-hint" rows={4}
-          spellCheck={false} autoCapitalize="none" maxLength={6020} value={originDraft} disabled={savedOrigins === null || savingOrigins}
-          placeholder={savedOrigins === null && !originError ? '正在读取…' : 'https://192.168.6.130:8787'}
-          onChange={event => { setOriginDraft(event.target.value); setOriginNotice(''); setOriginError(''); }} />
-        <button className="btn btn-primary" type="submit" disabled={savedOrigins === null || savingOrigins || originDraft === savedOrigins}>
-          {savingOrigins ? '正在保存…' : '保存信任名单'}
-        </button>
+      <div className={styles.originsForm}>
+        {editingOrigins ? (
+          <form className={styles.originsEditor} onSubmit={event => { event.preventDefault(); void saveOrigins(); }}>
+            <label htmlFor="external-device-addresses">允许的 HTTPS 来源</label>
+            <p id="external-device-hint">每行填写一个 HTTPS 来源，可包含端口。删除某行并保存，即可移除该来源。</p>
+            <textarea id="external-device-addresses" autoFocus aria-describedby="external-device-hint" rows={4}
+              spellCheck={false} autoCapitalize="none" maxLength={6020} value={originDraft} disabled={savingOrigins}
+              placeholder="https://192.168.6.130:8787"
+              onChange={event => { setOriginDraft(event.target.value); setOriginError(''); }} />
+            <div className={styles.originsActions}>
+              <button type="button" className="btn btn-secondary" disabled={savingOrigins}
+                onClick={() => { setEditingOrigins(false); setOriginError(''); }}>取消</button>
+              <button className="btn btn-primary" type="submit" disabled={savingOrigins || originDraft === savedOrigins}>
+                {savingOrigins ? '正在保存…' : '保存名单'}
+              </button>
+            </div>
+          </form>
+        ) : savedOrigins ? (
+          <ul className={styles.originsList} aria-label="已信任的 HTTPS 来源">
+            {savedOrigins.split('\n').map(origin => <li key={origin}>
+              <IconShieldCheck size={18} stroke={1.7} aria-hidden="true" /><span>{origin}</span>
+            </li>)}
+          </ul>
+        ) : !originError && <p>{savedOrigins === null ? '正在读取信任名单…' : '尚未添加受信任的网站。'}</p>}
         {originError && <p className={styles.error} role="alert">{originError}</p>}
         {originNotice && <p role="status">{originNotice}</p>}
-      </form>
+      </div>
     </section>
     {info && (
       <section className={styles.entryPanel} aria-labelledby="student-entry-title">

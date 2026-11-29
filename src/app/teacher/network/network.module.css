@@ -69,6 +69,13 @@
 
 .entryPanel { margin-bottom: 16px; padding-bottom: 20px; border: 1px solid #dbe3ed; border-radius: 18px; background: #fff; }
 .originsForm { display: grid; justify-items: start; gap: 9px; margin: 0 32px; color: #263b50; }
+.originsHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.originsList { box-sizing: border-box; width: 100%; margin: 0; padding: 0 14px; list-style: none; background: #f5f8fb; border-radius: 10px; }
+.originsList li { display: flex; align-items: center; gap: 10px; padding: 12px 0; font-size: .9rem; overflow-wrap: anywhere; }
+.originsList li + li { border-top: 1px solid var(--border); }
+.originsList svg { flex: none; color: #527198; }
+.originsEditor { display: grid; width: 100%; gap: 8px; }
+.originsActions { display: flex; justify-content: flex-end; gap: 8px; }
 .originsForm label { font-weight: 600; }
 .originsForm p { margin: 0; font-size: .86rem; }
 .originsForm p:where(:not(.error)) { color: #5e6d80; }

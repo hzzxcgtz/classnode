@@ -18,6 +18,8 @@ import { canvasRegionStats, type Bar, type QuestionDistribution, type QuestionSt
 import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
 import { RatingDistributionTable } from './rating-distribution';
 import { RatingTileResult } from './rating-tile-result';
+import { BlankDistribution, OrderDistribution } from './question-type-distributions';
+import { OptionDistribution } from './question-option-distribution';
 import { OpinionCloud } from './opinion-cloud';
 import styles from './collection-results.module.css';
 import boardStyles from './question-stats-overlay.module.css';
@@ -157,17 +159,14 @@ export function CollectionResults({ node, stats, rows, unit, rewardStyle, analys
           </section>)}
         </div>}
         {view === 'distribution' && !canvas && submitted.length > 0 && <>
-          <div className={`${styles.distributionHeading} ${node.type === 'rating' ? styles.ratingDistributionHeading : ''}`}>
-            {distribution?.kind === 'order' && <h4>最常见的排序组合</h4>}
-            <p>{node.type === 'rating' ? '各维度按实际评价人数计算，未评价不计入平均值。' : <>按已提交的 {stats.submitted} {unit}计算比例{isMultipleChoice(node) ? '，多选题各项独立统计' : ''}</>}</p>
-          </div>
+          {distribution?.kind === 'rating' && <div className={`${styles.distributionHeading} ${styles.ratingDistributionHeading}`}>
+            <p>各维度按实际评价人数计算，未评价不计入平均值。</p>
+          </div>}
           {distribution?.kind === 'rating' && <RatingDistributionTable rewardStyle={rewardStyle} data={distribution} max={ratingConfig(node.data).maxStars} unit={unit} />}
-          {distribution?.kind === 'options' && <Bars bars={distribution.bars} total={stats.submitted} unit={unit} />}
-          {distribution?.kind === 'order' && <Bars bars={distribution.topOrders} total={stats.submitted} unit={unit} />}
-          {distribution?.kind === 'blanks' && distribution.blanks.map(blank => <section key={blank.label}>
-            <h4>{blank.label}</h4>
-            {blank.bars.length ? <Bars bars={blank.bars} total={stats.submitted} unit={unit} /> : <p>暂无文字或选词可统计。</p>}
-          </section>)}
+          {distribution?.kind === 'options' && <OptionDistribution bars={distribution.bars} combos={distribution.combos} total={stats.submitted}
+            multiple={isMultipleChoice(node)} showCorrect={false} unit={unit} />}
+          {distribution?.kind === 'order' && <OrderDistribution positions={[]} orders={distribution.topOrders} total={stats.submitted} unit={unit} />}
+          {distribution?.kind === 'blanks' && <BlankDistribution blanks={distribution.blanks} total={stats.submitted} unit={unit} />}
           {(distribution?.kind === 'match' || distribution?.kind === 'categorize') && renderMatrix(distribution)}
         </>}
         {view === 'cloud' && <>

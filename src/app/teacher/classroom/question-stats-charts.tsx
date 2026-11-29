@@ -173,7 +173,7 @@ export function HeatLegend({ max, unit }: { max: number; unit: string }) {
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: "0.75rem", color: CHART.faint }}>
       <span>少</span>
       {[0.1, 0.28, 0.46, 0.64].map((alpha) => (
-        <span key={alpha} style={{ width: 14, height: 14, borderRadius: 4, background: `rgba(var(--primary-focus-rgb), ${alpha})` }} />
+        <span key={alpha} style={{ width: 14, height: 14, borderRadius: 4, background: `rgba(44, 148, 151, ${alpha})` }} />
       ))}
       <span>多</span>
       <span style={{ marginLeft: 4 }}>（最多 {max} {unit}）</span>

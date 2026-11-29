@@ -303,3 +303,5 @@
 .metric .rewardMetricValue { display: flex; align-items: center; gap: 4px; }
 .rewardMetricValue > span { display: inline-flex; align-items: center; }
 .metric .rewardMetricValue span { margin-left: 0; }
+
+.matrixSurface { min-width: 0; max-width: 100%; overflow-x: auto; padding: 6px; border: 1px solid #d7e3ec; border-radius: 14px; background: #fff; }

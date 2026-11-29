@@ -2,6 +2,8 @@ import { Router, static as serveStatic } from 'express';
 import { ipadGuideDirectory, ipadGuideSteps } from '../services/ipad-recording-guide.js';
 import type { LanHttps } from '../services/lan-https.js';
 
+import { windowsRootInstaller } from '../services/windows-root-installer.js';
+
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 export function lanHttpsAdminRoutes(): Router {
   const router = Router();
@@ -9,6 +11,19 @@ export function lanHttpsAdminRoutes(): Router {
     const manager = req.app.get('lanHttps') as LanHttps | undefined;
     if (!manager) return res.status(503).json({ error: '网络服务正在初始化，请稍后刷新' });
     res.json(manager.status());
+  });
+  router.get('/windows-installer', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const manager = req.app.get('lanHttps') as LanHttps | undefined;
+    if (!manager?.status().running) return res.status(503).json({ error: '请先启用学生课堂 HTTPS' });
+    try {
+      const script = windowsRootInstaller(manager.certificate());
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', 'attachment; filename="Install-ClassNode-HTTPS.cmd"');
+      return res.send(Buffer.from(script, 'ascii'));
+    } catch {
+      return res.status(500).json({ error: '无法生成安装脚本，请检查当前 ClassNode 根证书' });
+    }
   });
   router.post('/', async (req, res) => {
     if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled 必须是布尔值' });

@@ -117,8 +117,10 @@
 .identityPrompt summary { cursor: pointer; color: var(--primary); }
 .identityPrompt textarea { width: 100%; margin-top: 8px; resize: vertical; }
 
+.deviceError { grid-column: 1 / -1; }
 .mediaPermissions .permissionSwitch {
-  justify-content: space-between;
+  justify-self: start;
+  gap: 10px;
   min-height: 44px;
   padding-inline: 4px;
   color: var(--text);
@@ -131,3 +133,24 @@
   .dialogBody, .dialogFooter { padding-inline: 15px; }
   .mediaPermissions { grid-template-columns: 1fr; }
 }
+
+.trustPanel {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(380px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  margin: auto;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 48px rgb(31 50 70 / 18%);
+}
+.trustPanel[open] { display: grid; gap: 10px; }
+.trustPanel::backdrop { background: rgb(30 44 60 / 30%); }
+.trustPanel h3 { margin: 0; color: var(--text); font-size: .9375rem; }
+.trustPanel code { color: #345778; font-size: .875rem; overflow-wrap: anywhere; }
+.trustPanel p { margin: 0; color: #53667a; font-size: .8125rem; line-height: 1.6; }
+.trustActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 4px; }

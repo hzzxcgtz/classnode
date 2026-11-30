@@ -14,6 +14,23 @@ export function lanHttpsAdminRoutes(): Router {
       return res.json({ origins: await externalDeviceOrigins(prisma) });
     } catch (error) { next(error); }
   });
+  router.post('/external-device-origins', async (req, res, next) => {
+    const origin = typeof req.body?.origin === 'string' && normalizeExternalDeviceOrigin(req.body.origin);
+    if (!origin) return res.status(400).json({ error: '请输入有效的 HTTPS 来源' });
+    try {
+      const prisma: PrismaClient = req.app.get('prisma');
+      const origins = await prisma.$transaction(async tx => {
+        const list = await externalDeviceOrigins(tx);
+        if (list.includes(origin)) return list;
+        const updated = [...list, origin];
+        if (updated.length > 20 || updated.join(',').length > 3000) return null;
+        await saveExternalDeviceOrigins(tx, updated);
+        return updated;
+      });
+      if (!origins) return res.status(400).json({ error: '信任名单已达到数量或长度上限，请在课堂连接设置中整理名单。' });
+      return res.json({ origins });
+    } catch (error) { next(error); }
+  });
   router.put('/external-device-origins', async (req, res, next) => {
     const values: unknown = req.body?.origins;
     if (!Array.isArray(values) || values.length > 20) {

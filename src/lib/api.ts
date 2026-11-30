@@ -122,6 +122,10 @@ async function formRequest<T>(path: string, method: 'POST' | 'PUT', body: FormDa
 }
 
 export const api = {
+  getExternalDeviceOrigins: () => request<{ origins: string[] }>('/api/lan-https/external-device-origins', {}, FORM_REQUEST_TIMEOUT_MS),
+  addExternalDeviceOrigin: (origin: string) => request<{ origins: string[] }>('/api/lan-https/external-device-origins', {
+    method: 'POST', body: JSON.stringify({ origin }),
+  }, FORM_REQUEST_TIMEOUT_MS),
   transcribeRecording:(url:string,create=false)=>request<{result:{text:string;createdAt:string}|null}>('/api/speech/transcription',{method:'POST',body:JSON.stringify({url,create})},100000),
   getTranscriptionConfig:()=>request<{credentialId:string;enabled:boolean}>('/api/speech/transcription-config'),
   saveTranscriptionConfig:(credentialId:string,enabled:boolean)=>request('/api/speech/transcription-config',{method:'PUT',body:JSON.stringify({credentialId,enabled})}),

@@ -68,12 +68,17 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
   const [entryPath, setEntryPath] = useState(webapp?.entryPath ?? '');
   const [entries, setEntries] = useState<string[]>([]);
   const [entriesError, setEntriesError] = useState('');
+  const [trustRequest, setTrustRequest] = useState<{ origin: string; device: 'camera' | 'microphone' } | null>(null);
+  const [checkingOrigin, setCheckingOrigin] = useState(false);
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
   const [deps, setDeps] = useState<{ count: number; files: string[] } | null>(null);
   /** 上传成功后停在弹窗里展示外部依赖提醒用的；非 null 时表单主体换成结果面板。 */
   const [created, setCreated] = useState<WebappUploadResult | null>(null);
+  const trustDialog = useRef<HTMLDialogElement>(null);
+  const permissionTrigger = useRef<HTMLElement | null>(null);
+  const locked = saving || checkingOrigin || trustRequest !== null;
   const savingRef = useRef(false);
 
   // 改入口要能看到「包里有哪些 HTML 可选」。拉不到就退化成只读展示（不阻断改名）。
@@ -87,10 +92,22 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
   }, [editing, webapp]);
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !saving) onClose(); };
+    if (!trustRequest || !trustDialog.current) return;
+    const dialog = trustDialog.current;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      permissionTrigger.current?.focus();
+    };
+  }, [trustRequest]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !locked) onClose();
+    };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, saving]);
+  }, [onClose, locked]);
 
   const clearError = (field: string) => setFieldErrors(prev => {
     const next = { ...prev };
@@ -98,9 +115,53 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
     return next;
   });
 
+  const toggleDevice = async (device: 'camera' | 'microphone') => {
+    if (locked) return;
+    const camera = device === 'camera';
+    const enabled = camera ? cameraEnabled : microphoneEnabled;
+    const setEnabled = camera ? setCameraEnabled : setMicrophoneEnabled;
+    if (enabled || !external) {
+      setEnabled(!enabled);
+      return;
+    }
+    if (!validUrl) {
+      setFieldErrors(prev => ({ ...prev, externalUrl: '请先填写有效的 HTTPS 发布链接' }));
+      document.getElementById('webapp-external-url')?.focus();
+      return;
+    }
+    permissionTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const origin = new URL(validUrl).origin;
+    setCheckingOrigin(true);
+    clearError('device');
+    try {
+      const { origins } = await api.getExternalDeviceOrigins();
+      if (!origins.includes(origin)) {
+        setTrustRequest({ origin, device });
+        return;
+      }
+      setEnabled(true);
+    } catch (error) {
+      setFieldErrors(prev => ({ ...prev, device: error instanceof Error ? error.message : '信任名单读取或保存失败，请重试。' }));
+    } finally { setCheckingOrigin(false); }
+  };
+
+  const confirmTrust = async () => {
+    if (!trustRequest || checkingOrigin) return;
+    setCheckingOrigin(true);
+    clearError('device');
+    try {
+      await api.addExternalDeviceOrigin(trustRequest.origin);
+      if (trustRequest.device === 'camera') setCameraEnabled(true);
+      else setMicrophoneEnabled(true);
+      setTrustRequest(null);
+    } catch (error) {
+      setFieldErrors(prev => ({ ...prev, device: error instanceof Error ? error.message : '添加失败，请重试。' }));
+    } finally { setCheckingOrigin(false); }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (savingRef.current) return;
+    if (savingRef.current || locked) return;
     const errors: Record<string, string> = {};
     if (!name.trim()) errors.name = '请输入网页名称';
     if (external) {
@@ -171,7 +232,7 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const selectFile = (files: File[]) => {
-    if (savingRef.current) return;
+    if (savingRef.current || locked) return;
     if (files.length !== 1) { setFieldErrors(prev => ({ ...prev, file: '请一次选择一个 HTML 文件或网页压缩包' })); return; }
     const file = files[0];
     const nextMode = /\.html?$/i.test(file.name) ? 'html' : /\.(zip|rar|7z)$/i.test(file.name) ? 'archive' : null;
@@ -186,7 +247,7 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
     <div className="modal-overlay">
       <div className={`modal-content teacher-dialog teacher-form-dialog webapp-form-modal ${styles.dialog}`} role="dialog" aria-modal="true" aria-labelledby="webapp-form-title" onClick={e => e.stopPropagation()}>
         <div className={styles.dialogHeader}>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="关闭网页表单">✕</button>
+          <button type="button" onClick={onClose} disabled={locked} aria-label="关闭网页表单">✕</button>
           <h2 id="webapp-form-title">{created ? '上传成功' : editing ? '编辑探究网页' : '添加探究网页'}</h2>
           <p>
             {created ? `「${created.name}」已经可以用在课堂里了。` : editing ? '修改网页名称及打开设置。' : '上传静态网页，或添加已发布的应用链接。'}
@@ -219,8 +280,8 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
               <span className={styles.fieldLabel} id="webapp-source-label">网页来源</span>
               <div className="purpose-segmented-control" role="group" aria-labelledby="webapp-source-label">
               {([['upload', '上传网页'], ['external', '外部链接']] as const).map(([value, label]) => (
-                <button key={value} type="button" className={source === value ? 'is-selected' : ''} aria-pressed={source === value} disabled={saving}
-                  onClick={() => { setSource(value); setFieldErrors({}); }}>{label}</button>
+                <button key={value} type="button" className={source === value ? 'is-selected' : ''} aria-pressed={source === value} disabled={locked}
+                  onClick={() => { if (source !== value) { setCameraEnabled(false); setMicrophoneEnabled(false); } setSource(value); setFieldErrors({}); }}>{label}</button>
               ))}
               </div>
             </div>
@@ -231,14 +292,14 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
             <div className={styles.field}>
               <label htmlFor="webapp-external-url">应用发布链接 <span className={styles.required}>*</span></label>
               <input id="webapp-external-url" type="url" className="input" value={externalUrl} placeholder="https://…"
-                disabled={saving} aria-invalid={Boolean(fieldErrors.externalUrl)} maxLength={4096}
+                disabled={locked} aria-invalid={Boolean(fieldErrors.externalUrl)} maxLength={4096}
                 onChange={e => { setExternalUrl(e.target.value); setPreviewUrl(''); setCameraEnabled(false); setMicrophoneEnabled(false); setShareStudentName(false); setShareStudentNo(false); clearError('externalUrl'); }} />
               {fieldErrors.externalUrl && <FieldError message={fieldErrors.externalUrl} />}
               <p className={styles.help}>填写学生可以访问的发布链接，勿粘贴带个人令牌的地址。</p>
             </div>
             <div className={styles.field}>
               <label htmlFor="webapp-external-mode">学生打开方式</label>
-              <select id="webapp-external-mode" className="input" value={externalMode} disabled={saving}
+              <select id="webapp-external-mode" className="input" value={externalMode} disabled={locked}
                 onChange={e => setExternalMode(e.target.value)}>
                 <option value="link">在新标签页打开</option>
                 <option value="embed">在课堂内嵌入</option>
@@ -260,11 +321,11 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
             <div className={styles.field}>
               <label htmlFor="webapp-entry">入口页面</label>
               {entries.length > 0 ? (
-                <select id="webapp-entry" className="input" value={entryPath} onChange={e => setEntryPath(e.target.value)} disabled={saving}>
+                <select id="webapp-entry" className="input" value={entryPath} onChange={e => setEntryPath(e.target.value)} disabled={locked}>
                   {entries.map(entry => <option key={entry} value={entry}>{entry}</option>)}
                 </select>
               ) : (
-                <input id="webapp-entry" className="input" value={entryPath} onChange={e => setEntryPath(e.target.value)} disabled={saving} />
+                <input id="webapp-entry" className="input" value={entryPath} onChange={e => setEntryPath(e.target.value)} disabled={locked} />
               )}
               <p className={styles.help}>
                 {entriesError
@@ -273,7 +334,7 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
                     ? `这个网页包里有 ${entries.length} 个 HTML，选哪个作为学生打开时的首页。`
                     : '这个网页包里没有可选的 HTML。'}
               </p>
-              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setReplacing(true)}>替换网页文件</button>
+              <button type="button" className="btn btn-secondary" disabled={locked} onClick={() => setReplacing(true)}>替换网页文件</button>
             </div>
           ) : (
             <>
@@ -283,15 +344,15 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
                 <div role="group" aria-label="上传方式" className="purpose-segmented-control">
                   {([['html', '单个 HTML'], ['archive', '压缩包']] as const).map(([value, label]) => (
                     <button key={value} type="button" className={mode === value ? 'is-selected' : ''} aria-pressed={mode === value}
-                      disabled={saving} onClick={() => { setMode(value); clearError('file'); }}>
+                      disabled={locked} onClick={() => { setMode(value); clearError('file'); }}>
                       {label}
                     </button>
                   ))}
                 </div>
 
-<input ref={fileInput} type="file" accept={mode === 'html' ? '.html,.htm' : '.zip,.rar,.7z'} tabIndex={-1} aria-label="选择网页或压缩包" className={styles.fileInput} disabled={saving}
+<input ref={fileInput} type="file" accept={mode === 'html' ? '.html,.htm' : '.zip,.rar,.7z'} tabIndex={-1} aria-label="选择网页或压缩包" className={styles.fileInput} disabled={locked}
   onChange={e => { selectFile(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
-<button type="button" className={`${styles.dropZone} ${dragging ? styles.dragging : ''}`} disabled={saving}
+<button type="button" className={`${styles.dropZone} ${dragging ? styles.dragging : ''}`} disabled={locked}
   onClick={() => fileInput.current?.click()}
   onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDragging(true); }}
   onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
@@ -310,22 +371,43 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
               {mode === 'archive' && (
                 <div className={styles.field}>
                   <label htmlFor="webapp-entry-hint">入口文件（选填）</label>
-                  <input id="webapp-entry-hint" className="input" value={entryHint} onChange={e => setEntryHint(e.target.value)} placeholder="例如 index.html" disabled={saving} />
+                  <input id="webapp-entry-hint" className="input" value={entryHint} onChange={e => setEntryHint(e.target.value)} placeholder="例如 index.html" disabled={locked} />
                 </div>
               )}
             </>
           )}
 
           {!replacing && (!external || externalMode === 'embed') && (
-            <fieldset className={styles.mediaPermissions} disabled={saving}>
+            <fieldset className={styles.mediaPermissions} disabled={locked}>
               <legend>课堂内设备权限</legend>
-              <PermissionSwitch label="允许摄像头" enabled={cameraEnabled} onToggle={() => setCameraEnabled(enabled => !enabled)} />
-              <PermissionSwitch label="允许麦克风" enabled={microphoneEnabled} onToggle={() => setMicrophoneEnabled(enabled => !enabled)} />
+              <PermissionSwitch label="允许摄像头" enabled={cameraEnabled} onToggle={() => void toggleDevice('camera')} />
+              <PermissionSwitch label="允许麦克风" enabled={microphoneEnabled} onToggle={() => void toggleDevice('microphone')} />
+              {checkingOrigin && !trustRequest && <p role="status" className={styles.help}>正在检查设备权限信任名单…</p>}
+              {!trustRequest && fieldErrors.device && <div className={styles.deviceError}><FieldError message={fieldErrors.device} /></div>}
               <p className={styles.help}>学生需通过可信 HTTPS 进入课堂，并在浏览器中授权。修改后请刷新学生课堂页面。{external && <>外链还需加入<a href="/teacher/settings/?tab=network#external-device-origins" target="_blank" rel="noreferrer">课堂连接中的设备权限信任名单</a>。</>}</p>
             </fieldset>
           )}
+          {trustRequest && (
+            <dialog ref={trustDialog} className={styles.trustPanel} aria-labelledby="trust-source-title" aria-describedby="trust-origin trust-note"
+              onCancel={event => {
+                event.preventDefault();
+                if (!checkingOrigin) { setTrustRequest(null); clearError('device'); }
+              }}>
+              <h3 id="trust-source-title">信任此网站并开启{trustRequest.device === 'camera' ? '摄像头' : '麦克风'}？</h3>
+              <code id="trust-origin">{trustRequest.origin}</code>
+              <p id="trust-note">确认后，此来源将立即加入课堂信任名单。即使取消编辑，来源也会保留。</p>
+              {fieldErrors.device && <FieldError message={fieldErrors.device} />}
+              <div className={styles.trustActions}>
+                <button autoFocus type="button" className="btn btn-secondary" disabled={checkingOrigin}
+                  onClick={() => { setTrustRequest(null); clearError('device'); }}>取消</button>
+                <button type="button" className="btn btn-primary" disabled={checkingOrigin} onClick={() => void confirmTrust()}>
+                  {checkingOrigin ? '正在添加…' : '信任并开启'}
+                </button>
+              </div>
+            </dialog>
+          )}
           {external && externalMode === 'embed' && (
-            <fieldset className={styles.mediaPermissions} disabled={saving}>
+            <fieldset className={styles.mediaPermissions} disabled={locked}>
               <legend>学生身份共享</legend>
               <PermissionSwitch label="共享姓名" enabled={shareStudentName} onToggle={() => setShareStudentName(enabled => !enabled)} />
               <PermissionSwitch label="共享学号" enabled={shareStudentNo} onToggle={() => setShareStudentNo(enabled => !enabled)} />
@@ -340,8 +422,8 @@ export function WebappForm({ webapp, onClose, onSaved }: { webapp: WebappSummary
           </div>
           <div className={styles.dialogFooter}>
             {fieldErrors.submit && <div role="alert" className={styles.submitError}>{fieldErrors.submit}</div>}
-            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>取消</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={locked}>取消</button>
+            <button type="submit" className="btn btn-primary" disabled={locked}>
               {saving ? '保存中...' : replacing ? '上传并替换' : editing ? '保存修改' : external ? '添加网页' : '上传网页'}
             </button>
           </div>

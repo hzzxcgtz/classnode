@@ -22,12 +22,12 @@ export function trustedExternalCameraOrigins(raw = process.env.CLASSNODE_EXPLORE
   }))];
 }
 
-export async function externalDeviceOrigins(prisma: PrismaClient): Promise<string[]> {
+export async function externalDeviceOrigins(prisma: Pick<PrismaClient, 'setting'>): Promise<string[]> {
   const stored = await prisma.setting.findUnique({ where: { key: externalDeviceOriginsKey }, select: { value: true } });
   return trustedExternalCameraOrigins(stored?.value);
 }
 
-export async function saveExternalDeviceOrigins(prisma: PrismaClient, origins: string[]): Promise<void> {
+export async function saveExternalDeviceOrigins(prisma: Pick<PrismaClient, 'setting'>, origins: string[]): Promise<void> {
   const value = origins.join(',');
   const key = externalDeviceOriginsKey;
   await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });

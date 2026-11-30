@@ -1180,6 +1180,13 @@ test('外部探究网页支持独立打开方式，并下发到课堂和小组',
   assert.equal((await server.studentGet(settingsPath)).status, 401);
   assert.ok((await (await server.get(settingsPath)).json()).origins.includes('https://stu28-2.space.aiec.wflaiedu.com'));
   assert.equal((await server.put(settingsPath, { origins: ['https://apps.example.invalid/demo'] })).status, 400);
+  const before = (await (await server.get(settingsPath)).json()).origins;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const added = await server.post(settingsPath, { origin: 'https://apps.example.invalid/' });
+    assert.equal(added.status, 200);
+    assert.deepEqual((await added.json()).origins, [...before, 'https://apps.example.invalid']);
+  }
+  assert.equal((await server.post(settingsPath, { origin: 'http://apps.example.invalid' })).status, 400);
   const saved = await server.put(settingsPath, { origins: ['https://apps.example.invalid/', 'https://apps.example.invalid'] });
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), { origins: ['https://apps.example.invalid'] });

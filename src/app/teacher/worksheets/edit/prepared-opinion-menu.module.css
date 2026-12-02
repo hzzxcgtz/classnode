@@ -1,0 +1,24 @@
+.menu { position: relative; }
+.menu summary { display: grid; place-items: center; list-style: none; cursor: pointer; }
+.menu summary::-webkit-details-marker { display: none; }
+.menuItem { position: absolute; right: 0; top: calc(100% + 6px); z-index: 3; white-space: nowrap; box-shadow: 0 4px 12px #233a521c; }
+.dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: #fff;
+}
+.dialog::backdrop { background: #263b5066; }
+.dialog h2 { margin: 0 0 12px; font-size: 1.05rem; }
+.dialog label { font-size: .875rem; font-weight: 600; }
+.dialog p { margin: 6px 0 10px; font-size: .825rem; line-height: 1.6; }
+.dialog textarea { display: block; box-sizing: border-box; width: 100%; resize: vertical; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.error { color: var(--danger); }
+
+
+.preference { margin-top: 10px; }

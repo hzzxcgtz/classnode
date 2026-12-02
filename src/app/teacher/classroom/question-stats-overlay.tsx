@@ -361,7 +361,7 @@ export function QuestionStatsOverlay({
           )}
 
           {node && stats && rows && (collection || isExpressionQuestion(node)) && (
-            <CollectionResults key={`${worksheetId}:${questionId}`} node={node} stats={stats} unit={unit} rewardStyle={rewardStyle}
+            <CollectionResults key={`${worksheetId}:${questionId}`} worksheetId={worksheetId} node={node} stats={stats} unit={unit} rewardStyle={rewardStyle}
               cloudOnly={!collection} rows={rows} analysisState={analysisState} onOpenStudent={onOpenStudent}
               renderMatrix={(data) => data.kind === 'match'
                 ? <Matrix rowLabel="左栏" colLabel="右栏" rows={data.left} cols={data.right} cells={data.cells} />

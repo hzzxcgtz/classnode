@@ -589,7 +589,7 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
             <section className={styles.detailsPanel} aria-label="发送给 AI 的数据">
               <div className={styles.detailsHeading}>{summaryOnly ? '班级分析数据来源' : '发送给 AI 的数据'}</div>
               {summaryOnly ? <div className={styles.notice}>使用本题评价要求和已提交的作答生成班级分析。查看原始作答请进入学生详情。</div> : <>
-              {payload.rawClassAnalysis && <div className={styles.notice}>已提交的原始作答按批发送，包括文字、图片、笔迹和录音。下方内容用于预览作答和对应名单。</div>}
+              {payload.rawClassAnalysis && <div className={styles.notice}>纯文字作答一次发送。含图片、笔迹或录音的作答按批发送。下方可预览作答及对应名单。</div>}
               {payload.payloadKind === 'mixed' && (
                 <div className={styles.notice}>当前任务同时包含文字与笔迹作答，以下文档和联系表分别呈现两部分数据。</div>
               )}

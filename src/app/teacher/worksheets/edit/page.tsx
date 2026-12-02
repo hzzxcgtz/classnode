@@ -423,6 +423,8 @@ function WorksheetEditorBody() {
   const renderQuestionCard = (row: EditorBlock['questions'][number]) => (
     <QuestionCard
       key={row.node.id}
+      worksheetId={worksheetId}
+      worksheetDirty={editor.dirty}
       heading={row.heading}
       label={row.label}
       expanded

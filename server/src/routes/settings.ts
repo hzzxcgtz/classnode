@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { preparedOpinionPrefix } from '../services/prepared-opinion-cloud.js';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { externalDeviceOriginsKey } from '../services/external-webapp-policy.js';
 import { hashPassword, isAcceptablePassword, SCRYPT_PREFIX, verifyPassword } from '../services/password-security.js';
@@ -199,7 +200,7 @@ router.use(requireTeacher);
 router.get('/', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
-    const settings = await prisma.setting.findMany({ where: { key: { notIn: ['admin_password', 'lan-access'] } } });
+    const settings = await prisma.setting.findMany({ where: { key: { notIn: ['admin_password', 'lan-access'], not: { startsWith: preparedOpinionPrefix } } } });
     const result: Record<string, string> = {};
     settings.forEach((s: Prisma.SettingGetPayload<object>) => { result[s.key] = s.value; });
     res.json(result);
@@ -212,6 +213,7 @@ router.put('/:key', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
     const { key } = req.params;
+    if (key.startsWith(preparedOpinionPrefix)) return res.sendStatus(404);
     if (key === 'admin_password') return res.status(400).json({ error: '请使用修改密码接口' });
     if (key === 'lan-access') return res.status(400).json({ error: '局域网访问已改为始终开放' });
     if (key === externalDeviceOriginsKey) return res.status(400).json({ error: '请在课堂连接设置中修改外链设备权限信任名单' });

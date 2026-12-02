@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconChartBar, IconChevronDown, IconDeviceDesktop, IconMessages, IconSparkles } from '@tabler/icons-react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import type { RewardStyle } from '@/lib/worksheet-reward';
@@ -15,6 +15,7 @@ import { AnswerViewBody } from './answer-view';
 import { AnswerPhoto, ClassroomImagePreviewContext } from './answer-photo';
 import { InkPreview } from './ink-preview';
 import { canvasRegionStats, type Bar, type QuestionDistribution, type QuestionStats, type StatsRow } from './worksheet-question-stats';
+import { api, type PreparedOpinions } from '@/lib/api';
 import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
 import { RatingDistributionTable } from './rating-distribution';
 import { RatingTileResult } from './rating-tile-result';
@@ -65,7 +66,8 @@ function Bars({ bars, total, unit }: { bars: Array<Bar & { steps?: string[] }>; 
   })}</ul>;
 }
 
-export function CollectionResults({ node, stats, rows, unit, rewardStyle, analysisState, renderMatrix, cloudOnly = false }: {
+export function CollectionResults({ worksheetId, node, stats, rows, unit, rewardStyle, analysisState, renderMatrix, cloudOnly = false }: {
+  worksheetId: string;
   node: WorksheetQuestionNode;
   rewardStyle?: RewardStyle;
   stats: QuestionStats;
@@ -85,7 +87,24 @@ export function CollectionResults({ node, stats, rows, unit, rewardStyle, analys
     setCloudReport({ revision: reportRevision, phrases });
   }
   const reportPhrases = cloudReport.revision === reportRevision ? cloudReport.phrases : phrases;
-  const allPhrases = useMemo(() => rankedOpinions(reportPhrases ?? []), [reportPhrases]);
+  const [prepared, setPrepared] = useState<PreparedOpinions | null | undefined>(undefined);
+  const supportsPrepared = (node.type === 'short-answer' || node.type === 'open-ended') && (!node.inputMode || node.inputMode === 'keyboard');
+  useEffect(() => {
+    if (!supportsPrepared) return;
+    let active = true;
+    api.getPreparedOpinions(worksheetId, node.id).then(report => {
+      if (active) setPrepared(report);
+    }).catch(() => {
+      if (active) setPrepared(null);
+    });
+    return () => { active = false; };
+  }, [worksheetId, node.id, supportsPrepared]);
+  const [generatingPrepared, setGeneratingPrepared] = useState(false);
+  const [preparedError, setPreparedError] = useState('');
+  const loadingPreference = supportsPrepared && prepared === undefined;
+  const usingPrepared = supportsPrepared && prepared?.enabled === true;
+  const displayedPhrases = usingPrepared ? prepared?.phrases : reportPhrases;
+  const allPhrases = useMemo(() => rankedOpinions(loadingPreference ? [] : displayedPhrases ?? []), [displayedPhrases, loadingPreference]);
   const sharedPhrases = allPhrases.slice(0, OPINION_CLOUD_LIMIT);
   const [opinionView, setOpinionView] = useState<'cloud' | 'list'>('cloud');
   const distribution = stats.distribution;
@@ -95,7 +114,7 @@ export function CollectionResults({ node, stats, rows, unit, rewardStyle, analys
   if (canvas || (!cloudOnly && distribution && !['text', 'ink'].includes(distribution.kind))) views.push('distribution');
   if (isExpressionQuestion(node)) views.push('cloud');
   const [selectedPhrase, setSelectedPhrase] = useState<string | null>(null);
-  const phraseEvidence = allPhrases.find(phrase => phrase.phrase === selectedPhrase);
+  const phraseEvidence = !usingPrepared && allPhrases.find(phrase => phrase.phrase === selectedPhrase);
   const evidenceRows = analysisState.payload?.analysisEvidence;
   const examples = phraseEvidence ? (evidenceRows ?? submitted).filter(row => phraseEvidence.studentIds.includes(row.participantId)) : [];
   const [selected, setSelected] = useState<View | null>(null);
@@ -111,11 +130,24 @@ export function CollectionResults({ node, stats, rows, unit, rewardStyle, analys
     data: { ...node.data, correctKeys: [], answers: [], correctOrder: [], pairs: [], placement: {} },
   }), [node]);
 
+  async function generatePrepared() {
+    if (!usingPrepared || generatingPrepared) return;
+    setGeneratingPrepared(true);
+    setPreparedError('');
+    try {
+      setPrepared(await api.generatePreparedOpinions(worksheetId, node.id));
+    } catch (problem) {
+      setPreparedError(problem instanceof Error ? problem.message : '观点云生成失败，请重试');
+    } finally {
+      setGeneratingPrepared(false);
+    }
+  }
+
   function renderContent(presentation: boolean) {
     const projectionButton = <button ref={presentation ? undefined : launchButton} type="button"
-      className={`btn btn-secondary ${styles.projectionButton}`} onClick={() => {
+      className={`btn btn-secondary ${styles.projectionButton}`} disabled={!presentation && (loadingPreference || (usingPrepared && sharedPhrases.length === 0))} onClick={() => {
         if (presentation) dialog.current?.close();
-        else { dialog.current?.showModal(); setProjecting(true); }
+        else { setSelectedPhrase(null); dialog.current?.showModal(); setProjecting(true); }
       }}><IconDeviceDesktop size={16} aria-hidden="true" />{presentation ? '退出投屏' : '投屏展示'}</button>;
 
     return <>
@@ -173,13 +205,13 @@ export function CollectionResults({ node, stats, rows, unit, rewardStyle, analys
           <div className={styles.cloudHeader}>
             <div className={styles.cloudIdentity}>
               {(presentation || cloudOnly || views.length <= 1) && <h4 className={styles.cloudTitle}><IconMessages size={22} aria-hidden="true" />观点云</h4>}
-              {sharedPhrases.length > 0 && <div role="group" aria-label="观点展示方式" className={`purpose-segmented-control ${styles.opinionViews}`}>
+              {!presentation && sharedPhrases.length > 0 && <div role="group" aria-label="观点展示方式" className={`purpose-segmented-control ${styles.opinionViews}`}>
                 <button type="button" className={opinionView === 'cloud' ? 'is-selected' : ''} aria-pressed={opinionView === 'cloud'} onClick={() => setOpinionView('cloud')}>观点云 · 前{sharedPhrases.length}条</button>
                 <button type="button" className={opinionView === 'list' ? 'is-selected' : ''} aria-pressed={opinionView === 'list'} onClick={() => setOpinionView('list')}>全部观点 · {allPhrases.length}条</button>
               </div>}
             </div>
             <div className={styles.cloudControls} role="group" aria-label="观点云展示操作">
-              {sharedPhrases.length > 0 && opinionView === 'cloud' && <>
+              {sharedPhrases.length > 0 && (presentation || opinionView === 'cloud') && <>
                 <div className={styles.fontControls} role="group" aria-label="观点字号">
                   <button type="button" className="btn btn-secondary" aria-label="缩小观点字号" disabled={fontScale <= 70}
                     onClick={() => setFontScale(value => Math.max(70, value - 10))}>A−</button>
@@ -192,23 +224,28 @@ export function CollectionResults({ node, stats, rows, unit, rewardStyle, analys
                 <button type="button" className="btn btn-secondary"
                   onClick={() => setLayoutSeed(value => value + 1)}>重新排布</button>
               </>}
+              {!presentation && usingPrepared && <button className="btn btn-primary" type="button" disabled={generatingPrepared}
+                onClick={() => void generatePrepared()}>
+                {generatingPrepared ? '正在生成…' : sharedPhrases.length ? '更新观点云' : '生成观点云'}
+              </button>}
               {projectionButton}
             </div>
           </div>
-          {!presentation && sharedPhrases.length > 0 && <p className={`${styles.cloudNote} ${styles.cloudPolicy}`}>按提及人数排序，不评价观点好坏</p>}
+          {!presentation && usingPrepared && preparedError && <p className={styles.cloudNote} role="alert">{preparedError}</p>}
+          {!presentation && !usingPrepared && sharedPhrases.length > 0 && <p className={`${styles.cloudNote} ${styles.cloudPolicy}`}>按提及人数排序，不评价观点好坏</p>}
           {sharedPhrases.length ? <>
-            {analysisState.payload?.stale && <p className={styles.cloudNote}>作答或分析依据有更新，当前保留上次分析结果。点击“更新全班分析”可重新分析。</p>}
-            {opinionView === 'list' ? <ol className={styles.opinionList}>
-              {allPhrases.map(item => <li key={item.phrase}><button type="button" aria-pressed={selectedPhrase === item.phrase}
+            {!presentation && !usingPrepared && analysisState.payload?.stale && <p className={styles.cloudNote}>作答或分析依据有更新，当前保留上次分析结果。点击“更新全班分析”可重新分析。</p>}
+            {!presentation && opinionView === 'list' ? <ol className={styles.opinionList}>
+              {allPhrases.map(item => <li key={item.phrase}>{usingPrepared ? <span>{item.phrase}</span> : <button type="button" aria-pressed={selectedPhrase === item.phrase}
                 onClick={() => setSelectedPhrase(selectedPhrase === item.phrase ? null : item.phrase)}>
                 <span>{item.phrase}</span><strong>{item.studentIds.length} {unit}</strong>
-              </button></li>)}
+              </button>}</li>)}
             </ol> : <OpinionCloud phrases={sharedPhrases} presentation={presentation} fontScale={fontScale}
               showCounts={showCounts} layoutSeed={layoutSeed}
               selectedPhrase={selectedPhrase}
-              onSelectPhrase={setSelectedPhrase} />}
-            {!presentation && <p className={styles.cloudNote}>点击一个观点，查看相关作答。</p>}
-            {phraseEvidence && <details open key={phraseEvidence.phrase} className={styles.cloudEvidence}>
+              onSelectPhrase={presentation || usingPrepared ? undefined : setSelectedPhrase} />}
+            {!presentation && !usingPrepared && <p className={styles.cloudNote}>点击一个观点，查看相关作答。</p>}
+            {!presentation && phraseEvidence && <details open key={phraseEvidence.phrase} className={styles.cloudEvidence}>
               <summary className={styles.cloudEvidenceHeading}>
                 <strong>{phraseEvidence.phrase}</strong>
                 <span className={styles.cloudEvidenceCount}>{phraseEvidence.studentIds.length} 份作答</span>
@@ -230,7 +267,8 @@ export function CollectionResults({ node, stats, rows, unit, rewardStyle, analys
             </details>}
           </> : <div className={styles.cloudNotice} role="status">
             <IconSparkles size={19} aria-hidden="true" />
-            <span>{analysisState.loading ? '正在读取观点云…'
+            <span>{loadingPreference || analysisState.loading ? '正在读取观点云…'
+              : usingPrepared ? generatingPrepared ? '正在提炼观点，请稍等…' : '点击“生成观点云”开始分析。'
               : analysisState.busy ? '正在整理全班的共同观点，请稍等…'
               : !hasClassAnalysis
                 ? submitted.length

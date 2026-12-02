@@ -5,22 +5,22 @@ import type { AnalyzeEntry } from '../services/analysis-payload.js';
 
 const texts = (count: number, length = 100): AnalyzeEntry[] => Array.from({ length: count }, (_, i) => ({ studentId: `s${i}`, kind: 'text', text: '文'.repeat(length) }));
 
-test('30份文字作答分为12、12、6，顺序、内容完整且无重复', () => {
-  const entries = texts(30);
-  const batches = splitClassBatches(entries);
-  assert.deepEqual(batches.map(b => b.length), [12, 12, 6]);
-  assert.deepEqual(batches.flat(), entries);
-  assert.equal(new Set(batches.flat().map(e => e.studentId)).size, 30);
+test('纯文字作答合为一批，保留全部原文与原顺序', () => {
+  for (const entries of [texts(41), texts(8, 4000), texts(2, 20000)]) {
+    assert.deepEqual(splitClassBatches(entries), [entries]);
+  }
   assert.deepEqual(splitClassBatches([]), []);
-  assert.deepEqual(splitClassBatches(texts(12)).map(b => b.length), [12]);
-  assert.deepEqual(splitClassBatches(texts(13)).map(b => b.length), [12, 1]);
 });
 
-test('长文字仍优先按字符预算拆分，单份超长作答不会丢失', () => {
-  assert.deepEqual(splitClassBatches(texts(8, 4000)).map(b => b.length), [4, 4]);
-  const entries = texts(2, 20000);
-  assert.deepEqual(splitClassBatches(entries).map(b => b.length), [1, 1]);
-  assert.deepEqual(splitClassBatches(entries).flat(), entries);
+test('含填空录音的文字作答仍按数量及字符预算分批', () => {
+  const mixed = texts(13);
+  mixed[0].fillAudios = [{ url: '/audio.webm', durationMs: 1000, index: 0 }];
+  assert.deepEqual(splitClassBatches(mixed).map(batch => batch.length), [12, 1]);
+  assert.deepEqual(splitClassBatches(mixed).flat(), mixed);
+
+  const long = texts(8, 4000);
+  long[0].fillAudios = mixed[0].fillAudios;
+  assert.deepEqual(splitClassBatches(long).map(batch => batch.length), [4, 4]);
 });
 
 test('图片和录音继续遵循原有附件数量与时长限制', () => {

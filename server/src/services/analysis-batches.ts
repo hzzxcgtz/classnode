@@ -11,8 +11,11 @@ export type ScheduleAnalysisBatch = <T>(batch: AnalysisBatch, work: (send: Analy
 
 const CLASS_BATCH_RESPONSE_LIMIT = 12;
 
-/** Bound each request by both number of works and the size of its attachments/text. */
+/** Send pure text together. Bound mixed and media requests by response count and payload size. */
 export function splitClassBatches(entries: AnalyzeEntry[]): AnalyzeEntry[][] {
+  if (entries.length && entries.every(entry => entry.kind === 'text' && !entry.audioUrl && !entry.fillAudios?.length)) {
+    return [entries];
+  }
   const batches: AnalyzeEntry[][] = [];
   let batch: AnalyzeEntry[] = [];
   let attachments = 0, audioCount = 0, audioMs = 0, chars = 0;

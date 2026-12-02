@@ -27,6 +27,7 @@ export function useClassroomCloudColors() {
     }));
     return {
       gradients,
+      textColor: (index: number) => colors[index % colors.length][1],
       fill: (_word: Word, index: number) => `url(#${gradients[index % gradients.length].id})`,
     };
   }, [id]);

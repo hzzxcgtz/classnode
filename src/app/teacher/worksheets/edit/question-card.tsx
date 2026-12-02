@@ -1,4 +1,5 @@
 'use client';
+import { PreparedOpinionMenu } from './prepared-opinion-menu';
 import { EDITOR_CLOUD_HELP, EDITOR_CLOUD_PLACEHOLDER } from './worksheet-editor-copy';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 
@@ -177,7 +178,7 @@ function HeadSwitch({ checked, onChange, label, title, text }: {
  * 保存失败时会把逐题的原因原样带回来。这里重复一遍是为了**不必先保存一次才知道**，
  * 但它们可能与服务端漂移 —— 漂移的后果只是提示早晚，不是放行。
  */
-export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, taskId, onDragStart, node, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice }: {
+export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, taskId, onDragStart, node, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
   /**
    * ★ 2026-09-25（第二轮终审 F3）：卡片上显示的**两级题号**（`任务一 · 2`）——
    * 与看板列头 / 抽屉 / 导出 / **保存失败的报错**同一份，由 `editorRenderRows` 给出。
@@ -188,6 +189,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
    * 视觉徽章使用 `label`（全卷连续号），完整的 `heading` 留给读屏名称与报错文案。
    */
   heading: string;
+  worksheetId?: string | null;
+  worksheetDirty?: boolean;
   /** 全卷连续的纯数字题号；任务标题由外层承担时只显示这一项。 */
   label: string;
   /**
@@ -496,6 +499,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             🔴 代价写在明处：拖拽对**键盘用户不可用**（`onPointerDown` 起手），
               这一改等于把「键盘换题序」这条能力一起拿掉了。别当成免费的清理。
           */}
+          {(node.type === 'short-answer' || node.type === 'open-ended') && (!node.inputMode || node.inputMode === 'keyboard') &&
+            <PreparedOpinionMenu worksheetId={worksheetId} questionId={node.id} dirty={worksheetDirty} />}
           <button
             type="button"
             className="worksheet-editor-drag-handle"

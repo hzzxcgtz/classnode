@@ -1,6 +1,6 @@
 'use client';
 
-import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
+import { opinionFontWeights, rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
 import { WordCloud, type ComputedWordData, type Word, type WordRendererData } from '@isoterik/react-word-cloud';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from 'react';
 import { CLOUD_FONT, ClassroomCloudWord, horizontalCloudWord, useClassroomCloudColors } from './classroom-word-cloud';
@@ -13,12 +13,13 @@ type Point = { x: number; y: number };
 const superscriptDigits = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const layoutScales = [1, .82, .67, .55];
 
-function OpinionLayout({ words, size, fontScale, selected, onSelect }: {
+function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts }: {
   words: Word[];
   size: Size;
   fontScale: number;
   selected: string | null;
   onSelect: (word: string | null) => void;
+  showCounts: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [placedWords, setPlacedWords] = useState<ComputedWordData[] | null>(null);
@@ -27,18 +28,15 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect }: {
   const drag = useRef<{
     pointerId: number; origin: Point; offset: Point; min: Point; max: Point; moved: boolean;
   } | null>(null);
-  const { fill, gradients } = useClassroomCloudColors();
+  const { fill, gradients, textColor } = useClassroomCloudColors();
   // The layout engine writes coordinates and sprite data onto its input words.
   const layoutInputs = useMemo(() => layoutScales.map(() => words.map(word => ({ ...word }))), [words]);
   // d3-cloud packs into 32-pixel columns. Leave room for the hover effect around the layout.
   const width = Math.floor(size.width * .94 / 32) * 32;
   // Keep the initial cloud compact inside the larger draggable viewport.
   const height = Math.floor(Math.min(size.height, 480) * .88 / 2) * 2;
+  const weights = useMemo(() => opinionFontWeights(words.map(word => word.value)), [words]);
   const baseSizes = useMemo(() => {
-    const counts = words.map(word => word.value);
-    const min = Math.min(...counts);
-    const max = Math.max(...counts);
-    const weights = counts.map(count => max === min ? 1 : .65 + .35 * Math.sqrt((count - min) / (max - min)));
     const measure = document.createElement('canvas').getContext('2d');
     if (measure) measure.font = `600 100px ${CLOUD_FONT}`;
     const widths = words.map(({ text }, index) =>
@@ -50,7 +48,7 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect }: {
       height * (words.length <= 2 ? .26 : .2),
     );
     return weights.map(weight => fit * weight * fontScale / 100);
-  }, [words, width, height, fontScale]);
+  }, [words, weights, width, height, fontScale]);
 
   const fontSize = useCallback((_word: Word, index: number) => {
     return Math.max(12, Math.floor(baseSizes[index] * layoutScales[attempt]));
@@ -68,7 +66,7 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect }: {
   }, [onSelect, selected]);
   const renderWord = useCallback((data: WordRendererData, ref?: Ref<SVGTextElement>) =>
     <ClassroomCloudWord data={data} ref={ref} selected={selected === data.text} onSelect={selectWord}
-      countLabel={`${data.value} 份作答`} />, [selected, selectWord]);
+      countLabel={showCounts ? `${data.value} 份作答` : undefined} />, [selected, selectWord, showCounts]);
 
   const fallback = typeof OffscreenCanvas === 'undefined' || width < 32 || (placedWords !== null && placedWords.length < words.length);
   const ready = !fallback && placedWords !== null;
@@ -120,7 +118,11 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect }: {
 
   if (fallback) {
     return <ul className={styles.cloudFallback} style={{ '--cloud-font-scale': fontScale / 100 } as CSSProperties}>
-      {words.map(word => <li key={word.text} title={`${word.value} 份作答`}><button type="button" aria-pressed={selected === word.text} onClick={() => selectWord(word.text)}>{word.text}</button></li>)}
+      {words.map((word, index) => (
+        <li key={word.text} style={{ color: textColor(index), fontSize: `${weights[index]}em` }} title={showCounts ? `${word.value} 份作答` : undefined}>
+          <button type="button" aria-pressed={selected === word.text} onClick={() => selectWord(word.text)}>{word.text}</button>
+        </li>
+      ))}
     </ul>;
   }
 
@@ -182,6 +184,6 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
 
   return <div ref={host} className={styles.cloud} data-presentation={presentation || undefined}
     role="group" aria-label="按提及人数展示前十条观点">
-    {size && words.length > 0 && <OpinionLayout key={layoutKey} words={words} size={size} fontScale={fontScale} selected={selectedWord} onSelect={selectWord} />}
+    {size && words.length > 0 && <OpinionLayout key={layoutKey} words={words} size={size} fontScale={fontScale} showCounts={showCounts} selected={selectedWord} onSelect={selectWord} />}
   </div>;
 }

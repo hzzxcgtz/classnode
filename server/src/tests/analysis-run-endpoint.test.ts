@@ -1221,3 +1221,56 @@ test('全班分析并发发送原始图像、录音与文字，支持单智能�
     assert.equal((await (await fetch(snapshot)).json()).batchProgress, undefined);
   }
 });
+
+test('课前文字样本保存时不调用 AI，看板生成时一次发送样本', async t => {
+  const { prisma, dir } = await openTempDb();
+  t.after(async () => {
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const node = { id: 'prepared', type: 'short-answer', inputMode: 'keyboard', prompt: '观察颜色', data: {}, children: [] };
+  const worksheet = await prisma.worksheet.create({
+    data: { title: '课前准备', content: { schemaVersion: 1, nodes: [node] }, settings: { analysisAgentId: agent.id } },
+  });
+  let calls = 0;
+  const server = await withServer(prisma, async (_agent, message, images) => {
+    calls++;
+    assert.deepEqual(images, []);
+    assert.match(message, /观察颜色/);
+    assert.match(message, /样本#41/);
+    return calls < 3
+      ? { success: true, content: '<classnode-feedback>{"wordCloud":[{"phrase":"颜色变深","students":["样本#1","样本#41"]}]}</classnode-feedback>' }
+      : { success: false, error: '测试失败' };
+  });
+  t.after(() => server.close());
+  const url = `${server.base}/api/worksheets/${worksheet.id}/prepared-opinions/${node.id}`;
+  assert.equal(await (await fetch(url)).json(), null);
+  const samples = Array.from({ length: 41 }, (_, index) => `颜色变深 ${index + 1}`);
+  const save = (enabled: boolean, lines = samples) => fetch(url, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, samples: lines.join('\n') }),
+  });
+  const generate = () => fetch(url, { method: 'POST' });
+  assert.equal((await generate()).status, 400);
+  const saved = await save(true);
+  assert.equal(saved.status, 200, await saved.clone().text());
+  assert.deepEqual(await saved.json(), { samples, enabled: true, phrases: [], analyzedAt: null });
+  assert.equal(calls, 0);
+  const first = await generate();
+  assert.equal(first.status, 200, await first.clone().text());
+  const report = await first.json();
+  assert.deepEqual(report.phrases, [{ phrase: '颜色变深', studentIds: ['1', '41'] }]);
+  assert.equal(calls, 1);
+  const regenerated = await generate();
+  assert.equal(regenerated.status, 200, await regenerated.clone().text());
+  const refreshed = await regenerated.json();
+  assert.equal((await generate()).status, 502);
+  assert.deepEqual(await (await fetch(url)).json(), refreshed);
+  assert.deepEqual(await (await save(false)).json(), { ...refreshed, enabled: false });
+  assert.equal((await generate()).status, 400);
+  const changed = ['颜色变浅'];
+  assert.deepEqual(await (await save(true, changed)).json(), { samples: changed, enabled: true, phrases: [], analyzedAt: null });
+  assert.equal(await prisma.worksheetResponse.count(), 0);
+  assert.equal(await prisma.worksheetAnswer.count(), 0);
+  assert.equal(await prisma.worksheetQuestionAnalysis.count(), 0);
+});

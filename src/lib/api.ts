@@ -1,3 +1,4 @@
+import type { OpinionPhrase } from './opinion-views';
 import { getApiBaseUrl } from './api-base';
 import { HttpError } from './http-error';
 import type { AnnotationDocument } from './image-annotation-session';
@@ -121,7 +122,19 @@ async function formRequest<T>(path: string, method: 'POST' | 'PUT', body: FormDa
   }
 }
 
+export type PreparedOpinions = { samples: string[]; phrases: OpinionPhrase[]; analyzedAt: string | null; enabled?: boolean };
+
+function preparedOpinionsPath(worksheetId: string, questionId: string) {
+  return `/api/worksheets/${encodeURIComponent(worksheetId)}/prepared-opinions/${encodeURIComponent(questionId)}`;
+}
+
 export const api = {
+  getPreparedOpinions: (worksheetId: string, questionId: string) =>
+    request<PreparedOpinions | null>(preparedOpinionsPath(worksheetId, questionId)),
+  savePreparedOpinions: (worksheetId: string, questionId: string, samples: string, enabled: boolean) =>
+    request<PreparedOpinions>(preparedOpinionsPath(worksheetId, questionId), { method: 'PUT', body: JSON.stringify({ samples, enabled }) }),
+  generatePreparedOpinions: (worksheetId: string, questionId: string) =>
+    request<PreparedOpinions>(preparedOpinionsPath(worksheetId, questionId), { method: 'POST' }),
   getExternalDeviceOrigins: () => request<{ origins: string[] }>('/api/lan-https/external-device-origins', {}, FORM_REQUEST_TIMEOUT_MS),
   addExternalDeviceOrigin: (origin: string) => request<{ origins: string[] }>('/api/lan-https/external-device-origins', {
     method: 'POST', body: JSON.stringify({ origin }),

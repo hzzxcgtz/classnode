@@ -517,6 +517,26 @@ test('CRUD：新建 → 列表能搜到 → 详情含完整 content → 更新�
   assert.equal(JSON.stringify(after.content), JSON.stringify(SAMPLE_CONTENT), '只改标题时 content 不得被动过');
 });
 
+test('自动创建请求重试沿用同一份学习单，保留已存内容', async (t) => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const server = await startServer(t, db.prisma);
+  const payload = {
+    creationId: 'autosave-i_25abf1f6-f66c-4b41-80e4-a344d87d025f',
+    title: '首次自动保存',
+    content: SAMPLE_CONTENT,
+    settings: SAMPLE_SETTINGS,
+  };
+  const first = await server.post('/api/worksheets', payload);
+  assert.equal(first.status, 200);
+  const replay = await server.post('/api/worksheets', { ...payload, title: '刷新后继续编辑' });
+  assert.equal(replay.status, 200);
+  const saved = await replay.json();
+  assert.equal(saved.id, payload.creationId);
+  assert.equal(saved.title, payload.title);
+  assert.equal(await db.prisma.worksheet.count(), 1);
+});
+
 test('🔴 逐题分值：合法值原样落库；**留空不补默认值**（补了就静默切断继承）；坏值归一化', async (t) => {
   const db = await openTempDb();
   t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });

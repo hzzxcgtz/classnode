@@ -74,25 +74,13 @@ test('★ 编辑卡不再重复解释选词分隔符', () => {
   assert.ok(!card.includes('顿号、逗号'), '还有一处把分隔符**写死**在提示语里');
 });
 
-test('★ 填空题的答案住在每张空卡片里，并受题目级自动评分总开关控制', () => {
-  const bodySrc = body(BODY);
-  const card = body(CARD);
-
-  assert.match(bodySrc, /\bworksheet-editor-fill-answer-field\b/, '空卡片里没有答案格');
-  assert.match(bodySrc, /writeFillAnswers\(/, '答案没有按原来那个 nested 形状写回（存储形状一个字都不该变）');
-  assert.match(bodySrc, /gradingEnabled && settings\[index\]\.mode !== 'audio' && \(.*evaluationMode === 'answer'/, '答案行没有受总开关控制');
-  // ★ 2026-10-09：「评分方式」那一排随两档一起删了，总开关现在管的是**作答方式 + 答案**两行。
-  assert.ok(!/worksheet-editor-fill-grading-row/.test(bodySrc), '「评分方式」那一排又回来了');
-
-  // 🔴 反面：题目卡里那个「标准答案」网格**不许回来** —— 同一份答案两个编辑入口就是分叉，
-  //    而且那一块住在 `{gradedOn && …}` 里（只有打开自动评分才看得见），
-  //    而每个空都能选「AI 评分」，那种情况恰恰最需要改答案。
-  assert.ok(!card.includes('FillBlanksBody'), '「标准答案」那块又回来了 —— 答案会有两个编辑入口');
-  assert.ok(!card.includes('每个空可以填多个可接受答案'), '那句说明被抄回题目卡了（应当在空卡片下方那一处）');
-  // 统一说明放在作答用途标题中，不再另画一张答案隐藏提示。
-  assert.ok(card.includes('可在任务用途中切换为调查收集。'));
-  assert.ok(!card.includes('不设标准答案，不判对错、不计分；可在课堂中分析学生作答。'));
-
+test('空卡片点开后编辑答案，省去单独的清除答案按钮', () => {
+  const code = body(BODY);
+  assert.match(code, /<AnswerVisibilitySwitch checked=\{showAnswer\}/);
+  assert.match(code, /showAnswer && <div className="worksheet-editor-fill-answer-field"/);
+  assert.match(code, /writeFillAnswers\(/);
+  assert.doesNotMatch(code, /清除答案|worksheet-editor-clear-answer/);
+  assert.ok(!body(CARD).includes('FillBlanksBody'));
 });
 
 test('★ 逐空设置是**两行**：作答方式 → 答案，分值带学习单奖励单位', () => {
@@ -116,10 +104,8 @@ test('作答方式与宽度各有分段选择，旧评分方式控件保持移�
   //   （`.worksheet-editor-mode-tabs.is-scoring-pills`，本类名的定义只服务过这一处）。
   const bodySrc = body(BODY);
 
-  assert.equal(
-    (bodySrc.match(/className="worksheet-editor-mode-tabs"/g) ?? []).length, 2,
-    '作答方式和宽度方式各保留一组分段选择',
-  );
+  assert.match(bodySrc, /className="worksheet-editor-segmented-radio worksheet-editor-fill-answer-modes"/);
+  assert.match(bodySrc, /className="worksheet-editor-mode-tabs" role="radiogroup" aria-label=\{[^\n]+的宽度方式/);
   assert.ok(!/is-scoring-pills/.test(bodySrc), '评分方式那一排回来了（它只剩一档，是装饰）');
 
   // ⚠️ 判据读**声明**、不读「文本里出现过这个词」：globals.css 里留了一句注释记着这段
@@ -143,59 +129,19 @@ test('★ 服务端那条「请填写标准答案」不再点名任何一档（�
   assert.ok(!body(BODY).includes('本地评分'), '界面上还有「本地评分」这个名字');
 });
 
-test('填空和表格共享逐空评价编辑器，题目卡不再重复评价标准', () => {
-  assert.match(body(BODY), /!needsConversion && <EvaluationSettings/);
-  assert.ok(body(BODY).includes('data={settings[index]'));
-  assert.match(body(CARD), /!isBlankType &&/);
+test('段落空与表格空共用评价开关，选词空只设置答案', () => {
+  const code = body(BODY);
+  assert.match(code, /const slots = blankSlots\(node, runs\)/);
+  assert.match(code, /canUseAI && <EvaluationSettings singleSwitch/);
+  assert.match(code, /setting.mode === 'text' \|\| setting.mode === 'audio'/);
+  assert.match(code, /const canSetAnswer = setting.mode !== 'audio' && mode !== 'ai'/);
+  assert.match(code, /const canUseAI = !needsConversion && mode !== 'answer'/);
 });
 
-test('★ 评分方式那一排由**作答方式**决定（手工填写三项 / 选词两项），答案标签跟着变', () => {
-  // ★ 2026-10-05（教师）：「手工填写含三项评分方式，……右侧或下方选词则只有自动评分或不评分。
-  // 手工填写……答案应该叫『评分标准』，右侧或下方选词则……答案就叫答案。」
-  const bodySrc = body(BODY);
-
-  // ★ 2026-10-09（教师裁定）：「填空题简化 ⇒ 删 `'ai'` 与 `'none'` 两档，一律『每空有答案键、
-  //    都算分』。」⇒ **那一排单选整个没有了**（只剩一档的选择器是装饰），答案格恒叫「答案」。
-  // 🔴 判据落在**活代码**上（`bodySrc` 已经剥过注释）：把那一排加回来，这条立刻红。
-  assert.ok(!/fillGradingModesFor/.test(bodySrc), '评分方式那一排又回来了 —— 只剩一档的选择器是装饰');
-  assert.ok(!/setGradingMode/.test(bodySrc), '评分方式的 setter 还在');
-  assert.ok(!/FILL_GRADING_LABELS/.test(bodySrc), '「本地评分 / AI 评分 / 不算分」那三个标签还在');
-  assert.match(bodySrc, /<span>答案<\/span>/, '答案格的标签恒是「答案」（不再有「评分标准」那一档）');
-  assert.ok(!/评分标准/.test(bodySrc), '「评分标准」那一档已经删了 —— 填空题只剩答案键');
-
-  // 老数据里 `gradingMode: 'ai' / 'none'` 的空必须**逐空提示教师改**（教师裁定的原话），
-  // 而不是静默地把它们当一个普通空画出来 —— 否则教师看不出这一空为什么不计分。
-  assert.match(bodySrc, /isLegacyFillGrading\(/, '历史上那两个评分方式没有任何提示，教师看不出它为什么不计分');
-});
-
-test('★ 「分值」那一格只在**真的有人读它**的地方画（选择填空上那一格是死控件）', () => {
-  // ★ 2026-10-05（教师）：「在填空题里，这两个选项是不是就不需要了？」
-  // ⇒ 顺着这句话翻出两处**屏幕上与判分不是同一个数**的地方，这是第一处：
-  //   判分只有填空题走逐空那一支（服务端写死了 `node.type === 'fill-blank'`，
-  //   AI 评分同样只认填空题）⇒ 选择填空的空卡片上那一格填进去**没有任何人读**，
-  //   它的成绩仍按题目级「得分方式 + 分值」发。
-  const bodySrc = body(BODY);
-  assert.match(bodySrc, /const perBlankScoreShown = fillWholeScore\(node\.data\) === undefined && node\.type === 'fill-blank'/, '那一格又没有按题型收口');
-  // ★ 2026-10-09：`&& gradingModeOf(...) !== 'none'` 那半随「不算分」那一档一起删了 ——
-  //    今天每个空都算分（有答案键才存得下），所以「分值」跟着 `perBlankScoreShown` 走就够。
-  assert.match(
-    bodySrc,
-    /\{perBlankScoreShown && \(/,
-    '「分值」那一格没有受 perBlankScoreShown 控制',
-  );
-  // 🔴 收口的依据是**服务端那一行**：它一改，界面的这条判据就失效（两处必须同一个口径）。
-  const server = fs.readFileSync(SERVER_QUESTIONS, 'utf8');
-  assert.match(
-    server,
-    /const mixedFill = node\.type === 'fill-blank' \|\| \(node\.type === 'choice-blank' && Object.values/ ,
-    '服务端的逐空判分不再限定填空题 —— 界面的收口依据跟着失效',
-  );
-  // ★ 2026-10-09：AI 评分那条路**没有填空题分支了**（逐空 AI 档已删）——
-  //    所以「逐空那一套只服务填空题」这条收口，今天只剩服务端判分那一处依据。
-  // ⚠️ 剥注释再判（那边的注释里逐字写着 `fillParts` 这个被删掉的名字，不剥会自己把自己扫红）。
-  const serverScoring = stripComments(fs.readFileSync(path.resolve(HERE, '../../../../../../server/src/services/analysis-scoring.ts'), 'utf8'));
-  assert.ok(!/fillParts/.test(serverScoring),
-    'AI 评分里又出现了填空题的分支 —— 逐空 AI 那一档已经删了（教师 2026-10-09 裁定）');
+test('只有参与逐空判分时才显示这个空的分值', () => {
+  const code = body(BODY);
+  assert.match(code, /const perBlankScoreShown = fillWholeScore\(node\.data\) === undefined/);
+  assert.match(code, /mode === 'answer' && perBlankScoreShown/);
 });
 
 test('★ 旧口径下「分值」显示的是**生效的那个数**，不是写死的 1', () => {
@@ -203,7 +149,7 @@ test('★ 旧口径下「分值」显示的是**生效的那个数**，不是写
   //    ⇒ 每一空的生效值就是**题目级分值**，而屏幕上一直写着 1（题级 3 分时屏幕在说谎）。
   const bodySrc = body(BODY);
   assert.ok(!bodySrc.includes('maxScore ?? 1'), '那一格又写死显示 1 了（实际按题目级分值发分）');
-  assert.match(bodySrc, /value=\{settings\[index\]\.maxScore \?\? ''\}/, '「留空 = 跟随」没有落到输入框上');
+  assert.match(bodySrc, /value=\{setting\.maxScore \?\? ''\}/, '「留空 = 跟随」没有落到输入框上');
   assert.match(bodySrc, /placeholder=\{String\(inheritScore\)\}/, '灰字提示的不是那个生效值');
   assert.match(
     bodySrc,
@@ -214,23 +160,10 @@ test('★ 旧口径下「分值」显示的是**生效的那个数**，不是写
   assert.match(bodySrc, /maxScore: setting\.maxScore \?\? inheritScore/, '接管时又会把分值静默改成 1');
 });
 
-test('★「每个空 X × N 空」那句只在**旧口径**下说（接管逐空之后由逐空构成说明 + 徽章说）', () => {
-  // 接管之后每个空的分值可能各不相同，这句话还按题目级分值报一个合计数 ⇒
-  // 同一张卡里会出现两个互相打架的数。
-  // ★ 2026-10-06：逐空那一侧的总数复述（原来那句「本题合计 N 分：…」）已删 ——
-  //    总数由题目卡右上角那个「本题满分」徽章说，构成说明只说本地 / AI 各占多少。
-  const bodySrc = body(BODY);
-  assert.match(
-    bodySrc,
-    /\{!explicitGrading && node\.data\.fillScoring === 'per-blank' && fullPoints > 0 && \(/,
-    '「逐空给分…全对最多」没有随逐空设置一起收起',
-  );
-});
-
 test('旧整题规则必须经明确转换，转换前显示新总分并拦住逐空评价编辑', () => {
   const code=body(BODY);
-  assert.match(code,/needsWholeFillConversion\(node,settings\)/);
-  assert.match(code,/!needsConversion && <EvaluationSettings/);
+  assert.match(code,/needsWholeFillConversion\(node, settings\)/);
+  assert.match(code,/const canUseAI = !needsConversion/);
   assert.match(code,/if \(needsConversion\) \{/);
   assert.match(code,/onClick=\{\(\)=>updateSettings\(convertWholeFillSettings\(node,settings,inheritScore\)\)\}/);
   assert.match(code,/转换后整题满分 \{inheritScore \* slots.length\}/);

@@ -46,8 +46,6 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
   /** 三个键一起写（条目 + 框 + `placement`）—— 见内核里那一节的纪律 1。 */
   const commit = (next: CategorizeData) => onDataChange(writeCategorize(next.items, next.zones, next.placement));
 
-  const unplaced = items.filter(entry => !placement[entry.id]).length;
-
   return (
     <div className="worksheet-editor-category-layout">
       <div className="worksheet-editor-block">
@@ -103,7 +101,7 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
           })}
         </div>
         <div className="worksheet-editor-inline-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => commit(categorizeAddItem(categorize, ''))}>
+          <button type="button" className="btn btn-secondary worksheet-editor-add-item" onClick={() => commit(categorizeAddItem(categorize, ''))}>
             ＋ 添加条目
           </button>
         </div>
@@ -141,18 +139,12 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
           ))}
         </div>
         <div className="worksheet-editor-inline-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => commit(categorizeAddZone(categorize, ''))}>
+          <button type="button" className="btn btn-secondary worksheet-editor-add-item" onClick={() => commit(categorizeAddZone(categorize, ''))}>
             ＋ 添加分类框
           </button>
         </div>
       </div>
 
-      {((showAnswer && unplaced > 0) || zones.length < 2) && (
-        <p className="worksheet-editor-warn-hint">
-          {showAnswer && unplaced > 0 ? `还有 ${unplaced} 个条目未设置正确分类。` : ''}
-          {zones.length < 2 ? ' 归类题至少需要两个分类框。' : ''}
-        </p>
-      )}
     </div>
   );
 }

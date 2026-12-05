@@ -45,9 +45,6 @@ export function ChoiceOptionsBody({ node, onDataChange, showAnswer = true }: {
  * 服务端 `allowsMissing` **只认 `'allow-missing'` 这一个值**，认不出的（缺字段、拼错、
  * 别的写法）一律按「全对才算」走 ⇒ 这里两个单选按钮写出去的永远只有这两个字面量之一。
  *
- * ⚠️ **部分给分档是 0 时界面必须说一句话** —— 那是「选了漏选算部分给分、而学生一分都拿不到」，
- * 教师会以为部分得分已经开好了。那句话在 `PointsRow` 里（`shouldWarnZeroHalfCredit`），
- * 因为判据要用到学习单级的两档，而这一层拿不到它。
  */
 export function ChoicePartialCreditBody({ node, onDataChange }: {
   node: WorksheetQuestionNode;
@@ -58,37 +55,16 @@ export function ChoicePartialCreditBody({ node, onDataChange }: {
   // 反过来显示会让教师在屏幕上看到一个服务端并不认的选项。
   const allowMissing = node.data.partialCredit === 'allow-missing';
   return (
-    <fieldset className="worksheet-editor-scoring-method">
-      <div className="worksheet-editor-scoring-options">
-        <label className={!allowMissing ? 'is-selected' : ''}>
-          <input
-            type="radio"
-            name={`partial-${node.id}`}
-            checked={!allowMissing}
-            onChange={() => onDataChange({ partialCredit: 'all-or-nothing' })}
-          />
-          <span>
-            <strong>全对才得分</strong>
-            <em>选全正确选项，且不选错误选项</em>
-          </span>
-        </label>
-        <label className={allowMissing ? 'is-selected' : ''}>
-          <input
-            type="radio"
-            name={`partial-${node.id}`}
-            checked={allowMissing}
-            onChange={() => onDataChange({ partialCredit: 'allow-missing' })}
-          />
-          <span>
-            <strong>漏选可得部分分</strong>
-            <em>只漏选且没有选错时生效</em>
-          </span>
-        </label>
-      </div>
-      {/* ⊘ ★ 2026-10-06：这里原来还有一整段 `<p>`，两档各说一遍「必须选中全部正确答案」
-          /「只漏选才算部分分」—— 与紧上方那两个档位标签的 `<em>` 是同一件事
-          （奖励本身由 `<strong>全对才得分 / 漏选可得部分分</strong>` 说）。
-          按「同一件事不说两遍」删掉；档位标签保留了完整口径。 */}
-    </fieldset>
+    <div className="purpose-segmented-control worksheet-editor-scoring-mode" role="group" aria-label="评分方式">
+      <button type="button" aria-pressed={!allowMissing} className={!allowMissing ? 'is-selected' : ''}
+        onClick={() => onDataChange({ partialCredit: 'all-or-nothing' })}>
+        全对得分
+      </button>
+      <button type="button" aria-pressed={allowMissing} className={allowMissing ? 'is-selected' : ''}
+        title="只漏选且未选错时可得部分分"
+        onClick={() => onDataChange({ partialCredit: 'allow-missing' })}>
+        部分得分
+      </button>
+    </div>
   );
 }

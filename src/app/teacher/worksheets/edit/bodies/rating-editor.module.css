@@ -1,5 +1,5 @@
 .editor { display: grid; gap: 14px; color: var(--text, #29394a); font-size: .875rem; }
-.section { min-width: 0; padding: 18px 20px; border: 1px solid #d7e0e9; border-radius: 10px; background: #fff; }
+.section { min-width: 0; padding: var(--worksheet-rating-section-padding, 18px 20px); border: var(--worksheet-rating-section-border, 1px solid #d7e0e9); border-radius: 10px; background: #fff; }
 .heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .editor h4 { margin: 0; font-size: .875rem; font-weight: 600; color: #29394a; }
 .heading > span, .heading p { font-size: .75rem; color: #64758a; line-height: 1.5; }
@@ -28,7 +28,7 @@
 .minimumInput input { width: 98px; min-width: 0; font-size: .8125rem; padding: 9px 10px; border-color: #d5dfe9; border-radius: 7px; }
 .editor input::placeholder, .editor textarea::placeholder { font-weight: 400; color: #748398; }
 @media (max-width: 600px) {
-  .section { padding: 15px; }
+  .section { padding: var(--worksheet-rating-section-padding, 15px); }
   .heading > span { max-width: 100px; text-align: right; }
   .scale { flex-wrap: wrap; gap: 12px; }
   .commentRow { grid-template-columns: minmax(0,1fr); gap: 14px; }

@@ -261,7 +261,7 @@ export function PasteQuestionDialog({ text, node, onTextChange, onCancel, onConf
             {!isOrder && withImage > 0 && <li>原来 {withImage} 个选项上的图片会被一起清掉。</li>}
             {!isOrder && kept.length > 0 && <li>已选的正确答案会按位置留在第 {kept.map(slot => slot + 1).join('、')} 个选项上。</li>}
             {!isOrder && lost > 0 && <li>有 {lost} 个正确答案的位置超出了新的选项数，那个标记会被清掉，需要重新选。</li>}
-            {isOrder && willReplaceOptions && <li>粘贴的条目顺序会作为<strong>正确顺序</strong>，学生看到的顺序将自动重新排列。</li>}
+            {isOrder && willReplaceOptions && <li>粘贴后保留条目顺序。需要判分时，打开「设置答案」后确认正确顺序。</li>}
             {willReplaceOptions && <li>确认后会换掉这项任务<strong>现在全部 {isOrder ? orderItems.length : options.length} 个{itemWord}</strong>。</li>}
             {/* 🔴 教师裁定「答案全部不作处理」⇒ 这几行**原样留在题干里**，所以要列出来。
                 不列的话教师只会看到题干末尾多出两行莫名其妙的东西，而不知道那是可以删的。 */}

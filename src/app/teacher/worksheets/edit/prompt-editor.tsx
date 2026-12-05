@@ -75,10 +75,7 @@ import { MathInsertDialog } from './math-insert-dialog';
  *
  * 5. **换题整块重建**（`node.id` 变了就重建，不试图 diff）。
  *
- * ── 裁定 ②：没选中文字 ⇒ 什么都不做 ────────────────────────────────────────
- * 工具栏那几个按钮**永远只管选中的那一段**，没有第二种含义（「没选 = 整段」那种双关
- * 会让教师分不清自己刚才设的是哪一段）。`selectedRange` 返回 `null` 时按钮点了不生效，
- * `is-active` 也全部不亮。
+ * 没有选区时，样式从光标处开始应用到后续输入。
  *
  * ⚠️ **本文件在本机没有任何自动化能替它作证**（没有 jsdom、没有浏览器）：输入法、
  * 光标、着重号字形、下划线位置 —— 只能真机走查。所以「设格式到底改了什么」全部下沉到
@@ -129,10 +126,7 @@ export interface PromptEditorProps {
 
 /** 工具栏的亮灯状态 —— 由**当前选区**决定，所以必须是 state（选区变了要重画按钮）。 */
 interface ToolbarState {
-  frame?: PromptStylePatch['frame'];
-  frameBorderColor: string;
-  frameFillColor: string;
-  hasSelection: boolean;
+  canFormat: boolean;
   bold: boolean;
   italic: boolean;
   underline: boolean;
@@ -141,9 +135,7 @@ interface ToolbarState {
 }
 
 const NO_SELECTION: ToolbarState = {
-  hasSelection: false,
-  frameBorderColor: '#82a8c7',
-  frameFillColor: 'transparent',
+  canFormat: true,
   bold: false,
   italic: false,
   underline: false,
@@ -302,12 +294,13 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
    * 会作用到一段早就不存在的范围上。
    */
   const pendingRangeRef = useRef<{ from: number; to: number } | null>(null);
+  const typingStyleRef = useRef<{ offset: number; style: PromptStylePatch } | null>(null);
   const pendingCellRangeRef=useRef<ReturnType<typeof selectedCellRange>>(null);
   const colorSelectionRef=useRef<{cell:ReturnType<typeof selectedCellRange>;range:{from:number;to:number}|null}|null>(null);
   const nodeRef=useRef(node);nodeRef.current=node;
 
 
-  /** 按当前选区刷新工具栏的亮灯（没选中 ⇒ 全灭，裁定 ②）。 */
+  /** 根据选区或光标处的待用样式更新工具栏。 */
   const refreshToolbar = useCallback(() => {
     const el = editableRef.current;
     if (!el) {
@@ -327,15 +320,19 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
     const cell=cellRange && readTableFor(nodeRef.current)?.rows[cellRange.row]?.[cellRange.col];
     const range = cellRange ?? selectedRange(el) ?? (document.activeElement === el ? null : pendingRangeRef.current);
     const current = cell ? cellTextRuns(cell) : runsRef.current;
-    if (!range || range.from === range.to || !current) {
-      setToolbar(NO_SELECTION);
+    if (!range || range.from === range.to) {
+      if (cellRange) {
+        setToolbar({ ...NO_SELECTION, canFormat: false });
+        return;
+      }
+      const caret = caretOffset(el) ?? range?.from ?? nodeRef.current.prompt.length;
+      const inherited = styleAt(current, Math.max(0, caret - 1));
+      const pending = typingStyleRef.current;
+      setToolbar({ canFormat: true, ...inherited, ...(pending?.offset === caret ? pending.style : {}) });
       return;
     }
     setToolbar({
-      hasSelection: true,
-      frame:styleAt(current,range.from).frame,
-      frameBorderColor:styleAt(current,range.from).frameBorderColor ?? '#82a8c7',
-      frameFillColor:styleAt(current,range.from).frameFillColor ?? (styleAt(current,range.from).frame === 'label' ? '#e7f1fa' : 'transparent'),
+      canFormat: true,
       bold: rangeHasKey(current, range.from, range.to, 'bold'),
       italic: rangeHasKey(current, range.from, range.to, 'italic'),
       underline: rangeHasKey(current, range.from, range.to, 'underline'),
@@ -362,6 +359,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
       setTableHost(current => current === host ? current : host);
     };
     const nextRuns = readPromptRunsFor(node);
+    if (renderedIdRef.current !== node.id) typingStyleRef.current = null;
     if (renderedIdRef.current === node.id && promptModelText(el) === node.prompt && promptLinksMatch(el, nextRuns) && el.dataset.promptRuns === JSON.stringify(nextRuns)) { syncTableHost(); return; }
     // 约束 4：重建之前先记下光标位置（焦点不在这个框里就不记 —— 那时没有光标）。
     const caret = document.activeElement === el ? caretOffset(el) : null;
@@ -488,7 +486,20 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
     const nextText = promptModelText(el);
     if (nextText === node.prompt) return;
     // 区间跟着文字走 + 按文本重新识别填空域（纯逻辑，那半边有用例）。
-    let nextRuns = descriptionOnly ? remapRuns(runsRef.current, node.prompt, nextText) : runsFromText(runsRef.current, node.prompt, nextText);
+    const pending = typingStyleRef.current;
+    const insertedLength = nextText.length - node.prompt.length;
+    const end = caretOffset(el);
+    let nextRuns: PromptRun[];
+    if (pending && insertedLength > 0 && end === pending.offset + insertedLength
+      && nextText.slice(0, pending.offset) + nextText.slice(end) === node.prompt) {
+      const inserted = insertPromptText(runsRef.current, node.prompt, pending.offset, pending.offset,
+        nextText.slice(pending.offset, end), pending.style);
+      nextRuns = descriptionOnly ? inserted.runs : recognizeBlanks(inserted.runs, nextText, FILL_BLANK_TEXT, () => newBlankId());
+      typingStyleRef.current = { ...pending, offset: end };
+    } else {
+      typingStyleRef.current = null;
+      nextRuns = descriptionOnly ? remapRuns(runsRef.current, node.prompt, nextText) : runsFromText(runsRef.current, node.prompt, nextText);
+    }
     // Text entered at an outside-frame caret stop must stay outside both neighboring frames.
     for (const gap of Array.from(el.querySelectorAll<HTMLElement>('[data-frame-gap]'))) {
       const content = promptModelText(gap);
@@ -550,6 +561,8 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
     const to = selected ? selected.to : caret;
     const nextText = `${node.prompt.slice(0, from)}\n${node.prompt.slice(to)}`;
     let nextRuns = remapRuns(runsRef.current, node.prompt, nextText);
+    const pending = typingStyleRef.current;
+    typingStyleRef.current = pending?.offset === from && from === to ? { ...pending, offset: from + 1 } : null;
     if (window.getSelection()?.anchorNode?.parentElement?.closest('[data-frame-gap]')) {
       nextRuns = setStyleOnRange(nextRuns, nextText, from, from + 1, {frame:''});
     }
@@ -641,7 +654,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
   };
 
   /**
-   * 工具栏点了一下（裁定 ②：没选中就什么都不做）。
+   * 有选区时直接设样式，无选区时先记住后续输入所用的样式。
    *
    * ⚠️ 「设上还是取消」的判据是 `rangeHasKey`（**整段**都有才算）而不是「有一部分」：
    * 选一段半粗半不粗的文字点 B，那一下是「设上」，不是「取消」。
@@ -666,12 +679,19 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
     // ⚠️ 活的选区优先；没有就用工具栏按下那一刻记下的那一份（颜色那个原生下拉
     // 一打开选区就没了）。
     const range = saved ? saved.range : selectedRange(el) || pendingRangeRef.current;
-    if (!range) {
-      // 裁定 ②：一个字符都没选中 ⇒ 不生效（按钮本来也不亮）。
-      setToolbar(NO_SELECTION);
+    if (!range || range.from === range.to) {
+      const caret = range?.from ?? caretOffset(el) ?? node.prompt.length;
+      const pending = typingStyleRef.current;
+      typingStyleRef.current = { offset: caret, style: { ...(pending?.offset === caret ? pending.style : {}), ...patch } };
+      if (patch.color) rememberTextColor(patch.color);
+      setColorOpen(false);
+      el.focus();
+      placeSelection(el, caret, caret);
+      refreshToolbar();
       return;
     }
-    if (patch.color && range.to > range.from) rememberTextColor(patch.color);
+    typingStyleRef.current = null;
+    if (patch.color) rememberTextColor(patch.color);
     const nextRuns = setStyleOnRange(runsRef.current, node.prompt, range.from, range.to, patch);
     if (nextRuns === runsRef.current) return;
     // 🔴 与题干**同一次**提交：分两次 dispatch 会让 ⌘Z 的第一下退到一个什么都没变的
@@ -740,8 +760,11 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
     // 「（　）」或「____」，不换成标记的话同一句题干里「敲出来的那个是空、粘进来的那个
     // 是普通文字」—— 而两种写法在屏幕上一模一样。
     const { text: converted } = convertBlankMarks(plain);
-    const inserted = insertPromptText(runsRef.current, text, from, to, converted);
+    const pending = typingStyleRef.current;
+    const typing = pending?.offset === from && from === to ? pending : null;
+    const inserted = insertPromptText(runsRef.current, text, from, to, converted, typing?.style);
     if (inserted.text === text) return;
+    typingStyleRef.current = typing ? { ...typing, offset: from + converted.length } : null;
     // 与打字那条路**同一条识别**：`insertPromptText` 里的 `remapRuns` **永远不造空**
     //（造空只有 `insertBlank` 一条路）⇒ 少了这一句，粘进来的标记只是普通文字。
     const nextRuns = descriptionOnly ? inserted.runs : recognizeBlanks(inserted.runs, inserted.text, FILL_BLANK_TEXT, () => newBlankId());
@@ -917,7 +940,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
   const formatbar = (
         <div
           className="worksheet-editor-formatbar"
-          aria-label={`${fieldLabel}文字格式`}
+          aria-label={`${fieldLabel}${basicFormatting ? '文字格式' : '工具'}`}
           // ⚠️ 捕获阶段：要在**任何**控件把焦点拿走之前量。理由见 `pendingRangeRef`。
           onMouseDownCapture={() => {
             const el = editableRef.current;
@@ -934,17 +957,12 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
                 key={button.key}
                 type="button"
                 className={toolbar[button.key] ? 'is-active' : ''}
-                disabled={!toolbar.hasSelection}
-                // ⚠️ 用 `onMouseDown` 而不是 `onClick`：**点按钮那一下会把输入框的焦点与选区
-                // 一起拿走**，等 `onClick` 跑到的时候 `selectedRange` 已经是空了 ——
-                // 症状是「选中一段点 B 没反应」。`preventDefault` 保住选区（而 not 保焦点）。
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  applyToSelection({ [button.key]: !toolbar[button.key] } as Partial<Record<PromptBooleanKey, boolean>>);
-                }}
+                disabled={!toolbar.canFormat}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => applyToSelection({ [button.key]: !toolbar[button.key] } as Partial<Record<PromptBooleanKey, boolean>>)}
                 aria-pressed={toolbar[button.key]}
                 aria-label={button.title}
-                title={toolbar.hasSelection ? button.title : '请先选中文字'}
+                title={toolbar.canFormat ? button.title : '请先选中表格中的文字'}
               >
                 {button.label}
               </button>
@@ -954,12 +972,12 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
                 type="button"
                 className="worksheet-editor-color-trigger"
                 onMouseDown={event=>event.preventDefault()}
-                disabled={!toolbar.hasSelection}
+                disabled={!toolbar.canFormat}
                 onClick={() => {colorSelectionRef.current={cell:pendingCellRangeRef.current,range:pendingRangeRef.current};setCustomColor(toolbar.color);setColorOpen(open => !open);}}
                 aria-haspopup="dialog"
                 aria-expanded={colorOpen}
                 aria-label="任务描述文字颜色"
-                title={toolbar.hasSelection ? '文字颜色' : '请先选中文字'}
+                title={toolbar.canFormat ? '文字颜色' : '请先选中表格中的文字'}
               >
                 <span className="worksheet-editor-color-letter" style={{ color: toolbar.color }}>A</span>
                 <b style={{ backgroundColor: toolbar.color }} aria-hidden="true" />
@@ -995,20 +1013,6 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
                   </div>
                 </div>
               )}
-            </div>
-            <span className="worksheet-editor-format-divider" aria-hidden="true"/>
-            {([['label', '圆角文本框'], ['oval', '椭圆标题'], ['', '移除框样式']] as const).map(([frame, label]) => (
-              <button key={frame} type="button" className="worksheet-editor-frame-button" disabled={!toolbar.hasSelection} aria-label={label} title={toolbar.hasSelection ? label : `${label}（请先选中内容）`} onMouseDown={event => event.preventDefault()} onClick={() => applyToSelection({frame, frameId: frame ? `frame-${Date.now()}-${Math.random().toString(36).slice(2)}` : undefined,...(frame ? {frameBorderColor:toolbar.frameBorderColor,frameFillColor:toolbar.frameFillColor} : {})})}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {frame === 'oval' ? <ellipse cx="12" cy="12" rx="10" ry="7" /> : <rect x="2" y="4" width="20" height="16" rx="4" fill="none" strokeDasharray={frame === '' ? '3 3' : undefined} />}
-                  {frame === '' ? <path d="m5 3 14 18" /> : <path d="M8 12h8" />}
-                </svg>
-              </button>
-            ))}
-            <div className="worksheet-editor-frame-colors" role="group" aria-label="文本框颜色">
-              <label title="框线颜色">框线<input type="color" aria-label="框线颜色" disabled={!toolbar.hasSelection} value={toolbar.frameBorderColor} onChange={event=>applyToSelection({...(toolbar.frame ? {} : {frame:'label',frameId:`frame-${Date.now()}`,frameFillColor:toolbar.frameFillColor}),frameBorderColor:event.target.value})}/></label>
-              <label title="填充颜色">填充<input type="color" aria-label="填充颜色" disabled={!toolbar.hasSelection} value={toolbar.frameFillColor==='transparent' ? '#ffffff' : toolbar.frameFillColor} onChange={event=>applyToSelection({...(toolbar.frame ? {} : {frame:'label',frameId:`frame-${Date.now()}`,frameBorderColor:toolbar.frameBorderColor}),frameFillColor:event.target.value})}/></label>
-              <button type="button" className="worksheet-editor-frame-no-fill" aria-label="无填充" title="无填充" disabled={!toolbar.hasSelection || !toolbar.frame} aria-pressed={toolbar.frameFillColor==='transparent'} onMouseDown={event=>event.preventDefault()} onClick={()=>applyToSelection({frameFillColor:'transparent'})}><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2" fill="white" stroke="currentColor"/><path d="M3 17 17 3" stroke="#b85b5b" strokeWidth="1.5"/></svg></button>
             </div>
           </div>
           {/* 普通填空与选择填空都需要题干内的结构化空；选择填空少了它就只有词块、没有落点。 */}
@@ -1048,7 +1052,8 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
             type="button"
             title="插入数学公式"
             aria-label="公式"
-            onMouseDown={(event) => { event.preventDefault(); setMathOpen(true); }}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => setMathOpen(true)}
           >
             <span className="worksheet-editor-math-glyph" aria-hidden="true">Σ</span>
             公式

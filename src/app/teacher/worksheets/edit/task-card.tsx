@@ -1,10 +1,9 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 
-import { useEffect, useRef } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { useEffect, useId, useRef } from 'react';
+import type { ReactNode } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
-import { scoreSummary } from './worksheet-editor-core';
 
 /**
  * ★ 2026-09-25：**任务容器**（规格 §六 的两级信息架构）。
@@ -14,7 +13,7 @@ import { scoreSummary } from './worksheet-editor-core';
  * **所有小题在编辑器里看不见**；而删掉那张卡 = 删掉顶层唯一节点 = **清空整份学习单**。
  *
  * ── 两级各有自己的操作，**不挤在同一排**（§六 的第 2 条）────────────────
- *   · 主题设置与排序放在本卡，删除入口位于左侧结构列表。
+ *   · 主题设置放在本卡，拖动和删除入口位于左侧结构列表。
  *
  * ── 三层「面」（简报的取值，别自创）──────────────────────────────────
  *   页面底 `#f8fafc` · 任务容器 `#f8fafc` + `1px #e2e8f0` + 圆角 12 ·
@@ -27,33 +26,22 @@ import { scoreSummary } from './worksheet-editor-core';
 
 export function TaskCard({
   index,
-  total,
   node,
   onTitleChange,
   onTitleVisibilityChange,
   onDescriptionChange,
-  onMove,
   onAddQuestion,
-  onDragStart,
-  inheritedPoints,
   focusTitle = false,
   onTitleFocused,
   children,
 }: {
-  /** 这是第几个任务（0-based）。只用于「上移/下移」的边界与无障碍标签。 */
   index: number;
-  total: number;
   node: WorksheetQuestionNode;
   onTitleChange: (prompt: string) => void;
   onTitleVisibilityChange: (visible: boolean) => void;
   /** 任务的**描述**（`data.description`）—— 学生端会显示在标题下面。 */
   onDescriptionChange: (description: string) => void;
-  onMove: (delta: -1 | 1) => void;
   onAddQuestion: () => void;
-  /** ★ 2026-09-26（spec 第 5 步）：指针落在把手上 ⇒ 开始拖。 */
-  onDragStart: (event: ReactPointerEvent<HTMLElement>) => void;
-  /** ★ 2026-09-26：任务头上那两个数（几道题 / 满分）要用它算逐题分值。 */
-  inheritedPoints: { full: number; half: number };
   /**
    * ★ 2026-10-05（教师）：「点击新任务后，焦点要跳到这个任务的标题，提示用户输入任务标题。」
    * ⇒ 由页面在「刚新建了这个任务」时打开一次（见 `page.tsx` 的 `focusTaskTitleId`）。
@@ -69,8 +57,10 @@ export function TaskCard({
   // ⚠️ 变量名用 `kids` 而不是 `children` —— `children` 是本组件的 prop（下面那堆卡片）。
   const kids = Array.isArray(node.children) ? node.children : [];
   const hasChildren = kids.length > 0;
+  const themeHidden = node.data.showTitle === false;
 
   const titleRef = useRef<HTMLInputElement | null>(null);
+  const descriptionId = useId();
   /**
    * 把焦点落到标题框，并**整段选中**里面那句话。
    *
@@ -98,8 +88,9 @@ export function TaskCard({
       data-row-id={node.id}
       data-layer=""
     >
-      <div className="worksheet-editor-theme-overview">
+      <div className="worksheet-editor-theme-overview" data-theme-hidden={themeHidden || undefined}>
       <header className="worksheet-editor-task-head">
+        <span className="worksheet-editor-theme-index">主题 {index + 1}</span>
         {/*
           🔴 任务的 `prompt` **就是它的标题**（教师裁定 ①a 的口径 + 迁移写下的「任务一」）。
           学生端的题号前缀、看板列头、抽屉、导出全都读它，所以这里改一个字，
@@ -110,51 +101,20 @@ export function TaskCard({
         <input
           ref={titleRef}
           className="worksheet-editor-task-title"
+          disabled={themeHidden}
           value={node.prompt}
           onChange={event => onTitleChange(event.target.value)}
           placeholder="主题标题（可以留空）"
           aria-label={`主题 ${index + 1} 的标题`}
         />
-        {/*
-          ★ 2026-09-26（spec 第 4 步）：任务容器要有**自己的身份** —— 折起来时教师只看得见
-          一行标题，而「这一组几道题、多少分」是他扫全卷时最需要的两个数。
-          ⚠️ 数的是**可作答的题**，满分只算会判分的那几道（与页面头同一个函数）。
-        */}
-        <span className="worksheet-editor-task-totals">
-          {scoreSummary(node.children, inheritedPoints).questions} 项任务 · 满分 {scoreSummary(node.children, inheritedPoints).maxScore}
-        </span>
-        <div className="worksheet-editor-task-tools">
-          {/* ★ 2026-09-26（spec 第 5 步）：任务级的拖拽把手（与小题级同一个手势）。 */}
-          <button
-            type="button"
-            className="worksheet-editor-drag-handle"
-            onPointerDown={onDragStart}
-            title="拖这个主题调整顺序"
-            aria-label={`拖动主题 ${index + 1} 调整顺序`}
-          >
-            ⠿
-          </button>
-          <button
-            type="button"
-            className="worksheet-editor-icon-button"
-            onClick={() => onMove(-1)}
-            disabled={index === 0}
-            title={index === 0 ? '已经是第一个主题' : '整个主题上移一位'}
-            aria-label="整个主题上移一位"
-          >
-            ▲
-          </button>
-          <button
-            type="button"
-            className="worksheet-editor-icon-button"
-            onClick={() => onMove(1)}
-            disabled={index === total - 1}
-            title={index === total - 1 ? '已经是最后一个主题' : '整个主题下移一位'}
-            aria-label="整个主题下移一位"
-          >
-            ▼
-          </button>
-        </div>
+        <label className="worksheet-editor-head-switch worksheet-editor-task-title-visibility" title="在学生端显示主题名和描述">
+          <span>显示主题</span>
+          <span className="worksheet-editor-autograde-control">
+            <input type="checkbox" role="switch" checked={!themeHidden}
+              onChange={event => onTitleVisibilityChange(event.target.checked)} />
+            <span aria-hidden="true" />
+          </span>
+        </label>
       </header>
 
       {/*
@@ -165,27 +125,22 @@ export function TaskCard({
         ⚠️ 用 `textarea` 而不是 `input`：描述常常是完整的一两句，单行会把后半句藏起来。
       */}
       <div className="worksheet-editor-theme-options">
-        <details className="worksheet-editor-task-desc-details">
-          <summary>
-            <span>主题说明</span>
-            {typeof node.data.description === 'string' && node.data.description.trim() ? <em>已填写</em> : <WorksheetFieldTag optional />}
-          </summary>
-          <label className="worksheet-editor-task-desc-field">
-            <textarea
-              className="worksheet-editor-task-desc"
-              rows={2}
-              value={typeof node.data.description === 'string' ? node.data.description : ''}
-              onChange={event => onDescriptionChange(event.target.value)}
-              placeholder="例如：阅读材料后，完成下面的问题。学生会看到这段话。"
-            />
-          </label>
-        </details>
-        <label className="worksheet-editor-task-title-visibility">
-          <input type="checkbox" role="switch" checked={node.data.showTitle !== false}
-            onChange={event => onTitleVisibilityChange(event.target.checked)} />
-          <span className="worksheet-editor-title-switch" aria-hidden="true"><i /></span>
-          <span>在学生端显示主题标题</span>
+        <label className="worksheet-editor-task-desc-label" htmlFor={descriptionId}>
+          <span>主题描述</span>
+          <WorksheetFieldTag optional />
         </label>
+        <span className="worksheet-editor-theme-visibility-note" role="status">
+          {themeHidden ? '学生端已隐藏主题名和描述' : ''}
+        </span>
+        <textarea
+          id={descriptionId}
+          className="worksheet-editor-task-desc"
+          rows={2}
+          disabled={themeHidden}
+          value={typeof node.data.description === 'string' ? node.data.description : ''}
+          onChange={event => onDescriptionChange(event.target.value)}
+          placeholder="向学生介绍本主题的学习内容或要求。"
+        />
       </div>
       </div>
 

@@ -3,14 +3,14 @@ import { PreparedOpinionMenu } from './prepared-opinion-menu';
 import { EDITOR_CLOUD_HELP, EDITOR_CLOUD_PLACEHOLDER } from './worksheet-editor-copy';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import type { QuestionPointsDraft, WorksheetQuestionNode } from '@/lib/types';
 import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { RatingEditor } from './bodies/rating-editor';
 import { ImageCanvasEditor } from './image-canvas-editor';
 import { deskReviewSettings, isExpressionTask, readImageCanvas, usesCanvasAnswers } from '@/lib/worksheet-image-canvas';
-import { EvaluationSettings } from './evaluation-settings';
+import { AnswerVisibilitySwitch, EvaluationSettings } from './evaluation-settings';
 import { hasEvaluation, aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 import { EditorRewardAmount, EditorRewardUnit } from './editor-reward-unit';
 import type { RewardStyle } from '@/lib/worksheet-reward';
@@ -25,6 +25,8 @@ import { PasteQuestionDialog, type PasteQuestionResult } from './paste-question-
 import { aiScoredFor } from '@/lib/worksheet-questions';
 import {
   canGivePartial,
+  objectiveAnswerReady,
+  usesAnswerSettingsSwitch,
   maximumPointsFor,
   displayPoints,
   effectiveHalfStep,
@@ -34,7 +36,6 @@ import {
   choiceModePatch,
   isChoiceQuestion,
   isMultipleChoice,
-  isPartialPoints,
   parsePointInput,
   pasteDataPatch,
   planPointInputChange,
@@ -44,7 +45,6 @@ import {
   pointsSignature,
   QUESTION_TYPE_OPTIONS,
   type RejectedPointInput,
-  shouldWarnZeroHalfCredit,
   showsPartialPoints,
   // 从**纯函数内核**直接取：这张卡片只用纯逻辑，不碰 hook（React 状态 / 路由 / 网络）。
   // 内核就是 `node --test` 直接跑的那一份，回归网在 `worksheet-editor-core.test.ts`。
@@ -79,7 +79,7 @@ import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 // ★ 2026-10-06：判断「这一题的作图工具是不是流程图」只有这一份判据 —— 教师端那个
 // 作图工具选择器（`bodies/drawing-settings.tsx`）与学生端画布读的是同一个函数。
 import { readDrawingTool } from '@/lib/worksheet-drawing';
-import { IconMicrophone } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronUp, IconMicrophone } from '@tabler/icons-react';
 import { EditorIcon } from './editor-icons';
 
 /**
@@ -342,6 +342,12 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   const composite = usesCanvasAnswers(node);
   const deskReview = deskReviewSettings(node);
   const isBlankType = node.type === 'fill-blank' || node.type === 'choice-blank';
+  const objective = !isBlankType && isGradedQuestionType(node.type);
+  const answerReady = objective && objectiveAnswerReady(node);
+  const hasAnswerSwitch = usesAnswerSettingsSwitch(node);
+  const showAnswer = hasAnswerSwitch && (node.data.choiceAnswerEnabled ?? gradedOn) === true;
+  const changeAnswerVisibility = (checked: boolean) => onDataChange({ choiceAnswerEnabled: checked });
+  const showEvaluation = canvasType || node.type === 'short-answer' || node.type === 'drawing';
   const promptSectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const section = promptSectionRef.current;
@@ -368,7 +374,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
     canvasType || node.type === 'rating' || node.type === 'true-false'
       ? null
       : isChoiceQuestion(node)
-        ? { title: '选项', hint: gradedOn ? (isMultipleChoice(node) ? '拖动左侧把手调整顺序，勾选右侧方框设置答案。' : '拖动左侧把手调整顺序，点击右侧圆点设置答案。') : '拖动左侧把手调整顺序；当前仅收集选择，不设置正确答案。' }
+        ? { title: '选项设置', hint: '' }
         : isBlankType
           // ★ 2026-10-06：「填空域与表格域会自动同步」与「表格域作答设置」那一块里的
           // 「表格里的空与题干里的空是同一批」是同一个事实（表格域不出现时这句还是错的）⇒ 删这边半句。
@@ -415,43 +421,18 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
     //    总分就是 0 —— 那时说「逐空评分 · 最高 0 分」是一句让人以为界面坏了的话。
     //    判分侧这时**根本不出分**（`grade()` 里 `auto.length === 0` 直接回 null），
     //    与「仅统计作答」逐字对应，所以走它。
-    ? ((gradedOn || aiScoringEnabled) && fillTotals.total > 0 ? `${wholeScore !== undefined ? '整题计分' : '逐空评分'} · 最高 ${fillMaximum}` : '仅统计作答')
+    ? (fillTotals.total > 0 ? `${wholeScore !== undefined ? '整题计分' : '逐空评分'} · 最高 ${fillMaximum}` : '仅统计作答')
     : aiScoringEnabled
     ? `AI 评分 · 最高 ${aiScoringMaxScore}`
     : isGradedQuestionType(node.type)
-      ? (gradedOn ? `自动评分 · 最高 ${maximumPoints}` : '仅统计作答')
+      ? (objective && gradedOn && !answerReady ? '' : gradedOn ? `自动评分 · 最高 ${maximumPoints}` : '仅收集作答')
       : '教师查看';
 
 
   const gradingStatusAmount = gradingStatus.match(/^(.*最高) (\d+)$/);
 
-  return (
-    <section
-      className={`worksheet-editor-question${focusedMode ? ' is-focused' : ''}`}
-      data-question-type={node.type}
-      data-expanded={expanded ? '1' : '0'}
-      /* ★ 2026-09-26（spec 第 3 步）：↑/↓ 在题间跳时靠它定位（见 `page.tsx` 的那段 effect）。 */
-      data-question-id={node.id}
-      /* ★ 2026-09-26（spec 第 5 步）：拖拽要靠它找**同层**的兄弟行（任务内的小题同一层、
-         顶层散题同一层）—— 见 `page.tsx` 的指针处理。 */
-      data-row-id={node.id}
-      data-layer={taskId ?? ''}
-      aria-label={`${heading} ${typeLabel}`}
-      /*
-        ★ 2026-09-26（教师）：「鼠标在某题上停留时，可以点击这题框中的**任何位置**都可以
-        激活编辑状态。」⇒ 折叠时整块可点（不再只有那一行摘要）。
-        ⚠️ **只在折叠时挂**：展开之后点卡片里的空白处**不该**把它收起来 ——
-        教师正在改这一张，点一下正文就没了是灾难。
-        ⚠️ 落点收口在 CSS：预览区里的控件是学生端那套（`disabled`），而浏览器**不派发**
-        落在 disabled 元素上的点击（事件被吞，冒泡不到这里）⇒ 预览区整块设
-        `pointer-events: none`，点击于是落在这一层上（见 `globals.css`）。
-        ⚠️ 划词选中时不切换：教师可能正想复制题干，一松手就展开/收起会很恼火。
-      */
-      onClick={expanded ? undefined : () => {
-        if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
-        onToggle();
-      }}
-    >
+  const structuredQuestionForm = focusedMode && expanded && !canvasType;
+  const questionHeader = (
       <header className="worksheet-editor-question-head">
         {/*
           ★ 2026-09-26（spec 第 2 步）：**折叠态那一行**。整行是一个按钮（点它展开/收起）。
@@ -481,9 +462,9 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           ) : (
             <span className="worksheet-editor-question-type"><span className="worksheet-editor-type-glyph">{questionTypeIcon(node.type)}</span>{typeLabel}</span>
           )}
-          <span className={`worksheet-editor-grade-status${gradedOn ? ' is-on' : ' is-manual'}`}>
+          {gradingStatus && <span className={`worksheet-editor-grade-status${gradedOn ? ' is-on' : ' is-manual'}`}>
             {gradingStatusAmount ? <>{gradingStatusAmount[1]} <EditorRewardAmount style={rewardStyle} unit={pointsUnit} amount={Number(gradingStatusAmount[2])} /></> : gradingStatus}
-          </span>
+          </span>}
         </button>
         {/* ⚠️ `stopPropagation`：这一块在折叠时也挂在可点的 `<section>` 里，
             不拦住的话按一下把手会顺带把整张卡展开（而教师只想挪一位）。 */}
@@ -512,12 +493,43 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           </button>
         </div>
       </header>
+  );
+
+  return (
+    <section
+      className={`worksheet-editor-question${focusedMode ? ' is-focused' : ''}`}
+      data-question-type={node.type}
+      data-expanded={expanded ? '1' : '0'}
+      /* ★ 2026-09-26（spec 第 3 步）：↑/↓ 在题间跳时靠它定位（见 `page.tsx` 的那段 effect）。 */
+      data-question-id={node.id}
+      /* ★ 2026-09-26（spec 第 5 步）：拖拽要靠它找**同层**的兄弟行（任务内的小题同一层、
+         顶层散题同一层）—— 见 `page.tsx` 的指针处理。 */
+      data-row-id={node.id}
+      data-layer={taskId ?? ''}
+      aria-label={`${heading} ${typeLabel}`}
+      /*
+        ★ 2026-09-26（教师）：「鼠标在某题上停留时，可以点击这题框中的**任何位置**都可以
+        激活编辑状态。」⇒ 折叠时整块可点（不再只有那一行摘要）。
+        ⚠️ **只在折叠时挂**：展开之后点卡片里的空白处**不该**把它收起来 ——
+        教师正在改这一张，点一下正文就没了是灾难。
+        ⚠️ 落点收口在 CSS：预览区里的控件是学生端那套（`disabled`），而浏览器**不派发**
+        落在 disabled 元素上的点击（事件被吞，冒泡不到这里）⇒ 预览区整块设
+        `pointer-events: none`，点击于是落在这一层上（见 `globals.css`）。
+        ⚠️ 划词选中时不切换：教师可能正想复制题干，一松手就展开/收起会很恼火。
+      */
+      onClick={expanded ? undefined : () => {
+        if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
+        onToggle();
+      }}
+    >
+      {!structuredQuestionForm && questionHeader}
 
       {/* ⚠️ `(<>` 后面**不能**多一个 `)`：多了会被 JSX 当成**文本节点**渲染出一个孤零零的
           `)`，而 tsc / eslint / 用例**全都不会红**（语法合法）。教师 2026-09-26 在真机上
           就是这么发现的 —— 见那一天的提交。 */}
       {expanded && (<>
-      <div className="worksheet-editor-question-form">
+      <div className={`worksheet-editor-question-form${structuredQuestionForm ? ' worksheet-editor-question-sheet' : ''}`}>
+      {structuredQuestionForm && questionHeader}
       {/*
         ★ 2026-09-27（教师裁定）：编辑页从「五张平级卡片」改成**两层** ——
 
@@ -553,9 +565,13 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
         </div>
 
         {canvasType ? <ImageCanvasEditor key={node.id} node={node} onChange={onDataChange} onModeChange={onInputModeChange} /> : (
-        <div className={`worksheet-editor-block${isBlankType ? ' worksheet-editor-fill-workspace' : ''}${(node.type === 'drawing' || node.type === 'short-answer' || node.type === 'open-ended') ? ' drawing-prompt-block' : ''}`}>
+        <div className={`worksheet-editor-block${structuredQuestionForm ? ' worksheet-editor-sheet-prompt' : ''}${isBlankType ? ' worksheet-editor-fill-workspace' : ''}${(node.type === 'drawing' || node.type === 'short-answer' || node.type === 'open-ended') ? ' drawing-prompt-block' : ''}`}>
+          {structuredQuestionForm && <div className="worksheet-editor-sheet-section-head">
+            <h4><EditorIcon kind="prompt" />任务描述</h4>
+            <WorksheetFieldTag />
+          </div>}
           <PromptEditor
-            heading={<h4><EditorIcon kind="prompt" />任务描述<WorksheetFieldTag /></h4>}
+            heading={structuredQuestionForm ? undefined : <h4><EditorIcon kind="prompt" />任务描述<WorksheetFieldTag /></h4>}
             node={node}
             onPromptChange={onPromptChange}
             onDataChange={onDataChange}
@@ -572,51 +588,45 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           </aside>}
         </div>
         )}
+        {node.type === 'true-false' && <div className="worksheet-editor-sheet-answer worksheet-editor-true-false-settings">
+          <div className={structuredQuestionForm ? 'worksheet-editor-sheet-section-head' : 'worksheet-editor-block-head'}>
+            {showAnswer && <h4><EditorIcon kind="answer" />答案设置</h4>}
+            <div className="worksheet-editor-answer-switches">
+              <AnswerVisibilitySwitch checked={showAnswer} onChange={changeAnswerVisibility} />
+            </div>
+          </div>
+          <div className="worksheet-editor-answer-switch-row">
+            {showAnswer && <TrueFalseBody node={node} onDataChange={onDataChange} />}
+          </div>
+        </div>}
         {node.type === 'rating' && <div className="worksheet-editor-block worksheet-editor-rating-settings"><RatingEditor node={node} rewardStyle={rewardStyle} onDataChange={onDataChange} /></div>}
         {isBlankType && <div className="worksheet-editor-blank-answers">
           <ChoiceBlankSetup section="answers" onAppendEvaluationImages={onAppendEvaluationImages} node={node} onDataChange={onDataChange} fullPoints={shownPoints.full} pointsUnit={pointsUnit} rewardStyle={rewardStyle} selectedBlankId={selectedBlankId} />
         </div>}
         {isBlankType && <FillCombinationsEditor node={node} onDataChange={onDataChange} />}
-        {/*
-          ★ 2026-10-06（教师）：「判断题的答案设置移到上面题干的后面」。
-          ⊘ 它原来在**最下面**（自动评分、分值设置之后）—— 判分相关的设置都堆在那里，
-            而「对还是错」是这道题的**答案**，与题干是同一件事的两半 ⇒ 摆回题干后面。
-          ⊘ 填空题**没有**这一块（教师 2026-10-05 裁定 A）：每个空的答案住在「填空与作答设置」
-            的卡片里。两个入口编辑同一份数据就是本仓最防的那种分叉。
-        */}
-        {node.type === 'true-false' && gradedOn && (
-          <div className="worksheet-editor-block">
-            <div className="worksheet-editor-block-head">
-              <div>
-                <h4><EditorIcon kind="answer" />正确答案</h4>
-              </div>
-            </div>
-            <TrueFalseBody node={node} onDataChange={onDataChange} showAnswer={gradedOn} />
-          </div>
-        )}
         {answerBlock && (
-          <div className="worksheet-editor-block">
-            <div className="worksheet-editor-block-head">
+          <div className={`worksheet-editor-block${structuredQuestionForm ? ' worksheet-editor-sheet-answer' : ''}${isChoiceQuestion(node) ? ' worksheet-editor-choice-settings' : ''}`}>
+            <div className={`worksheet-editor-block-head${objective ? ' worksheet-editor-answer-heading' : ''}${structuredQuestionForm ? ' worksheet-editor-sheet-section-head' : ''}`}>
               <div>
                 <h4><EditorIcon kind="answer" />{answerBlock.title}</h4>
                 {answerBlock.hint && <p>{answerBlock.hint}</p>}
               </div>
-              {/* ★ 2026-09-27（教师）：「这个使用左右滑动的开关打开，就表示可以多选，放到右上角去。」
-                  ⚠️ 开关上**只写「多选」**：关着就是单选、开着就是多选 —— 两个状态用一个开关
-                     表达，正是教师描述的那个心智模型（写两个标签就退回成分段控件了）。 */}
-              {isChoiceQuestion(node) && (
-                <HeadSwitch
-                  checked={isMultipleChoice(node)}
-                  onChange={next => onDataChange(choiceModePatch(next, node))}
-                  label="可以多选"
-                  title={isMultipleChoice(node) ? '已打开：学生可以选多个答案' : '已关闭：学生只能选一个答案'}
-                  text="多选"
-                />
-              )}
+              {objective && <div className="worksheet-editor-answer-switches">
+                {isChoiceQuestion(node) && (
+                  <HeadSwitch
+                    checked={isMultipleChoice(node)}
+                    onChange={next => onDataChange(choiceModePatch(next, node))}
+                    label="可以多选"
+                    title={isMultipleChoice(node) ? '已打开：学生可以选多个答案' : '已关闭：学生只能选一个答案'}
+                    text="允许多选"
+                  />
+                )}
+                <AnswerVisibilitySwitch checked={showAnswer} onChange={changeAnswerVisibility} />
+              </div>}
             </div>
 
             <div className={(node.type === 'drawing' || node.type === 'short-answer' || node.type === 'open-ended') ? 'drawing-answer-settings' : undefined}>
-            {(node.type === 'drawing' || node.type === 'short-answer' || node.type === 'open-ended') && <h3 className="drawing-zone-heading"><EditorIcon kind="answer" />作答设置</h3>}
+            {!structuredQuestionForm && (node.type === 'drawing' || node.type === 'short-answer' || node.type === 'open-ended') && <h3 className="drawing-zone-heading"><EditorIcon kind="answer" />作答设置</h3>}
             {showInputModeRow && <InputModeRow node={node} onInputModeChange={onInputModeChange} />}
 
             {node.type === 'drawing' && (
@@ -628,7 +638,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
                 🔴 本页是按 `node.type === '…'` 逐个分派的（不是 `Record`），少写一支的后果是
                 **这个题型在编辑页什么都不渲染** —— 教师建得出来、却配不了，而屏幕上只是一片空白。 */}
             {(node.type === 'single-choice' || node.type === 'multi-choice') && (
-              <ChoiceOptionsBody node={node} onDataChange={onDataChange} showAnswer={gradedOn} />
+              <ChoiceOptionsBody node={node} onDataChange={onDataChange} showAnswer={showAnswer} />
             )}
             {/* ★ 2026-09-28（表格填空，裁定③）：网格面板 —— 表格属于**题面**，
                 所以它排在题干这一侧，不排到答案那一块里。
@@ -644,9 +654,9 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
                   但不渲染 —— 再插回标记它就回来）。
                 ⚠️ 于是「有表没标记」这种状态在界面上**没有入口**了（它只可能来自
                   手工改过的库）；那种题保存时会被服务端拒（「学生看不到这张表」）。 */}
-            {node.type === 'order' && <OrderBody node={node} onDataChange={onDataChange} showAnswer={gradedOn} />}
-            {node.type === 'match' && <MatchBody node={node} onDataChange={onDataChange} showAnswer={gradedOn} />}
-            {node.type === 'categorize' && <CategorizeBody node={node} onDataChange={onDataChange} showAnswer={gradedOn} />}
+            {node.type === 'order' && <OrderBody node={node} onDataChange={onDataChange} showAnswer={showAnswer} />}
+            {node.type === 'match' && <MatchBody node={node} onDataChange={onDataChange} showAnswer={showAnswer} />}
+            {node.type === 'categorize' && <CategorizeBody node={node} onDataChange={onDataChange} showAnswer={showAnswer} />}
             {node.type === 'open-ended' && <p className="worksheet-editor-answer-disabled">只收集作答，不判对错、不计分。教师可发起全班整体分析。</p>}
 
           </div>
@@ -654,24 +664,9 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
 
       </section>
 
-      {/*
-        ★ 2026-09-27（教师）：「中间不要分隔，在一个大窗口里。」
-        ⇒ 原来「自动评分」（开关）与「自动评分设置」（判分的块）是**两张卡**，
-        中间隔着一条缝。现在合成**一张**：开关就是这张卡的标题行，下面的块是它的设置。
-        🔴 于是容器 B 那个名字（「自动评分设置」）不再单独存在 —— 卡片标题取「自动评分」，
-        因为**开关关着时这张卡也还在**（开关得有人按），而一张只剩标题的卡叫「…设置」
-        是说不通的。开关自己的位置就是状态，标题里不再写「已开启 / 已关闭」。
-        ⚠️ 关掉时**下面整块不渲染**（教师：「如果不是其他选项全部隐藏，就不用显示了」）。
-
-        ★ 2026-10-05（教师最终裁定）：填空题的「自动评分」是**整题总开关**。
-        开启时显示上方每个空的评分方式、答案 / 评分标准与分值；关闭时隐藏并停止
-        本地和 AI 评分，但已有设置保留，重新开启即可恢复。
-        🔴 这不是纯显隐：服务端 `grade()` 与 AI 评分入口也必须先读 `node.autoGrade`，
-        否则教师看到关闭，学生提交后仍会得到分数。
-      */}
-      {isBlankType && (
+      {isBlankType && (fillTotals.auto > 0 || !explicitFillScoring && gradedOn) && !scoredExpression && (
         <section className="worksheet-editor-question-section is-grading">
-          <div className="worksheet-editor-section-head">
+          <div className={structuredQuestionForm ? 'worksheet-editor-sheet-section-head' : 'worksheet-editor-section-head'}>
             <div>
               <h3><EditorIcon kind="grading" />整题计分</h3>
               <p>{wholeSelected ? '参与判分的空全部答对才获得整题奖励，调查收集的空不参与判分。' : '各空分别计分，整题满分为计分空的分值合计。'}</p>
@@ -681,94 +676,28 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             </div>
           </div>
           <div className="worksheet-editor-block worksheet-editor-whole-fill-scoring">
-            <div className="purpose-segmented-control" role="group" aria-label="填空计分方式">
+            <div className={`purpose-segmented-control${structuredQuestionForm ? ' worksheet-editor-scoring-mode' : ''}`} role="group" aria-label="填空计分方式">
               <button type="button" aria-pressed={!wholeSelected} className={!wholeSelected ? 'is-selected' : ''} onClick={() => onDataChange({fillWholeScore:undefined,fillScoring:'per-blank'})}>逐空计分</button>
-              <button type="button" disabled={scoredExpression} title={scoredExpression ? '表达评价计分请使用逐空计分' : undefined} aria-pressed={wholeSelected} className={wholeSelected ? 'is-selected' : ''} onClick={() => {if(wholeScore === undefined)onDataChange({fillWholeScore:1});}}>整题计分</button>
+              <button type="button" aria-pressed={wholeSelected} className={wholeSelected ? 'is-selected' : ''} onClick={() => {if(wholeScore === undefined)onDataChange({fillWholeScore:1});}}>整题计分</button>
             </div>
             {wholeSelected && <label className="worksheet-editor-fill-score-input"><span>{pointsUnit === '分' ? '整题分值' : '整题奖励'}</span><input type="number" min={1} max={99} value={wholeScore ?? shownPoints.full} onChange={event => {const score=Number(event.target.value);if(Number.isInteger(score)&&score>=1&&score<=99)onDataChange({fillWholeScore:score});}}/><EditorRewardUnit style={rewardStyle} unit={pointsUnit}/></label>}
           </div>
         </section>
       )}
 
-      {!isBlankType && isGradedQuestionType(node.type) && (isBlankType ? !explicitFillScoring && !Object.values((node.data.fillBlankSettings as Record<string,Record<string,unknown>>) ?? {}).some(hasEvaluation) : !hasEvaluation(node.data) || node.data.evaluationMode === 'answer') && (
-        <section className={`worksheet-editor-question-section is-grading${gradedOn ? '' : ' is-collection'}`}>
-          <div className="worksheet-editor-section-head">
-            <div>
-              <h3><EditorIcon kind="grading" />{isBlankType ? '整题计分' : '计分设置'}</h3>
-              <p>{isBlankType ? '逐空评分：文字和选词按标准答案给分，语音可由 AI 按评价要求评分。仅收集作答时，整题不计分，可由教师发起内容分析。' : '按标准答案自动判分；不需要判分时，可在任务用途中切换为调查收集。'}</p>
-            </div>
-            <div className="worksheet-editor-head-actions">
-              {/* ⚠️ 徽章里**不写「自动评分」** —— 卡片标题就是它（原来那句
-                  `gradingStatus`（「自动评分 · 最高 1 颗星星」）是给**折叠态那一行**用的，
-                  那里没有标题，所以不能直接搬过来）。 */}
-              {gradedOn && <span className="worksheet-editor-points-badge">当前任务满分 <EditorRewardAmount style={rewardStyle} unit={pointsUnit} amount={explicitFillScoring ? fillTotals.total : maximumPoints} /></span>}
-            </div>
+      {answerReady && (
+        <section className={`worksheet-editor-question-section is-grading${structuredQuestionForm && (isChoiceQuestion(node) || node.type === 'true-false') && !isMultipleChoice(node) ? ' is-compact-scoring' : ''}`}>
+          <div className={structuredQuestionForm ? 'worksheet-editor-sheet-section-head' : 'worksheet-editor-section-head'}>
+            <h3><EditorIcon kind="grading" />计分设置</h3>
           </div>
 
-          {gradedOn && (<>
-
-          {isMultipleChoice(node) && (
-            <div className="worksheet-editor-block worksheet-editor-choice-scoring">
-              <div className="worksheet-editor-block-head">
-                <div>
-                  <h4><EditorIcon kind="grading" />评分方式</h4>
-                </div>
-              </div>
-              <ChoicePartialCreditBody node={node} onDataChange={onDataChange} />
-            </div>
-          )}
-
-          {/*
-            ★ 2026-10-05（教师最终裁定）：「我觉得应该删掉，因为现在总开关只需要负责是否
-            自动评分（含 AI 评分），打开后每题单独设置单独给分，**已经不涉及按整题给的问题**。」
-            ⇒ **填空题**那一块（「得分方式 按空给分 / 整题给分」+「分值」两行）**整块删除**：
-              分值是逐空的事，它的入口在「填空与作答设置」每个空的卡片里（答案行末尾那一格），
-              合计也在那张卡里（就排在逐空那些格下面）。⇒ 这张卡对填空题只剩**开关**一个控件
-              （旁边那个「本题满分 N」是只读徽章）。
-
-            🔴 为什么**选择填空**还留着它：判分的逐空那一支在服务端写死了
-              `node.type === 'fill-blank'`（`worksheet-questions.ts` 的 `grade()`），
-              AI 评分（`analysis-scoring.ts`）同样只认填空题 ⇒ 选择填空的判分口径**仍是**
-              题目级的「得分方式 + 分值」。删掉它，那一型就一个分值入口都没有了
-              （它的空卡片上那一格是死控件，已按同一条纪律不画）。
-              ⚠️ 那一型要不要也收口成逐空，是一次**判分口径**的决定（它会失去「整题给分」），
-                 没有跟着这次裁定一起做。
-
-            📌 老数据的填空题（库里 `fillScoring: 'whole'`、还没设过逐空评分方式）**照旧按
-              旧口径判分**，界面上由 `bodies/fill-blanks-body.tsx` 底部那句「旧口径」说明 +
-              一个转换按钮交代 —— 不替教师把整题那一份分偷偷摊到每个空上。
-          */}
-          {node.type === 'choice-blank' && (
-            <div className="worksheet-editor-block">
-              <FillScoringMethodRow node={node} onDataChange={onDataChange} />
-              <FillPointsRow
-                rewardStyle={rewardStyle}
-                node={node}
-                inheritedPoints={inheritedPoints}
-                pointsUnit={pointsUnit}
-                onPointsChange={onPointsChange}
-              />
-            </div>
-          )}
-
-          {/*
-            ★ 2026-10-05（教师裁定，与上面那次删除同一条）：「总开关只需要负责是否自动评分」。
-            ⇒ **填空题不再有这一块** —— 它原来只在「设过逐空评分方式」时显示一句逐空合计，
-              而那个数在「填空与作答设置」每个空的分值格下面已经有了（同一件事说两遍）。
-              填空题这张卡从此只剩：开关（+ 满额徽章）。
-            ⚠️ 选择填空**本来就不走这里**（`isBlankType` 时旧的判据是 `explicitFillScoring`，
-              而它恒为假）—— 它的分值在上面那块「得分方式 + 分值」里，一个字没动。
-          */}
-          {!isBlankType && (
           <div className="worksheet-editor-block worksheet-editor-score-settings">
-            <div className="worksheet-editor-block-head">
-              <div>
-                <h4><EditorIcon kind="points" />分值设置</h4>
-
-              </div>
-            </div>
+            {!structuredQuestionForm && <div className="worksheet-editor-block-head">
+              <h4><EditorIcon kind="points" />分值设置</h4>
+            </div>}
             <PointsRow
               heading={heading}
+              scoringMode={isMultipleChoice(node) ? <ChoicePartialCreditBody node={node} onDataChange={onDataChange} /> : undefined}
               node={node}
               inheritedPoints={inheritedPoints}
               pointsUnit={pointsUnit}
@@ -777,38 +706,21 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
               onPointsInputChange={onPointsInputChange}
               onPointsChange={onPointsChange}
             />
-            {/*
-              ★ 2026-09-26（教师裁定）：「如果部分给分框内设了非 0 值，则显示判分依据的设置」。
-              ⚠️ 判据用的是 `effectiveHalfStep`（内核里、有 6 条用例）—— 「这一题**实际会用到**的
-              部分给分档」。半填（只填了一个框）时它回 `null`（说不准）⇒ 那时**不显示**这一行：
-              教师还在打字的中间态，弹出一行要他选容错档是打断。
-            */}
-            {/* ⚠️ 外层已经限定 `!isBlankType`（2026-10-05：这一块对填空题整块删掉了），
-                所以这里不再重复写那个判据 —— 一处就够了。 */}
             {canGivePartial(node.type) && (effectiveHalfStep(node, inheritedPoints) ?? 0) > 0 && (
               <ToleranceRow node={node} onToleranceChange={onToleranceChange} />
             )}
           </div>
-          )}
-
-          {/* ⊘ ★ 2026-09-30（教师）：「排序题的答案设置可以参考连线题和归类题，放在
-              **选项顺序的右侧**。」⇒ 「正确顺序」从这一张卡**搬回**容器 A，与条目**并排**
-              （见 `OrderBody` 里那个 `.worksheet-editor-order-columns`）。
-              ⚠️ 这是它**第二次**改位置：2026-09-28 教师要求搬进来、今天要求搬出去。
-                 两次都不算「设计反复」—— 上一次他看到的是「答案该在开关旁边」，
-                 这一次他看到的是「调顺序时两个列表要并排着看」。两次都照做。
-              ⚠️ 于是这张卡对排序题只剩下面那两块（开关 + 分值 + 容错档），不再是空壳。 */}
-
-
-          </>)}
         </section>
       )}
 
-        {!isBlankType && node.type !== 'rating' && <div className="worksheet-editor-block worksheet-editor-analysis-settings">
-          <h3 className="drawing-zone-heading"><EditorIcon kind="grading" />任务用途</h3>
-          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings exampleMode={node.type === 'drawing' ? 'drawing' : node.inputMode === 'audio' || node.inputMode === 'photo' || node.inputMode === 'handwriting' ? node.inputMode : 'keyboard'} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} limit={Number(node.data.aiReviewLimit)||1} onTriggerChange={onDataChange} onNotice={onNotice} onChange={patch => {
-            onDataChange({...patch, aiScoringEnabled:patch.evaluationMode === 'ai' && patch.evaluationScored === true});
-            onAutoGradeChange(patch.evaluationMode === 'answer');
+        {showEvaluation && <div className="worksheet-editor-block worksheet-editor-analysis-settings">
+          {!structuredQuestionForm && (
+            <h3 className="drawing-zone-heading"><EditorIcon kind="grading" />{canvasType ? '任务用途' : '作答评价'}</h3>
+          )}
+          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} exampleMode={node.type === 'drawing' ? 'drawing' : node.inputMode === 'audio' || node.inputMode === 'photo' || node.inputMode === 'handwriting' ? node.inputMode : 'keyboard'} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} limit={Number(node.data.aiReviewLimit)||1} onTriggerChange={onDataChange} onNotice={onNotice} onChange={(patch, trigger) => {
+            onDataChange({ ...patch, ...trigger, aiScoringEnabled: patch.evaluationMode === 'ai' && patch.evaluationScored === true,
+              ...(!canvasType && patch.evaluationMode === 'collect' ? { studentAiReviewEnabled: false } : {}) });
+            if (canvasType) onAutoGradeChange(patch.evaluationMode === 'answer');
           }}>
             {isExpression && (
             <label className="worksheet-evaluation-requirements">
@@ -897,90 +809,6 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
 }
 
 /**
- * **选择填空**的**得分方式**（★ 2026-09-27 从原来的 `FillScoringRow` 里拆出来）。
- *
- * 🔴 拆开的理由与选择题对齐：教师裁定「两型统一成『得分方式 → 得分规则 → 标准答案』」——
- * 选择题那边「怎么算分」与「多少分」本来就是两块，填空题挤在一块会让两型的块数不一样，
- * 教师从一种题型换到另一种时位置感就断了。
- *
- * 🔴 ★ 2026-10-05（教师最终裁定）：这一行**只服务选择填空**了 —— 填空题的「得分方式」
- *    与「分值」已被整块删除（分值下沉到每个空）。留下的理由写在调用点那段注释里：
- *    判分的逐空那一支服务端只认 `node.type === 'fill-blank'`，选择填空的口径仍是题目级的。
- */
-function FillScoringMethodRow({ node, onDataChange }: {
-  node: WorksheetQuestionNode;
-  onDataChange: (patch: Record<string, unknown>) => void;
-}) {
-  const perBlank = node.data.fillScoring === 'per-blank';
-  return (
-    <div className="worksheet-editor-flat-row">
-      {/* ★ 2026-10-06：行首标签与组名统一叫「评分方式」（`bodies/fill-blanks-body.tsx`
-          逐空那一排早就这么叫）—— 原来这里写「得分方式」，同一个字段两个名字。 */}
-      <span className="worksheet-editor-flat-label">评分方式</span>
-      {/*
-        ★ 2026-10-05（教师）：两个大卡换成与「作答方式 / 评分方式」**同款**的药丸
-        （`.worksheet-editor-mode-tabs`）—— 一屏里三处互斥选择长得一样，才不用重新认。
-        ⚠️ 原来那个 `.worksheet-editor-scoring-options` 是**多选「评分方式」与「卡片透度」**
-           共用的（见 `multi-choice-body.tsx` / `page.tsx`），所以这里换控件，
-           而不是去改那条 CSS（改它会连带挤坏那两处）。
-        ⚠️ 原来写在卡片小字里的解释（「每答对一空就得分」）**没有丢** —— 它跟着选中的那一档
-           显示在右边，而块标题那句与它重复的说明整句删掉了。
-      */}
-      <div className="worksheet-editor-mode-tabs" role="radiogroup" aria-label="评分方式">
-        <label className={perBlank ? 'is-selected' : ''}>
-          <input type="radio" name={`fill-score-${node.id}`} checked={perBlank} onChange={() => onDataChange({ fillScoring: 'per-blank' })} />
-          <span>按空给分</span>
-        </label>
-        <label className={!perBlank ? 'is-selected' : ''}>
-          <input type="radio" name={`fill-score-${node.id}`} checked={!perBlank} onChange={() => onDataChange({ fillScoring: 'whole' })} />
-          <span>整题给分</span>
-        </label>
-      </div>
-      <span className="worksheet-editor-flat-note">{perBlank ? '每答对一空就得分' : '所有空都答对才得分'}</span>
-    </div>
-  );
-}
-
-/** **选择填空**的**得分规则**：那一格分值（口径跟着「评分方式」走）。同上，只服务选择填空。 */
-function FillPointsRow({ node, inheritedPoints, pointsUnit, rewardStyle, onPointsChange }: {
-  node: WorksheetQuestionNode;
-  inheritedPoints: { full: number; half: number };
-  pointsUnit: string;
-  rewardStyle?: RewardStyle;
-  onPointsChange: (points: QuestionPointsDraft | undefined) => void;
-}) {
-  /* ⚠️ 这一行不再看「得分方式」：口径解释搬到了上面那一行（跟着选中的档显示），
-     这里再说一遍就是同一件事说两遍 —— 而那正是教师说的「一层套一层」。 */
-  const value = node.points?.full ?? inheritedPoints.full;
-  const setValue = (raw: string) => {
-    const parsed = Number(raw);
-    if (!Number.isInteger(parsed) || parsed < 1 || parsed > POINTS_MAX) return;
-    onPointsChange({ full: parsed, half: 0 });
-  };
-  return (
-    /* ★ 2026-10-05（教师）：原来这里是一张**内层卡片**（「每空得分 / 答对几个空，就累计几份奖励」
-       + 输入框）—— 卡里套卡就是教师说的「一层套一层」。现在是一行：
-       标签「分值」（今天刚统一的叫法）+ 输入框 + 单位；口径解释在上一行的「评分方式」那里，
-       不再说第二遍。 */
-    <div className="worksheet-editor-flat-row">
-      <span className="worksheet-editor-flat-label">分值</span>
-      <span className="worksheet-editor-points-control">
-        <input
-          className="input"
-          type="number"
-          min={1}
-          max={POINTS_MAX}
-          value={value}
-          aria-label="这项任务的分值"
-          onChange={event => setValue(event.target.value)}
-        />
-        <EditorRewardUnit style={rewardStyle} unit={pointsUnit} />
-      </span>
-    </div>
-  );
-}
-
-/**
  * 逐题分值的**两栏行**（规格 §12 裁定 4 / 5）。
  *
  * ```
@@ -1006,9 +834,10 @@ function FillPointsRow({ node, inheritedPoints, pointsUnit, rewardStyle, onPoint
  * （2026-09-24 审查实机复现的「界面在说假话」）。它带**签名**，
  * `node.points` 一变（撤销 / 恢复草稿 / 换题）就自动失效。
  */
-function PointsRow({ heading, node, inheritedPoints, pointsUnit, rewardStyle, rejectedInput, onPointsInputChange, onPointsChange }: {
+function PointsRow({ heading, scoringMode, node, inheritedPoints, pointsUnit, rewardStyle, rejectedInput, onPointsInputChange, onPointsChange }: {
   /** 两级题号 —— 只用于两个输入框的 `aria-label`（读屏要能说清是哪一题的分值）。 */
   heading: string;
+  scoringMode?: ReactNode;
   node: WorksheetQuestionNode;
   inheritedPoints: { full: number; half: number };
   /** 见 `QuestionCard` 上那一条（量词跟着学习单的奖励档走）。 */
@@ -1037,114 +866,100 @@ function PointsRow({ heading, node, inheritedPoints, pointsUnit, rewardStyle, re
 
   const fullText = shown?.full !== undefined ? shown.full : pointText(node.points?.full);
   const halfText = shown?.half !== undefined ? shown.half : pointText(node.points?.half);
+  const parsedFull = parsePointInput(fullText, 'full');
+  const fullLimit = parsedFull.kind === 'value' ? parsedFull.value : inheritedPoints.full;
 
   // 判据整个在 `planPointInputChange`（内核）里 —— 「非法时两格都记」「半填如实提交」
   // 这两条都有回归网，而组件这一层没有。
-  const commit = (which: 'full' | 'half', raw: string) => {
+  const commit = (which: 'full' | 'half', raw: string, stepping = false) => {
+    if (!showHalf) {
+      const parsed = parsePointInput(raw, 'full');
+      if (parsed.kind === 'value') onPointsChange({ full: parsed.value, half: 0 });
+      if (parsed.kind === 'empty') onPointsChange(undefined);
+      return;
+    }
     const plan = planPointInputChange(node, which, raw, rejectedInput);
     if (plan.kind === 'rejected') {
       onPointsInputChange(plan.input);
       return;
     }
     onPointsInputChange(null);
+    if (stepping) {
+      const points = { ...inheritedPoints, ...plan.points };
+      onPointsChange({ full: points.full, half: Math.min(points.half, points.full) });
+      return;
+    }
     onPointsChange(plan.points);
   };
 
-  // 两格的域不同（全对 1–99 / 部分给分 0–99），所以**提示文案必须分开** —— 一句
-  // 「只能是 0–99 的整数」对着填了 0 的全对框就是错的（0 确实在 0–99 里）。
-  const fullInvalid = parsePointInput(fullText, 'full').kind === 'invalid';
-  // ⚠️ 只在**那一栏真画出来**时才判 `half` 的合法性：不画的话，这条红字说的是「请改一下」，
-  // 而教师**没有那个框可改**（`text` 那一侧读的还是库里那个值）。
-  const halfInvalid = showHalf && parsePointInput(halfText, 'half').kind === 'invalid';
-  const invalidHint = fullInvalid
-    ? `「完全正确」须填 ${POINTS_FULL_MIN}–${POINTS_MAX} 的整数；不评分请选择「无标准答案，收集信息」。`
-    : halfInvalid
-      // 这一条同时覆盖两种来路：
-      //   · 教师**刚打的**那个字（`rejectedInput` 把它留在屏幕上）—— 它没进 reducer，
-      //     而且 `save()` 也会拦住保存（`findUncommittedPointInput`）；
-      //   · 库里**已经存在**的越界值（只能来自手工改过的行，编辑器的输入路径产生不了它）
-      //     —— `save()` 由 `findInvalidPoints` 拦。
-      //     第二种没有这条提示就等于**静默**：服务端的 `normalizePointValue` 对越界值
-      //     **回落** `DEFAULT_POINTS`（200 变成 1），保存照常 200，而框里还写着 200。
-      ? `部分给分只能是 0–${POINTS_MAX} 的整数（0 = 不给部分分），请改一下。`
-      : null;
-  // ⚠️ 非法值优先：两框非法 + 只填了一个时只显示前一条 —— 两条红字挤在一起，
-  // 教师会先去改那个**更靠前**的错，而两条的路数是同一个（先把框改成合法值）。
-  // ⚠️ 同样只在画了那两个框时才有意义 —— 这句话说的是「两个框要么都填」，而单栏的题只有一个。
-  const partialHint = !invalidHint && showHalf && isPartialPoints(node.points)
-    ? '请同时填写两项，或同时留空使用默认值。'
-    : null;
+  // Let teachers finish typing a multi-digit score before applying the cap.
+  const settleScores = () => {
+    const parsedHalf = parsePointInput(halfText, 'half');
+    if (showHalf && parsedFull.kind !== 'invalid' && parsedHalf.kind === 'value' && parsedHalf.value > fullLimit) {
+      commit('half', String(fullLimit));
+    }
+  };
 
   return (
     <div className={`worksheet-editor-points${isMultipleChoice(node) ? ' is-multiple-choice' : ''}`}>
       <div className={`worksheet-editor-points-grid${showHalf ? '' : ' is-single'}`}>
-        <label className="worksheet-editor-points-field">
-          <span>
-            <strong>完全正确</strong>
-          </span>
-          <span className="worksheet-editor-points-control">
-            <input
-              className="input"
-              type="text"
-              inputMode="numeric"
-              value={fullText}
-              placeholder={String(inheritedPoints.full)}
-              aria-label={`${heading} 全对得分`}
-            onChange={event => {
-              if (!showHalf) {
-                const parsed = parsePointInput(event.target.value, 'full');
-                if (parsed.kind === 'value') onPointsChange({ full: parsed.value, half: 0 });
-                if (parsed.kind === 'empty') onPointsChange(undefined);
-                return;
-              }
-              commit('full', event.target.value);
-            }}
-            />
-            <EditorRewardUnit style={rewardStyle} unit={pointsUnit} />
-          </span>
-        </label>
-        {showHalf && <label className="worksheet-editor-points-field">
-          <span>
-            {/* ★ 2026-10-06：这里原来还有一句「达到下方条件时获得」—— 紧下方那一行
-                「部分得分条件」说着同一件事（「学生达到该条件时获得…的分值」），只留那一处。
-                ⚠️ 原来那个三元表达式的另一半（「该题型通常不使用部分分」）是**死分支**：
-                这一格只在 `showsPartialPoints` 为真时渲染，而它蕴含 `canGivePartial`。 */}
-            <strong>部分答对</strong>
-          </span>
-          <span className="worksheet-editor-points-control">
-            <input
-              className="input"
-              type="text"
-              inputMode="numeric"
-              value={halfText}
-              placeholder={String(inheritedPoints.half)}
-              aria-label={`${heading} 部分给分`}
-              onChange={event => commit('half', event.target.value)}
-            />
-            <EditorRewardUnit style={rewardStyle} unit={pointsUnit} />
-          </span>
-        </label>}
-        {!showHalf && isMultipleChoice(node) && <span className="worksheet-editor-half-placeholder" aria-hidden="true" />}
+        {scoringMode}
+        <PointsField field="full" heading={heading} value={fullText} defaultValue={inheritedPoints.full}
+          maximum={POINTS_MAX} pointsUnit={pointsUnit} rewardStyle={rewardStyle} onChange={commit} onBlur={settleScores} />
+        {showHalf && <PointsField field="half" heading={heading} value={halfText} defaultValue={inheritedPoints.half}
+          maximum={fullLimit} pointsUnit={pointsUnit} rewardStyle={rewardStyle} onChange={commit} onBlur={settleScores} />}
       </div>
-      {/*
-        ★ 2026-09-25（教师问「留空 = 跟随学习单（1 / 0）这个什么意思」⇒ 那句话没写好）：
-        改成一句能直接读懂的话，并把两个数**标上名字** —— 原来光秃秃的「1 / 0」
-        得先知道括号里是「全对 / 部分给分」两档才看得懂。
-      */}
-      <p className="worksheet-editor-points-note">
-        {showHalf
-          ? `两项都清空时使用默认值：完全正确 ${inheritedPoints.full} ${pointsUnit}，部分答对 ${inheritedPoints.half} ${pointsUnit}。`
-          : `清空时使用默认值：完全正确 ${inheritedPoints.full} ${pointsUnit}。`}
-      </p>
-      {invalidHint && <p className="worksheet-editor-warn-hint">{invalidHint}</p>}
-      {partialHint && <p className="worksheet-editor-warn-hint">{partialHint}</p>}
-      {isMultipleChoice(node) && (
-        <p className={`worksheet-editor-choice-score-hint${shouldWarnZeroHalfCredit(node, inheritedPoints) ? ' is-warning' : ''}`}>
-          {shouldWarnZeroHalfCredit(node, inheritedPoints)
-            ? '部分给分为 0 时，部分答对不计分；需要给分时请填正整数。'
-            : node.data.partialCredit === 'allow-missing' ? '只漏选且未选错时，按部分答对给分；选错不得分。' : '选全所有正确答案且没有选错，才能得分。'}
-        </p>
-      )}
+    </div>
+  );
+}
+
+function PointsField({ field, heading, value, defaultValue, maximum, pointsUnit, rewardStyle, onChange, onBlur }: {
+  field: 'full' | 'half';
+  heading: string;
+  value: string;
+  defaultValue: number;
+  maximum: number;
+  pointsUnit: string;
+  rewardStyle?: RewardStyle;
+  onChange: (field: 'full' | 'half', value: string, stepping?: boolean) => void;
+  onBlur: () => void;
+}) {
+  const id = useId();
+  const label = field === 'full' ? '完全正确' : '部分答对';
+  const minimum = field === 'full' ? POINTS_FULL_MIN : 0;
+  const parsed = parsePointInput(value, field);
+  const current = parsed.kind === 'value' ? parsed.value : defaultValue;
+  const canIncrease = current < maximum;
+  const canDecrease = current > minimum;
+  const step = (direction: 1 | -1) => {
+    if (direction === 1 ? canIncrease : canDecrease) {
+      onChange(field, String(Math.min(current + direction, maximum)), true);
+    }
+  };
+  return (
+    <div className="worksheet-editor-points-field">
+      <label htmlFor={id}><strong>{label}</strong></label>
+      <span className="worksheet-editor-points-control">
+        <span className="worksheet-editor-points-stepper">
+          <input id={id} className="input" type="text" inputMode="numeric"
+            value={value} placeholder={String(defaultValue)} aria-label={`${heading} ${field === 'full' ? '全对得分' : '部分给分'}`}
+            onChange={event => onChange(field, event.target.value)} onBlur={onBlur}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+              event.preventDefault();
+              step(event.key === 'ArrowUp' ? 1 : -1);
+            }} />
+          <span className="worksheet-editor-points-stepper-buttons">
+            <button type="button" aria-label={`${label}加 1`} disabled={!canIncrease} onClick={() => step(1)}>
+              <IconChevronUp size={13} aria-hidden="true" />
+            </button>
+            <button type="button" aria-label={`${label}减 1`} disabled={!canDecrease} onClick={() => step(-1)}>
+              <IconChevronDown size={13} aria-hidden="true" />
+            </button>
+          </span>
+        </span>
+        <EditorRewardUnit style={rewardStyle} unit={pointsUnit} />
+      </span>
     </div>
   );
 }
@@ -1240,49 +1055,40 @@ function InputModeRow({ node, onInputModeChange }: {
   const audio = expression && node.inputMode === 'audio';
   const drawing = node.type === 'drawing';
   return (
-    <>
-      <div className="worksheet-editor-inline-actions worksheet-editor-input-modes" role="radiogroup" aria-label="作答方式">
-        {!drawing && (
-          <label className={`worksheet-editor-option-correct${drawing && (!handwriting && !photo) ? ' is-selected' : ''}`}>
-            <input
-              type="radio"
-              name={`worksheet-inputmode-${node.id}`}
-              checked={!handwriting && !photo && !audio}
-              onChange={() => onInputModeChange('keyboard')}
-            />
-            <span><EditorIcon kind="keyboard" />键盘输入</span>
-          </label>
-        )}
-        <label className={`worksheet-editor-option-correct${drawing && (handwriting) ? ' is-selected' : ''}`}>
+    <div className="worksheet-editor-segmented-radio worksheet-editor-input-modes" role="radiogroup" aria-label="作答方式">
+      {!drawing && (
+        <label className="worksheet-editor-segmented-radio-option">
           <input
             type="radio"
             name={`worksheet-inputmode-${node.id}`}
-            checked={handwriting}
-            onChange={() => onInputModeChange('handwriting')}
+            checked={!handwriting && !photo && !audio}
+            onChange={() => onInputModeChange('keyboard')}
           />
-          <span><EditorIcon kind="handwriting" />{drawing ? '画板绘制' : '手写输入'}</span>
+          <span><EditorIcon kind="keyboard" />键盘输入</span>
         </label>
-        <label className={`worksheet-editor-option-correct${drawing && (photo) ? ' is-selected' : ''}`}>
-          <input
-            type="radio"
-            name={`worksheet-inputmode-${node.id}`}
-            checked={photo}
-            onChange={() => onInputModeChange('photo')}
-          />
-          <span><EditorIcon kind="photo" />照片上传</span>
-        </label>
-        {expression && <label className="worksheet-editor-option-correct">
-          <input type="radio" name={`worksheet-inputmode-${node.id}`} checked={audio} onChange={() => onInputModeChange('audio')} />
-          <span><IconMicrophone size={16} stroke={1.8} aria-hidden="true" />语音作答</span>
-        </label>}
-      </div>
-      {/* 🔴 后果提示，写在开关旁边（不是藏在悬停里、也不是只在选中「手写」之后才出现）：
-          它说的是一件**已经发生**的事，教师要在点下去**之前**就看得见。 */}
-      <p className="worksheet-editor-hint">
-        {audio ? '学生录音、试听后提交，需使用 HTTPS 并允许麦克风。语音可供教师播放和扣子智能体评价。' : photo
-          ? '照片提交后可供教师查看和 AI 分析。'
-          : '支持教师查看和 AI 分析，是否评分由评价设置决定。'}
-      </p>
-    </>
+      )}
+      <label className="worksheet-editor-segmented-radio-option">
+        <input
+          type="radio"
+          name={`worksheet-inputmode-${node.id}`}
+          checked={handwriting}
+          onChange={() => onInputModeChange('handwriting')}
+        />
+        <span><EditorIcon kind="handwriting" />{drawing ? '画板绘制' : '手写输入'}</span>
+      </label>
+      <label className="worksheet-editor-segmented-radio-option">
+        <input
+          type="radio"
+          name={`worksheet-inputmode-${node.id}`}
+          checked={photo}
+          onChange={() => onInputModeChange('photo')}
+        />
+        <span><EditorIcon kind="photo" />照片上传</span>
+      </label>
+      {expression && <label className="worksheet-editor-segmented-radio-option">
+        <input type="radio" name={`worksheet-inputmode-${node.id}`} checked={audio} onChange={() => onInputModeChange('audio')} />
+        <span><IconMicrophone size={16} stroke={1.8} aria-hidden="true" />语音作答</span>
+      </label>}
+    </div>
   );
 }

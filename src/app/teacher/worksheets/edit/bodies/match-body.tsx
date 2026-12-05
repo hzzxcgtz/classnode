@@ -183,15 +183,11 @@ export function MatchBody({ node, onDataChange, showAnswer = true }: {
       </div>
 
       <div className="worksheet-editor-match-actions">
-        <button type="button" className="btn btn-secondary" onClick={() => commit(matchAddLeft(match))}>＋ 添加左项</button>
-        <button type="button" className="btn btn-secondary" onClick={() => commit(matchAddRight(match))}>＋ 添加右项</button>
+        <button type="button" className="btn btn-secondary worksheet-editor-add-item" onClick={() => commit(matchAddLeft(match))}>＋ 添加左项</button>
+        <button type="button" className="btn btn-secondary worksheet-editor-add-item" onClick={() => commit(matchAddRight(match))}>＋ 添加右项</button>
       </div>
-      {showAnswer && (
-        <p className="worksheet-editor-status-note">
-          {pairs.length === 0
-            ? '尚未设置正确连线'
-            : `已设置 ${pairs.length} 条正确连线`}
-        </p>
+      {showAnswer && pairs.length > 0 && (
+        <p className="worksheet-editor-status-note">已设置 {pairs.length} 条正确连线</p>
       )}
     </>
   );

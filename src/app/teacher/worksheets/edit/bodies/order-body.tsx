@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { IconArrowsShuffle } from '@tabler/icons-react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 // ★ 2026-09-30：正确顺序 / 「学生看到的顺序」里是教师的条目原文（可能含公式）。
 import { PromptText } from '@/lib/worksheet-prompt-text';
+import { useSortPreview } from '../use-sort-preview';
 import { EditorIcon, TrashIcon } from '../editor-icons';
 import {
-  isOrderAmbiguous,
   isOrderAnswerUsable,
   moveIdInList,
   orderAddItem,
@@ -66,8 +66,6 @@ export function OrderAnswerBody({ node, onDataChange }: {
   onDataChange: (patch: Record<string, unknown>) => void;
 }) {
   const order = readOrder(node);
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [dragOver, setDragOver] = useState<number | null>(null);
   const { items, correctOrder } = order;
   const byId = new Map(items.map(entry => [entry.id, entry]));
   /**
@@ -96,6 +94,7 @@ export function OrderAnswerBody({ node, onDataChange }: {
   const answerReady = isOrderAnswerUsable(items, correctOrder);
   /** 三个键一起写（`items` 陪着 `correctOrder`）—— 见内核里那一节的纪律 1。 */
   const commit = (next: OrderData) => onDataChange(writeOrder(next.items, next.correctOrder));
+  const startDrag = useSortPreview((from, to) => commit({ items, correctOrder: moveAt(correctOrder, from, to) }));
 
   return (
     <div className="worksheet-editor-block">
@@ -105,11 +104,7 @@ export function OrderAnswerBody({ node, onDataChange }: {
           两栏的行对不齐。⇒ 改成与左栏**同一个类**的单行标签，
           并直接用两个栏标题表达学生顺序与正确顺序。 */}
       <span className="worksheet-editor-block-label"><EditorIcon kind="correct" />正确顺序</span>
-      {correctOrder.length === 0 ? (
-        <p className="worksheet-editor-hint">
-          尚未设置正确顺序。可使用当前顺序，再调整位置。
-        </p>
-      ) : (
+      {correctOrder.length > 0 && (
         <ol className="worksheet-editor-order-answer">
           {correctOrder.map((id, index) => {
             const entry = byId.get(id);
@@ -117,55 +112,40 @@ export function OrderAnswerBody({ node, onDataChange }: {
             return (
               // key 用下标：条目缺 id 时写回会补一个（`writeEntries`），用 id 当 key
               // 会让这一行的按钮在补 id 的那一刻被重挂载 —— 而列表本身是受控的，不会串位。
-              <li
-                className={`worksheet-editor-order-row${dragFrom === index ? ' is-dragging' : ''}${dragOver === index ? ' is-drop-target' : ''}`}
-                key={index}
-                onDragOver={(event) => { event.preventDefault(); setDragOver(index); }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (dragFrom !== null) commit({ items, correctOrder: moveAt(correctOrder, dragFrom, index) });
-                  setDragFrom(null); setDragOver(null);
-                }}
-              >
-                <button type="button" className="worksheet-editor-order-drag" draggable
-                  aria-label={`拖动「${label}」调整正确顺序`}
-                  onDragStart={(event) => { setDragFrom(index); event.dataTransfer.effectAllowed = 'move'; }}
-                  onDragEnd={() => { setDragFrom(null); setDragOver(null); }}>⋮⋮</button>
-                <span className="worksheet-editor-order-index">{index + 1}</span>
-                {/* ★ 2026-09-30：`label` 是教师条目原文（条目被删掉时是那句机器提示，
-                    一并包住对它无害）。 */}
-                <span className="worksheet-editor-option-text"><PromptText text={label} placeholder="" /></span>
-                <button
-                  type="button"
-                  className="worksheet-editor-icon-button"
-                  disabled={index === 0}
-                  title={index === 0 ? '已经是第一个' : '往前一位'}
-                  aria-label={`把「${label}」往前移一位`}
-                  onClick={() => commit({ items, correctOrder: moveIdInList(correctOrder, id, -1) })}
-                >
-                  ▲
-                </button>
-                <button
-                  type="button"
-                  className="worksheet-editor-icon-button"
-                  disabled={index === correctOrder.length - 1}
-                  title={index === correctOrder.length - 1 ? '已经是最后一个' : '往后一位'}
-                  aria-label={`把「${label}」往后移一位`}
-                  onClick={() => commit({ items, correctOrder: moveIdInList(correctOrder, id, 1) })}
-                >
-                  ▼
-                </button>
+              <li key={index} data-sort-slot="">
+                <div className="worksheet-editor-order-row worksheet-editor-sort-row">
+                  <button type="button" className="worksheet-editor-order-drag"
+                    aria-label={`拖动「${label}」调整正确顺序`}
+                    onPointerDown={event => startDrag(event, index)}>⋮⋮</button>
+                  <span className="worksheet-editor-order-index">{index + 1}</span>
+                  {/* ★ 2026-09-30：`label` 是教师条目原文（条目被删掉时是那句机器提示，
+                      一并包住对它无害）。 */}
+                  <span className="worksheet-editor-option-text"><PromptText text={label} placeholder="" /></span>
+                  <button
+                    type="button"
+                    className="worksheet-editor-icon-button"
+                    disabled={index === 0}
+                    title={index === 0 ? '已经是第一个' : '往前一位'}
+                    aria-label={`把「${label}」往前移一位`}
+                    onClick={() => commit({ items, correctOrder: moveIdInList(correctOrder, id, -1) })}
+                  >
+                    ▲
+                  </button>
+                  <button
+                    type="button"
+                    className="worksheet-editor-icon-button"
+                    disabled={index === correctOrder.length - 1}
+                    title={index === correctOrder.length - 1 ? '已经是最后一个' : '往后一位'}
+                    aria-label={`把「${label}」往后移一位`}
+                    onClick={() => commit({ items, correctOrder: moveIdInList(correctOrder, id, 1) })}
+                  >
+                    ▼
+                  </button>
+                </div>
               </li>
             );
           })}
         </ol>
-      )}
-      {!answerReady && correctOrder.length > 0 && (
-        // 「正确顺序」与条目对不上（缺 id / 长度不符 / 有重复）—— 它是**存不下**的状态
-        //（服务端：「排序题的『正确顺序』必须正好是这些条目各一次」），所以必须说清怎么重设。
-        <p className="worksheet-editor-warn-hint">
-          正确顺序与现有条目不一致，请点「使用当前顺序」重新设置后保存。
-        </p>
       )}
       {!answerReady ? (
         <div className="worksheet-editor-inline-actions">
@@ -194,12 +174,10 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
   showAnswer?: boolean;
 }) {
   const order = readOrder(node);
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [dragOver, setDragOver] = useState<number | null>(null);
   const { items, correctOrder } = order;
-  const ambiguous = isOrderAmbiguous(items, correctOrder);
   /** 三个键一起写（`items` 陪着 `correctOrder`）—— 见内核里那一节的纪律 1。 */
   const commit = (next: OrderData) => onDataChange(writeOrder(next.items, next.correctOrder));
+  const startDrag = useSortPreview((from, to) => commit({ items: moveAt(items, from, to), correctOrder }));
 
   return (
     <>
@@ -214,37 +192,29 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
         <span className="worksheet-editor-block-label"><EditorIcon kind="student" />学生看到</span>
         <div className="worksheet-editor-options">
           {items.map((entry, index) => (
-            <div
-              className={`worksheet-editor-option worksheet-editor-order-edit-row${dragFrom === index ? ' is-dragging' : ''}${dragOver === index ? ' is-drop-target' : ''}`}
-              key={index}
-              onDragOver={(event) => { event.preventDefault(); setDragOver(index); }}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (dragFrom !== null) commit({ items: moveAt(items, dragFrom, index), correctOrder });
-                setDragFrom(null); setDragOver(null);
-              }}
-            >
-              <button type="button" className="worksheet-editor-order-drag" draggable
-                aria-label={`拖动条目 ${index + 1} 调整学生看到的顺序`}
-                onDragStart={(event) => { setDragFrom(index); event.dataTransfer.effectAllowed = 'move'; }}
-                onDragEnd={() => { setDragFrom(null); setDragOver(null); }}>⋮⋮</button>
-              <span className="worksheet-editor-order-index">{index + 1}</span>
-              <input
-                className="input"
-                value={entry.text}
-                placeholder={`条目 ${index + 1}`}
-                onChange={event => commit({ items: renameEntryAt(items, index, event.target.value), correctOrder })}
-              />
-              <button
-                type="button"
-                className="worksheet-editor-icon-button is-danger"
-                disabled={items.length <= 2}
-                title={items.length <= 2 ? '排序题至少要有两个条目' : '删除这个条目'}
-                aria-label={`删除条目 ${entryLabel(entry.text)}`}
-                onClick={() => commit(orderRemoveItem(order, index))}
-              >
-                <TrashIcon />
-              </button>
+            <div key={index} data-sort-slot="">
+              <div className="worksheet-editor-option worksheet-editor-order-edit-row worksheet-editor-sort-row">
+                <button type="button" className="worksheet-editor-order-drag"
+                  aria-label={`拖动条目 ${index + 1} 调整学生看到的顺序`}
+                  onPointerDown={event => startDrag(event, index)}>⋮⋮</button>
+                <span className="worksheet-editor-order-index">{index + 1}</span>
+                <input
+                  className="input"
+                  value={entry.text}
+                  placeholder={`条目 ${index + 1}`}
+                  onChange={event => commit({ items: renameEntryAt(items, index, event.target.value), correctOrder })}
+                />
+                <button
+                  type="button"
+                  className="worksheet-editor-icon-button is-danger"
+                  disabled={items.length <= 2}
+                  title={items.length <= 2 ? '排序题至少要有两个条目' : '删除这个条目'}
+                  aria-label={`删除条目 ${entryLabel(entry.text)}`}
+                  onClick={() => commit(orderRemoveItem(order, index))}
+                >
+                  <TrashIcon />
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -252,7 +222,7 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
             它和「＋ 添加条目」都是**对条目这一列本身的操作**，摆在一起才读得通；
             而「打乱顺序」这个名字说着像是另一种操作，其实只是把学生看到的顺序重排一次。 */}
         <div className="worksheet-editor-inline-actions worksheet-editor-order-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => commit(orderAddItem(order, ''))}>
+          <button type="button" className="btn btn-secondary worksheet-editor-add-item" onClick={() => commit(orderAddItem(order, ''))}>
             ＋ 添加条目
           </button>
           <button
@@ -262,6 +232,7 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
             title={items.length < 2 ? '至少要两个条目' : '打乱顺序学生看到的顺序（不会等于正确答案的顺序）'}
             onClick={() => commit({ items: shuffleOrderItems(items, correctOrder), correctOrder })}
           >
+            <IconArrowsShuffle size={16} aria-hidden="true" />
             打乱顺序
           </button>
         </div>
@@ -270,16 +241,6 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
       {showAnswer && <OrderAnswerBody node={node} onDataChange={onDataChange} />}
       </div>
 
-      {showAnswer && ambiguous && (
-        // 本地提示，**不是**判据：真正的拦阻在服务端（A1 的那条校验会说「请先把条目打乱，
-        // 或点『打乱顺序』」）。这里重复一遍是为了不必先保存一次才知道。
-        // ⚠️ 它只有在**库里那一份**是这种状态时才可能出现（增删条目与「使用当前顺序」
-        // 都会在内核里把顺序挪开）—— 例如手工改过的行。
-        <p className="worksheet-editor-warn-hint">
-          学生看到的顺序与正确顺序相同，请打乱条目顺序后保存。
-          点「打乱顺序」，或调整「正确顺序」那一栏。
-        </p>
-      )}
     </>
   );
 }

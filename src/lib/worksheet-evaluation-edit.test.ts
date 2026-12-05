@@ -56,3 +56,31 @@ test('评价图片只上传到目标表达空，并保留不同分值',()=>{
  assert.deepEqual(settings.a.evaluationImages,[image]);assert.equal(settings.b.evaluationImages,undefined);
  assert.equal(settings.a.maxScore,2);assert.equal(settings.b.maxScore,5);
 });
+
+test('标准答案仅启用对应文字空的判分，清除后保留其他空的 AI 评分', () => {
+  const question = fixture();
+  question.autoGrade = false;
+  question.data.fillScoring = 'per-blank';
+  question.data.answers = [[], []];
+  let state = createHistory({ schemaVersion: 1, nodes: [question] });
+  state = contentReducer(state, { kind: 'updateData', id: 'q', patch: { answers: [['甲'], []] } });
+  const text = state.present.nodes[0];
+  const runs = readPromptRuns(text.data.promptRuns, text.prompt);
+  const settings = fillSettingsFor(text, runs);
+  assert.equal(settings[0].evaluationMode, 'answer');
+  assert.equal(settings[1].gradingMode, 'none');
+  assert.equal(text.autoGrade, true);
+  state = contentReducer(state, { kind: 'updateData', id: 'q', patch: {
+    fillBlankSettings: writeFillSettings(text, runs, updateFillEvaluation(settings, 1, {
+      mode: 'audio', evaluationVersion: 1, evaluationMode: 'ai', evaluationScored: true,
+      evaluationText: '说出一个理由', gradingMode: 'ai', maxScore: 4,
+    })),
+  } });
+  state = contentReducer(state, { kind: 'updateData', id: 'q', patch: { answers: [[], []] } });
+  const next = state.present.nodes[0];
+  const result = fillSettingsFor(next, runs);
+  assert.equal(next.autoGrade, false);
+  assert.equal(result[0].evaluationMode, 'collect');
+  assert.equal(result[1].evaluationMode, 'ai');
+  assert.equal(fillGradingTotals(result).total, 4);
+});

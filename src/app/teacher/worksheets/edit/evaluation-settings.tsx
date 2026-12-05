@@ -21,9 +21,10 @@ const evaluationExamples: Record<EvaluationExample, string> = {
 };
 
 /** One editor for question-level and per-blank evaluation; input mode is independent. */
-export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, exampleMode, template, onChange, limit, onTriggerChange, onNotice, onImagesUploaded, children }: {
-  data: Record<string, unknown>; legacyMode: EvaluationMode; legacyScored: boolean; allowAnswer?: boolean; allowAi?: boolean; showAnswerHelp?: boolean;
-  reference?: unknown; maxScore?: number; scoreLimit?: number; unit?: string; rewardStyle?: RewardStyle; exampleMode?: EvaluationExample; template?: string; onChange: (patch: Record<string, unknown>) => void;
+export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, singleSwitch = false, heading, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, exampleMode, template, onChange, limit, onTriggerChange, onNotice, onImagesUploaded, children }: {
+  data: Record<string, unknown>; legacyMode: EvaluationMode; legacyScored: boolean; allowAnswer?: boolean; allowAi?: boolean; showAnswerHelp?: boolean; singleSwitch?: boolean;
+  reference?: unknown; maxScore?: number; scoreLimit?: number; unit?: string; rewardStyle?: RewardStyle; exampleMode?: EvaluationExample; template?: string; onChange: (patch: Record<string, unknown>, trigger?: Record<string, unknown>) => void;
+  heading?: ReactNode;
   children?: ReactNode;
   limit: number; onTriggerChange: (patch: Record<string, unknown>) => void;
   onImagesUploaded: (urls:string[]) => void;
@@ -33,15 +34,27 @@ export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer
   const scored = hasEvaluation(data) ? data.evaluationScored === true : legacyScored;
   const requirements = evaluationRequirements(data, reference);
   const images = evaluationImages(data);
-  const change = (patch: Record<string, unknown>) => onChange({evaluationVersion: 1, evaluationMode: mode, evaluationScored: scored, evaluationText: requirements, evaluationImages: images, maxScore, aiScoringMaxScore:maxScore, ...patch});
+  const change = (patch: Record<string, unknown>, trigger?: Record<string, unknown>) => onChange({evaluationVersion: 1, evaluationMode: mode, evaluationScored: scored, evaluationText: requirements, evaluationImages: images, maxScore, aiScoringMaxScore:maxScore, ...patch}, trigger);
   const showAi = mode === 'ai' && allowAi;
+  const evaluationSwitch = singleSwitch && allowAi && <label className="worksheet-editor-head-switch">
+    <span>{showAi && !scored ? 'AI 评价（旧设置，仅评价）' : 'AI 评价与评分'}</span>
+    <span className="worksheet-editor-autograde-control"><input type="checkbox" role="switch" checked={showAi} onChange={event => {
+      const enabled = event.target.checked;
+      change({ evaluationMode: enabled ? 'ai' : 'collect', evaluationScored: enabled },
+        enabled ? { studentAiReviewEnabled: true, aiReviewLimit: limit } : undefined);
+    }} /><span aria-hidden="true" /></span>
+  </label>;
   return <div className="worksheet-evaluation">
-    <div className="worksheet-evaluation-modes purpose-segmented-control" role="group" aria-label="任务用途">
+    {heading && <div className="worksheet-editor-sheet-section-head">
+      {heading}
+      {evaluationSwitch && <div className="worksheet-editor-answer-switches">{evaluationSwitch}</div>}
+    </div>}
+    {singleSwitch ? !heading && evaluationSwitch : <div className="worksheet-evaluation-modes purpose-segmented-control" role="group" aria-label="任务用途">
       {([{key:'answer', label:'练习判分', Icon:IconCheck}, {key:'ai', label:'表达评价', Icon:IconSparkles}, {key:'collect', label:'调查收集', Icon:IconInbox}] as const).filter(item => (allowAnswer || item.key !== 'answer') && (allowAi || item.key !== 'ai')).map(({key,label,Icon}) => <button type="button" key={key} aria-pressed={mode===key} className={mode===key?'is-selected':''} onClick={() => {if(key !== mode || !hasEvaluation(data)) { change({evaluationMode:key, evaluationScored:key==='answer' || (key==='ai' && scored), ...(key==='ai' ? {maxScore:1, aiScoringMaxScore:1} : {})}); if(key==='ai') onTriggerChange({studentAiReviewEnabled:true, aiReviewLimit:1}); }}}><Icon size={18}/>{label}</button>)}
-    </div>
-    {mode === 'collect' && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.collect}</p>}
-    {mode === 'answer' && showAnswerHelp && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.answer}</p>}
-    {mode === 'ai' && !allowAi && <p className="worksheet-evaluation-help" role="status">客观题不支持表达评价，请选择练习判分或调查收集。</p>}
+    </div>}
+    {!singleSwitch && mode === 'collect' && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.collect}</p>}
+    {!singleSwitch && mode === 'answer' && showAnswerHelp && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.answer}</p>}
+    {!singleSwitch && mode === 'ai' && !allowAi && <p className="worksheet-evaluation-help" role="status">客观题不支持表达评价，请选择练习判分或调查收集。</p>}
     {showAi && <>
       <EvaluationRequirementsField label="AI 评价要求" images={images} onImagesUploaded={onImagesUploaded}
         onRemove={url => change({ evaluationImages: images.filter(item => item !== url) })} onNotice={onNotice}
@@ -53,14 +66,23 @@ export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer
     {children}
     {showAi && <>
       <div className="worksheet-evaluation-options">
-        <div className="worksheet-evaluation-option"><label><input type="checkbox" checked={scored} onChange={event=>change({evaluationScored:event.target.checked})}/>计入评分</label><span>{scored?'AI 按给分条件评分，同时给出建议。':'只给评价与建议，不产生分数。'}</span>{scored && <label className="worksheet-evaluation-number">满分<input className="input" type="number" min={1} max={scoreLimit} value={maxScore} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=scoreLimit)change({maxScore:n,aiScoringMaxScore:n});}}/><EditorRewardUnit style={rewardStyle} unit={unit}/></label>}</div>
+        <div className="worksheet-evaluation-option">{!singleSwitch && <label><input type="checkbox" checked={scored} onChange={event=>change({evaluationScored:event.target.checked})}/>计入评分</label>}<span>{scored?'AI 按给分条件评分，同时给出建议。':'只给评价与建议，不产生分数。'}</span>{scored && <label className="worksheet-evaluation-number">满分<input className="input" type="number" min={1} max={scoreLimit} value={maxScore} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=scoreLimit)change({maxScore:n,aiScoringMaxScore:n});}}/><EditorRewardUnit style={rewardStyle} unit={unit}/></label>}</div>
         <div className="worksheet-evaluation-option"><label>提交后自动评价</label><span>{EDITOR_AUTO_REVIEW_HELP}</span><label className="worksheet-evaluation-number">每人评价次数<input className="input" type="number" min={1} max={20} value={limit} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=20)onTriggerChange({aiReviewLimit:n});}}/></label></div>
       </div>
-      {scored && !requirements.trim() && !images.length && <p className="worksheet-evaluation-validation" role="status">请补充给分条件或上传评分量表，再保存。</p>}
     </>}
   </div>;
 }
 
+
+export function AnswerVisibilitySwitch({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="worksheet-editor-head-switch worksheet-editor-answer-switch">
+    <span>设置答案</span>
+    <span className="worksheet-editor-autograde-control">
+      <input type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)} />
+      <span aria-hidden="true" />
+    </span>
+  </label>;
+}
 
 export function EvaluationRequirementsField({ label, exampleMode = 'keyboard', scored, images, onImagesUploaded, onRemove, onNotice, children }: {
   label: string; exampleMode?: EvaluationExample; scored?: boolean; images: string[]; onImagesUploaded: (urls: string[]) => void; onRemove: (url: string) => void;

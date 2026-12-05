@@ -103,12 +103,12 @@ test('聚焦编辑器在同一页连续显示题目内容与评分设置', () =>
   assert.doesNotMatch(source, /<strong>得分规则<\/strong>/, '分值控件内部不应重复“得分规则”标题');
 });
 
-test('主题说明默认折叠，避免每道题上方常驻一块低频输入框', () => {
+test('主题描述始终可编辑，并显示选填标签', () => {
   const source = fs.readFileSync(path.join(EDITOR_DIR, 'task-card.tsx'), 'utf8');
 
-  assert.match(source, /<details className="worksheet-editor-task-desc-details">/);
-  assert.match(source, /<span>主题说明<\/span>/);
-  assert.match(source, /<em>已填写<\/em>/);
+  assert.doesNotMatch(source, /<details\b/);
+  assert.match(source, /<span>主题描述<\/span>/);
+  assert.match(source, /<textarea\s+id=\{descriptionId\}/);
   assert.match(source, /<WorksheetFieldTag optional \/>/);
 });
 
@@ -118,8 +118,8 @@ test('教师编辑页的侧栏、编辑区标题和题目徽章共用全卷连�
 
   assert.match(page, /worksheet-editor-outline-number">\{row\.label\}/,
     '任务侧栏仍在使用任务内下标');
-  assert.match(page, /第 \{activeQuestion\.label\} 项任务 \/ 共 \{totals\.questions\} 项任务/,
-    '编辑区标题仍显示任务内“第 N 题 / 共 N 题”');
+  assert.match(page, /\$\{activeQuestion\.label\} \/ \$\{totals\.questions\}/,
+    '编辑区进度使用全卷连续题号和任务总数');
   assert.match(page, /label=\{row\.label\}/, '题目卡没有收到全卷连续题号');
   assert.match(card, /const badgeLabel = label \|\| heading/,
     '题目卡徽章仍使用任务内 index + 1');

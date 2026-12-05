@@ -599,7 +599,7 @@ export const api = {
   // 新建 / 复制 / 更新都回**完整详情**（含 `content`）。列表页拿到它只是为了「确实建好了」，
   // 真正要读内容的是编辑器；列表刷新一律重新拉列表，不要拿这个返回值去拼列表项
   // —— 它没有 `questionCount` / `classroomCount`（见 `WorksheetDetail` 的注释）。
-  createWorksheet: (data: { title: string; description?: string | null; content?: WorksheetContent; settings?: WorksheetSettings }) =>
+  createWorksheet: (data: { creationId?: string; title: string; description?: string | null; content?: WorksheetContent; settings?: WorksheetSettings }) =>
     request<WorksheetDetail>('/api/worksheets', { method: 'POST', body: JSON.stringify(data) }),
   // 部分更新：`content` 传了就**整体替换**（题目树没有「按 id 打补丁」的语义）。
   updateWorksheet: (id: string, data: { title?: string; description?: string | null; content?: WorksheetContent; settings?: WorksheetSettings }) =>

@@ -58,7 +58,7 @@ export function RatingEditor({ node, rewardStyle, onDataChange }: {
       </div>
       <div className={styles.dimensionHeading}>
         <h4>评价维度 <span>{rows.filter(d => d.isLeaf).length} 项{rows.some(d => !d.isLeaf) && ` · ${rows.filter(d => !d.isLeaf).length} 个分组`}</span></h4>
-        <button type="button" className={`btn btn-secondary ${styles.add}`} disabled={config.dimensions.length >= RATING_DIMENSION_LIMIT}
+        <button type="button" className={`btn btn-secondary worksheet-editor-add-item ${styles.add}`} disabled={config.dimensions.length >= RATING_DIMENSION_LIMIT}
           onClick={() => change({ dimensions: [...config.dimensions, { id: newItemId(), text: '' }] })}>
           <IconPlus size={16} aria-hidden="true" />添加维度
         </button>
@@ -79,7 +79,7 @@ export function RatingEditor({ node, rewardStyle, onDataChange }: {
             <RatingTextEditor toolbarTarget={active?.id === dimension.id ? toolbarTarget : null} onEditingFocus={() => setActiveId(dimension.id)} id={`${node.id}_${dimension.id}`} label={`评价维度 ${i + 1}`} text={dimension.text} runs={dimension.runs} limit={100}
             onChange={(text, runs) => change({ dimensions: config.dimensions.map(d => d.id === dimension.id ? { ...d, text, runs } : d) })} /></div>
           <div className={styles.rowActions}>
-          {dimension.depth < 2 && <button type="button" className={`btn btn-secondary ${styles.add}`} disabled={config.dimensions.length >= RATING_DIMENSION_LIMIT}
+          {dimension.depth < 2 && <button type="button" className={`btn btn-secondary worksheet-editor-add-item ${styles.add}`} disabled={config.dimensions.length >= RATING_DIMENSION_LIMIT}
             onClick={() => change({ dimensions: [...config.dimensions, { id: newItemId(), text: '', parentId: dimension.id }] })}>添加子维度</button>}
           <button type="button" className={`btn btn-secondary ${styles.remove}`} disabled={config.dimensions.length <= 1 || !dimension.isLeaf}
             title={dimension.isLeaf ? `删除评价维度 ${i + 1}` : '请先删除子维度，再删除分组'} aria-label={`删除评价维度 ${i + 1}`} onClick={() => change({ dimensions: config.dimensions.filter(d => d.id !== dimension.id) })}>

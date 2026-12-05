@@ -17,22 +17,16 @@ import { readCorrectKeys, TRUE_FALSE_OPTIONS } from '../worksheet-editor-core';
  * ⚠️ 初始 `correctKeys` 是**空的**（不是 `['T']`）：见 `newQuestion` 的注释 ——
  * 默认选中一个答案会安静地把一道没配答案的题变成「所有选对的学生都对」。
  */
-export function TrueFalseBody({ node, onDataChange, showAnswer = true }: {
+export function TrueFalseBody({ node, onDataChange }: {
   node: WorksheetQuestionNode;
   onDataChange: (patch: Record<string, unknown>) => void;
-  /** 关掉「允许自动评分」时为 `false` ⇒ **整个编辑体就是答案选择器**，整块不渲染。 */
-  showAnswer?: boolean;
 }) {
   const correctKeys = readCorrectKeys(node);
 
-  // 🔴 判断题的编辑体**整个就是「选正确答案」**（题面只有题干 + 固定的对/错两个按钮，
-  // 不存 `options`）⇒ 关掉自动评分时它整块不渲染，而不是只藏一半。
-  if (!showAnswer) return null;
-
   return (
-    <div className="worksheet-editor-inline-actions worksheet-editor-true-false" role="radiogroup" aria-label="正确答案">
+    <div className="worksheet-editor-segmented-radio" role="radiogroup" aria-label="正确答案">
       {TRUE_FALSE_OPTIONS.map(option => (
-        <label key={option.key} className="worksheet-editor-option-correct" title="选为正确答案">
+        <label key={option.key} className="worksheet-editor-segmented-radio-option">
           <input
             type="radio"
             // ⚠️ `name` 必须带 `node.id`：同卷多题共用名字会让选了一道题顶掉另一道题（同 `choice-options.tsx`）。
@@ -43,9 +37,6 @@ export function TrueFalseBody({ node, onDataChange, showAnswer = true }: {
           <span><b aria-hidden="true">{option.key === 'T' ? '✓' : '×'}</b>{option.text}</span>
         </label>
       ))}
-      {correctKeys.length !== 1 && (
-        <span className="worksheet-editor-warn-hint">尚未设置正确答案，请选择「对」或「错」。</span>
-      )}
     </div>
   );
 }

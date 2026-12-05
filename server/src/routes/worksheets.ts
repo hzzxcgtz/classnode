@@ -810,18 +810,28 @@ router.post('/', async (req, res) => {
     const parsed = parseContent(body.content);
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
 
-    const worksheet = await prisma.worksheet.create({
-      data: {
-        title,
-        description: readDescription(body.description) ?? null,
-        schemaVersion: parsed.content.schemaVersion,
-        content: parsed.content as unknown as Prisma.InputJsonValue,
-        // Creation defaults differ from legacy missing-field fallbacks: do not restyle existing sheets.
-        settings: normalizeSettings({
-          rewardStyle: 'classnode', backgroundTheme: 'none',
-          ...(body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings) ? body.settings : {}),
-        }),
-      },
+    // A refresh can interrupt the response after an automatic creation was committed.
+    const creationId = typeof body.creationId === 'string' && /^autosave-i_[a-z0-9-]{8,48}$/.test(body.creationId)
+      ? body.creationId
+      : undefined;
+    const data: Prisma.WorksheetCreateInput = {
+      id: creationId,
+      title,
+      description: readDescription(body.description) ?? null,
+      schemaVersion: parsed.content.schemaVersion,
+      content: parsed.content as unknown as Prisma.InputJsonValue,
+      // Creation defaults differ from legacy missing-field fallbacks.
+      settings: normalizeSettings({
+        rewardStyle: 'classnode', backgroundTheme: 'none',
+        ...(body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings) ? body.settings : {}),
+      }),
+    };
+    const worksheet = await prisma.worksheet.create({ data }).catch(async error => {
+      if (creationId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const existing = await prisma.worksheet.findUnique({ where: { id: creationId } });
+        if (existing) return existing;
+      }
+      throw error;
     });
     res.json(worksheet);
   } catch (error) {

@@ -1057,3 +1057,19 @@ test('统一填空：单元格内多个空按全局答案判分，整题奖励�
   assert.equal(tableAsText(data.table).includes('{填空域}'),false);
   assert.equal(tableCellTextFor(cell).startsWith('甲'),true);
 });
+
+test('已打开设置答案的选择题和判断题必须设置正确答案后才能保存', () => {
+  for (const type of ['single-choice', 'multi-choice', 'true-false'] as const) {
+    const question: QuestionNode = {
+      id: 'choice', type, prompt: '选择正确的一项', autoGrade: false, inputMode: 'keyboard', children: [],
+      data: {
+        options: [{ key: 'A', text: '甲' }, { key: 'B', text: '乙' }],
+        correctKeys: [], choiceAnswerEnabled: true,
+        evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false,
+      },
+    };
+    assert.ok(validateQuestion(question).some(message => message.includes('正确答案')));
+    assert.deepEqual(validateQuestion({ ...question, data: { ...question.data, correctKeys: [type === 'true-false' ? 'T' : 'A'] } }), []);
+    assert.deepEqual(validateQuestion({ ...question, data: { ...question.data, choiceAnswerEnabled: false } }), []);
+  }
+});

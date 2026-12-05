@@ -1,6 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -22,8 +23,8 @@ import {
 import { QuestionCard } from './question-card';
 import { TaskCard } from './task-card';
 import { TrashIcon } from './editor-icons';
-import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary } from './worksheet-editor-core';
-import { flattenAnswerable, TASK_TYPE } from '@/lib/worksheet-questions';
+import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
+import { TASK_TYPE } from '@/lib/worksheet-questions';
 import { WorksheetPreviewModal } from './preview-modal';
 import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 import {
@@ -44,13 +45,12 @@ import { RewardIcon } from '@/components/worksheet-reward-icon';
 // 只更新一处就会让两边的标签表分叉，且没有任何编译期信号。
 // ⚠️ 只把**内核里的**符号改成从内核取：`useWorksheetEditor` 是 hook（本身就在 hook 文件里），
 // `SaveStatus` 是 hook 的状态类型（内核里没有），这两个留在原处。
-import { useWorksheetEditor, type SaveStatus } from './use-worksheet-editor';
+import { useWorksheetEditor } from './use-worksheet-editor';
 import {
   isMultipleChoice,
   QUESTION_TYPE_OPTIONS,
   type EditorBlock,
   type QuestionType,
-  type WorksheetDraft,
 } from './worksheet-editor-core';
 
 function editorQuestionTypeLabel(node: WorksheetQuestionNode): string {
@@ -68,12 +68,11 @@ function editorQuestionTypeLabel(node: WorksheetQuestionNode): string {
  * 「新建」与「编辑」是同一个页面。
  *
  * 版式分三层（规格 §6.2 方案乙）：
- *   顶栏（返回 / 标题 / 保存状态 / 设置 / 预览 / 保存）
+ *   顶栏（返回 / 标题 / 同步状态 / 撤销 / 重做 / 设置 / 预览）
  *   —— 题流（每题一张卡片，直接编辑题干、选项、正确答案）
  *   —— 底部的「＋ 添加题目」。
  *
- * 顶栏提供任务编辑的撤销 / 重做；「复制一份」仍在学习单列表页。
- * 「保存」存整张学习单（标题、任务、设置、使用说明）。
+ * 标题、任务、设置和使用说明会随编辑自动保存，可在顶栏撤销或重做。
  *
  * `useSearchParams` 必须被 Suspense 包住（静态导出预渲染的硬要求）——
  * 与 `teacher/classroom/page.tsx` 同一写法。
@@ -86,37 +85,24 @@ export default function WorksheetEditPage() {
   );
 }
 
-function formatClock(at: number): string {
-  return new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-}
-
-function describeSaveStatus(saveStatus: SaveStatus, dirty: boolean, hasId: boolean): string {
-  if (saveStatus.kind === 'saving') return '保存中…';
-  if (saveStatus.kind === 'error') return '保存失败';
-  if (dirty) return '未保存';
-  if (saveStatus.kind === 'saved' && saveStatus.at) return `已保存 ${formatClock(saveStatus.at)}`;
-  // 一次都没保存过、也没有改动 ⇒ 这是一份还没落库的新学习单。
-  if (!hasId) return '新学习单 · 还没保存过';
-  return '已保存';
-}
-
 function WorksheetEditorBody() {
   const searchParams = useSearchParams();
   const id = searchParams.get('id') || null;
   const { askConfirmation, confirmationDialog } = useTeacherConfirm();
 
-  const [toast, setToast] = useState<{ show: boolean; msg: string; type: 'success' | 'error' }>({ show: false, msg: '', type: 'success' });
+  const [toast, setToast] = useState<{ show: boolean; msg: string; type: 'success' | 'error'; promptQuestionId?: string }>({ show: false, msg: '', type: 'success' });
   const toastTimerRef = useRef<number | null>(null);
-  const notify = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ show: true, msg: message, type });
+  const dismissToast = useCallback(() => setToast(previous => ({ ...previous, show: false })), []);
+  const notify = useCallback((message: string, type: 'success' | 'error', promptQuestionId?: string) => {
+    setToast({ show: true, msg: message, type, promptQuestionId });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(previous => ({ ...previous, show: false })), 3000);
-  }, []);
+    if (!promptQuestionId) toastTimerRef.current = window.setTimeout(dismissToast, 3000);
+  }, [dismissToast]);
   useEffect(() => () => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
   }, []);
 
-  const editor = useWorksheetEditor({ id, onNotice: notice => notify(notice.message, notice.type) });
+  const editor = useWorksheetEditor({ id, onNotice: notice => notify(notice.message, notice.type, notice.promptQuestionId) });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   /**
@@ -126,13 +112,22 @@ function WorksheetEditorBody() {
    * 迁移之后顶层的题都在任务里，所以绝大多数情况 `parentId` 是一个任务 id ——
    * 旧写法（没有这个参数）会让教师新加的题永远落在任务**外面**。
    */
-  /** 当前在主工作区编辑的题。结构栏始终展示全卷，但主区域一次只显示这一题。 */
+  /** 当前在主工作区编辑的题。目录的主题展开状态单独管理。 */
   const [openId, setOpenId] = useState<string | null>(null);
+  const [promptFocusId, setPromptFocusId] = useState<string | null>(null);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [collapsedTaskIds, setCollapsedTaskIds] = useState<Set<string>>(() => new Set());
 
   const [pickerFor, setPickerFor] = useState<{ parentId: string | null } | null>(null);
 
-  const { content, worksheetId, saveStatus, draftFound } = editor;
+  const { content, worksheetId, saveStatus, localWriteFailed } = editor;
+  const syncFailed = editor.dirty && saveStatus.kind === 'error';
+  const syncBlocked = editor.dirty && saveStatus.kind === 'blocked';
+  const statusLabel = saveStatus.kind === 'saving' ? '正在同步…'
+    : !editor.dirty ? worksheetId ? '已同步' : '新学习单'
+    : localWriteFailed ? '本机保存失败'
+    : syncFailed || syncBlocked ? '已存本机'
+    : '等待同步…';
   // ★ 2026-09-25：页面只做**哑映射** —— 切段与题号在核心里（纯函数、有测试）。
   const blocks = editorRenderBlocks(content.nodes);
 
@@ -192,15 +187,37 @@ function WorksheetEditorBody() {
     return blocks.find(block => block.task?.node.id === activeTaskId) ?? null;
   }, [activeTaskId, blocks, openId]);
 
-  const selectQuestion = useCallback((questionId: string, taskId: string | null) => {
+  const selectQuestion = useCallback((questionId: string | null, taskId: string | null) => {
+    if (taskId !== null) setCollapsedTaskIds(current => {
+      if (!current.has(taskId)) return current;
+      const next = new Set(current);
+      next.delete(taskId);
+      return next;
+    });
     setOpenId(questionId);
     setActiveTaskId(taskId);
   }, []);
 
   const selectTask = useCallback((block: EditorBlock) => {
-    setActiveTaskId(block.task?.node.id ?? null);
-    setOpenId(block.questions[0]?.node.id ?? null);
-  }, []);
+    selectQuestion(block.questions[0]?.node.id ?? null, block.task?.node.id ?? null);
+  }, [selectQuestion]);
+
+  function goToQuestionPrompt(questionId: string) {
+    const block = blocks.find(item => item.questions.some(row => row.node.id === questionId));
+    if (!block) return;
+    selectQuestion(questionId, block.task?.node.id ?? null);
+    setPromptFocusId(questionId);
+    dismissToast();
+  }
+
+  useEffect(() => {
+    if (!promptFocusId || openId !== promptFocusId) return;
+    const card = document.querySelector(`.worksheet-editor-canvas [data-question-id="${CSS.escape(promptFocusId)}"]`);
+    const prompt = card?.querySelector<HTMLElement>('.worksheet-editor-prompt-input[aria-label="任务描述"]');
+    (prompt ?? card)?.scrollIntoView({ block: 'center' });
+    prompt?.focus({ preventScroll: true });
+    setPromptFocusId(null);
+  }, [openId, promptFocusId]);
 
   const pendingNewQuestionIds = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -295,74 +312,107 @@ function WorksheetEditorBody() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  /**
-   * ★ 2026-09-26（spec 第 5 步）：**指针拖拽排序**（含落点那条线）。
-   *
-   * 🔴 用**指针事件**，不是 HTML5 拖放：学生端 `use-pointer-drag.ts` 已经踩过一遍
-   * （老 iPad 上 HTML5 DnD 不可用），而这一页也可能在触屏笔记本上开。
-   * ⚠️ 必须在把手上写 `touch-action: none`（CSS），否则触屏上浏览器会先把这次拖动
-   * 解释成滚动，`pointermove` 到一半就断了。
-   *
-   * 落点只认**同层**的兄弟行（`data-layer`）：任务内的小题在同一个层里排，
-   * 顶层那些（任务 + 散题）在另一个层里排。**跨层拖动是另一件事**（换组），
-   * 内核的 `canReorder` 明确不许 —— 所以同层之外根本没有落点，线也不会跑出去。
-   */
-  const [drag, setDrag] = useState<{ id: string; layer: string; from: number } | null>(null);
-  const [dropLine, setDropLine] = useState<{ y: number; left: number; width: number } | null>(null);
-  const dropIndexRef = useRef<number | null>(null);
+  const outlineRef = useRef<HTMLDivElement>(null);
+  const { reorderQuestion } = editor;
+  const [drag, setDrag] = useState<{
+    id: string;
+    slots: HTMLElement[];
+    from: number;
+    pointerId: number;
+    startY: number;
+    offsetY: number;
+  } | null>(null);
 
-  const startDrag = useCallback((
-    event: ReactPointerEvent<HTMLElement>, id: string, layer: string, from: number,
-  ) => {
-    // ⚠️ `preventDefault`：不拦的话按住把手拖到文字上会**顺带选中一片文字**。
+  const startDrag = useCallback((event: ReactPointerEvent<HTMLElement>, id: string) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const siblings = siblingNodesOf(content.nodes, id);
+    if (!siblings || siblings.length < 2 || !outlineRef.current) return;
+    const slotsById = new Map(Array.from(outlineRef.current.querySelectorAll<HTMLElement>('[data-outline-id]'))
+      .map(slot => [slot.dataset.outlineId, slot]));
+    const slots = siblings.map(node => slotsById.get(node.id)).filter((slot): slot is HTMLElement => Boolean(slot));
+    const from = slots.findIndex(slot => slot.dataset.outlineId === id);
+    if (from < 0 || slots.length !== siblings.length || !slots[from].getClientRects().length) return;
+
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    dropIndexRef.current = null;
-    setDropLine(null);
-    setDrag({ id, layer, from });
-  }, []);
+    setDrag({
+      id, slots, from, pointerId: event.pointerId, startY: event.clientY,
+      offsetY: event.clientY - slots[from].getBoundingClientRect().top,
+    });
+  }, [content.nodes]);
 
   useEffect(() => {
     if (!drag) return;
-    const rowsInLayer = () => Array.from(
-      document.querySelectorAll<HTMLElement>(`[data-outline-layer="${CSS.escape(drag.layer)}"]`),
-    );
-    const onMove = (event: PointerEvent) => {
-      const rows = rowsInLayer();
-      if (rows.length === 0) return;
-      const rects = rows.map((row) => row.getBoundingClientRect());
-      const index = dropIndexAt(rects.map((rect) => ({ top: rect.top, height: rect.height })), event.clientY);
-      dropIndexRef.current = index;
-      // 线画在**行的边界**上（第 0 位画在第一行上沿，其余画在第 index-1 行的下沿）。
-      const first = rects[0];
-      setDropLine({
-        y: index === 0 ? first.top : rects[index - 1].bottom,
-        left: first.left,
-        width: first.width,
+    const { slots, from, pointerId, startY, offsetY } = drag;
+    const row = slots[from].firstElementChild;
+    let pointerY = startY;
+    let to = from;
+    let moved = false;
+
+    const updatePreview = () => {
+      if (!moved || !row?.isConnected) return;
+      // Measure the slots, which stay in place while the visible rows move.
+      const rects = slots.map(slot => slot.getBoundingClientRect());
+      const origin = rects[from];
+      const index = dropIndexAt(rects, pointerY);
+      to = index > from ? index - 1 : index;
+      const shiftDown = to < from ? origin.bottom - rects[from - 1].bottom : 0;
+      const shiftUp = to > from ? origin.top - rects[from + 1].top : 0;
+      slots.forEach((slot, position) => {
+        if (position === from) {
+          slot.setAttribute('data-outline-dragging', '');
+          slot.style.setProperty('--outline-drag-offset', `${pointerY - offsetY - origin.top}px`);
+          return;
+        }
+        const shift = position >= to && position < from ? shiftDown
+          : position > from && position <= to ? shiftUp : 0;
+        slot.setAttribute('data-outline-preview', '');
+        slot.style.setProperty('--outline-sort-shift', `${shift}px`);
       });
     };
-    const onUp = () => {
-      const index = dropIndexRef.current;
-      // 🔴 **落点是从「还带着被拖那一行」的列表里量出来的** ⇒ 往下拖时下标要多减一
-      //（先抽走它，后面的行整体前移一位）。差这一下的表现是「拖到两行之间，结果插到了下一行后面」。
-      if (index !== null) {
-        const to = index > drag.from ? index - 1 : index;
-        if (to !== drag.from) editor.reorderQuestion(drag.id, to);
-      }
-      dropIndexRef.current = null;
+
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      pointerY = event.clientY;
+      moved ||= Math.abs(pointerY - startY) >= 3;
+      updatePreview();
+    };
+    const clearPreview = () => {
+      slots.forEach(slot => {
+        slot.removeAttribute('data-outline-dragging');
+        slot.removeAttribute('data-outline-preview');
+        slot.style.removeProperty('--outline-drag-offset');
+        slot.style.removeProperty('--outline-sort-shift');
+      });
+    };
+    const finish = () => {
+      clearPreview();
       setDrag(null);
-      setDropLine(null);
+    };
+    const onUp = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      pointerY = event.clientY;
+      updatePreview();
+      if (row?.isConnected && to !== from) reorderQuestion(drag.id, to);
+      finish();
+    };
+    const onCancel = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) finish();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    // ⚠️ `pointercancel` 也要收尾（系统手势抢走指针时）：不然线会**永远留在屏幕上**。
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('scroll', updatePreview, true);
+    window.addEventListener('blur', finish);
     return () => {
+      clearPreview();
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('scroll', updatePreview, true);
+      window.removeEventListener('blur', finish);
     };
-  }, [drag, editor]);
+  }, [drag, reorderQuestion]);
 
   const requestRemove = useCallback(async (node: WorksheetQuestionNode, heading: string) => {
     // 删除主题会一并删除下属任务，确认文案需要明确影响范围。
@@ -412,6 +462,7 @@ function WorksheetEditorBody() {
 
 
   const activeQuestion = activeBlock?.questions.find(row => row.node.id === openId) ?? null;
+  const questionProgress = activeQuestion ? `${activeQuestion.label} / ${totals.questions}` : undefined;
   const renderOutlineRemove = (node: WorksheetQuestionNode, heading: string) => {
     const label = node.type === TASK_TYPE ? `删除主题「${heading}」` : `删除第 ${heading} 项任务`;
     return <button type="button" className="worksheet-editor-icon-button is-danger worksheet-editor-outline-remove"
@@ -431,7 +482,7 @@ function WorksheetEditorBody() {
       focusedMode
       onToggle={() => selectQuestion(row.node.id, row.taskId)}
       taskId={row.taskId}
-      onDragStart={event => startDrag(event, row.node.id, row.taskId ?? '', row.index)}
+      onDragStart={event => startDrag(event, row.node.id)}
       node={row.node}
       inheritedPoints={inheritedPoints}
       // ★ 2026-09-26：逐题分值的量词跟着学习单的奖励档走（星星「颗」/ 花朵「朵」/ 分数「分」）。
@@ -472,48 +523,39 @@ function WorksheetEditorBody() {
           <span className="worksheet-editor-totals" title="这份学习单的任务数与满分">
             {blocks.filter(block => block.task).length} 个主题 · {totals.questions} 项任务 · 满分 {totals.maxScore}
           </span>
-          <span className={`worksheet-editor-status${editor.dirty ? ' is-dirty' : ''}${saveStatus.kind === 'error' ? ' is-error' : ''}`}>
-            {describeSaveStatus(saveStatus, editor.dirty, Boolean(worksheetId))}
-          </span>
+          <div className={`worksheet-editor-status${syncBlocked ? ' is-dirty' : ''}${syncFailed || localWriteFailed ? ' is-error' : ''}`}>
+            <span role="status">{statusLabel}</span>
+            {syncBlocked && (
+              <button type="button" className="worksheet-editor-sync-action" title={saveStatus.message}
+                onClick={() => {
+                  if (saveStatus.promptQuestionId) goToQuestionPrompt(saveStatus.promptQuestionId);
+                  else if (worksheetCurriculumError(editor.settings)) setSettingsOpen(true);
+                  else if (saveStatus.message) notify(saveStatus.message, 'error');
+                }}>
+                {saveStatus.promptQuestionId ? '前往填写' : '查看原因'}
+              </button>
+            )}
+            {syncFailed && (
+              <button type="button" className="worksheet-editor-sync-action" title={saveStatus.message}
+                onClick={() => void editor.retrySync(true)}>重试同步</button>
+            )}
+          </div>
         </div>
 
         <div className="worksheet-editor-topbar-actions">
           <div className="worksheet-editor-history-actions" role="group" aria-label="编辑历史">
-            <button type="button" className="btn btn-secondary" onClick={editor.undo} disabled={!editor.canUndo} title="撤销上一步任务编辑（⌘Z / Ctrl+Z）">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12" /></svg>
-              撤销
+            <button type="button" className="btn btn-secondary" onClick={editor.undo} disabled={!editor.canUndo} aria-label="撤销" title="撤销上一步编辑（⌘Z / Ctrl+Z）">
+              <IconArrowBackUp size={18} aria-hidden="true" />
             </button>
-            <button type="button" className="btn btn-secondary" onClick={editor.redo} disabled={!editor.canRedo} title="重做上一步任务编辑（⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y）">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12" /></svg>
-              重做
+            <button type="button" className="btn btn-secondary" onClick={editor.redo} disabled={!editor.canRedo} aria-label="重做" title="重做上一步编辑（⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y）">
+              <IconArrowForwardUp size={18} aria-hidden="true" />
             </button>
           </div>
           <button type="button" className="btn btn-secondary" onClick={() => setSettingsOpen(true)}>设置</button>
           <button type="button" className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>预览</button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-preserve-blank-selection="true"
-            onClick={() => void editor.save()}
-            disabled={saveStatus.kind === 'saving'}
-            title="保存整张学习单（标题、任务、设置、使用说明）"
-          >
-            {saveStatus.kind === 'saving' ? '保存中…' : '保存'}
-          </button>
         </div>
       </div>
 
-      {/*
-        ★ 2026-09-30（教师）：「使用说明」**从设置弹窗搬到这里**。
-        理由有两条，教师当时看到的正是第一条：
-          · 那个弹窗里装的是「作答规则 / 学生奖励 / 外观」，副标题也这么写着 ——
-            而这一格写的是「**仅教师可见**的使用说明」，不是设置，摆在里头名实不符；
-          · 它是「这张单是干什么用的」，放在标题下面读起来是一句话。
-        ⚠️ 它**两个保存按钮都会写**（顶栏「保存」写整份；设置弹窗的「保存设置」发的是
-          `{ description, settings }`，见 `saveSettings`）。搬出来**没有**改这条分工 ——
-          改它要动 `snapshotsOf` 的两半基线，而草稿那条不变量挂在那上面，不值当。
-        ⚠️ 高度是实打实的（~70px，常驻）。想再省就得把它收起来，而收起来等于把它藏了 ——
-          它的性质与标题一样（不常改，但一打开就该看见）。 */ }
       <details className="worksheet-editor-note-disclosure">
         <summary><strong>使用说明</strong>{editor.description.trim() ? <span>已填写</span> : <WorksheetFieldTag optional />}<em>仅教师可见</em></summary>
         <label htmlFor="worksheet-editor-note-input" className="sr-only">使用说明</label>
@@ -523,52 +565,28 @@ function WorksheetEditorBody() {
           placeholder="例如：第 3 课课堂练习，完成后一起讲评。" />
       </details>
 
-      {draftFound && (
-        <DraftBanner
-          draft={draftFound.draft}
-          onAccept={editor.acceptDraft}
-          onDiscard={editor.discardDraft}
-        />
-      )}
-
-      {saveStatus.kind === 'error' && saveStatus.message && (
-        <div className="worksheet-editor-banner is-danger" role="alert">
-          <strong>保存失败：</strong>{saveStatus.message}
-          <div className="worksheet-editor-banner-note">
-            {/* ⚠️ 这里原来写的是「再按一次保存即可」—— 现在**两个按钮**都会写这个状态
-                （顶栏的「保存」与设置弹窗里的「保存设置」），所以不点名哪一个。 */}
-            改动都还在，修好上面的问题后再保存一次即可。也可以随时用「预览」看看学生那边会看到什么。
-          </div>
-        </div>
-      )}
-
       <div className="worksheet-editor-workspace">
         <aside className="worksheet-editor-outline" aria-label="学习单结构">
           <div className="worksheet-editor-outline-head">
-            <div>
-              <h2>学习单结构</h2>
-              <p>选择一项任务开始编辑</p>
-            </div>
+            <h2>学习单结构</h2>
             <span>{totals.questions} 项任务</span>
           </div>
 
-          <div className="worksheet-editor-outline-list">
+          <div className="worksheet-editor-outline-list" ref={outlineRef}>
             {blocks.map((block, blockIndex) => {
               if (!block.task) {
                 return block.questions.map(row => (
-                  <div
-                    className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}
-                    key={row.node.id}
-                    data-outline-layer=""
-                  >
-                    <button type="button" onClick={() => selectQuestion(row.node.id, null)}>
-                      <span className="worksheet-editor-outline-number">{row.heading}</span>
-                      <span className="worksheet-editor-outline-question-copy">
-                        <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
-                        <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
-                      </span>
-                    </button>
-                    {renderOutlineRemove(row.node, row.label)}
+                  <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
+                    <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}>
+                      <button type="button" onClick={() => selectQuestion(row.node.id, null)}>
+                        <span className="worksheet-editor-outline-number">{row.heading}</span>
+                        <span className="worksheet-editor-outline-question-copy">
+                          <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
+                          <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
+                        </span>
+                      </button>
+                      {renderOutlineRemove(row.node, row.label)}
+                    </div>
                   </div>
                 ));
               }
@@ -577,64 +595,74 @@ function WorksheetEditorBody() {
               const taskTotals = scoreSummary(task.node.children, inheritedPoints);
               const taskActive = activeTaskId === task.node.id;
               const taskTitle = task.node.prompt.trim() || `主题 ${blockIndex + 1}`;
+              const taskCollapsed = collapsedTaskIds.has(task.node.id);
+              const taskListId = `worksheet-outline-questions-${task.node.id}`;
               return (
-                <section
-                  className={`worksheet-editor-outline-task${taskActive ? ' is-active' : ''}`}
-                  key={task.node.id}
-                  data-outline-layer=""
-                >
-                  <div className="worksheet-editor-outline-task-head">
-                    <button
-                      type="button"
-                      className="worksheet-editor-outline-task-select"
-                      onClick={() => selectTask(block)}
-                    >
-                      <span className="worksheet-editor-outline-chevron">⌄</span>
-                      <span>
-                        <strong>{taskTitle}</strong>
-                        <em>{taskTotals.questions} 项任务 · 满分 {taskTotals.maxScore}</em>
-                      </span>
-                    </button>
-                    {renderOutlineRemove(task.node, taskTitle)}
-                    <button
-                      type="button"
-                      className="worksheet-editor-drag-handle"
-                      onPointerDown={event => startDrag(event, task.node.id, '', task.index)}
-                      aria-label={`拖动主题 ${task.index + 1} 调整顺序`}
-                      title="拖动调整主题顺序"
-                    >⠿</button>
-                  </div>
-
-                  <div className="worksheet-editor-outline-questions">
-                    {block.questions.map(row => (
-                      <div
-                        className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}
-                        key={row.node.id}
-                        data-outline-layer={task.node.id}
+                <div className="worksheet-editor-outline-slot is-task" key={task.node.id} data-outline-id={task.node.id}>
+                  <section className={`worksheet-editor-outline-task${taskActive ? ' is-active' : ''}`}>
+                    <div className="worksheet-editor-outline-task-head">
+                      <button type="button" className="worksheet-editor-outline-chevron"
+                        aria-label={`${taskCollapsed ? '展开' : '收起'} ${taskTitle}`}
+                        aria-expanded={!taskCollapsed} aria-controls={taskListId}
+                        onClick={() => setCollapsedTaskIds(current => {
+                          const next = new Set(current);
+                          if (next.has(task.node.id)) next.delete(task.node.id);
+                          else next.add(task.node.id);
+                          return next;
+                        })}>
+                        <IconChevronDown size={15} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="worksheet-editor-outline-task-select"
+                        onClick={() => selectTask(block)}
                       >
-                        <button type="button" onClick={() => selectQuestion(row.node.id, task.node.id)}>
-                          <span className="worksheet-editor-outline-number">{row.label}</span>
-                          <span className="worksheet-editor-outline-question-copy">
-                            <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
-                            <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
-                          </span>
-                        </button>
-                        {renderOutlineRemove(row.node, row.label)}
-                        <button
-                          type="button"
-                          className="worksheet-editor-outline-drag"
-                          onPointerDown={event => startDrag(event, row.node.id, task.node.id, row.index)}
-                          aria-label={`拖动第 ${row.label} 项任务调整顺序`}
-                          title="拖动调整任务顺序"
-                        >⠿</button>
-                      </div>
-                    ))}
-                  </div>
+                        <span>
+                          <strong>{taskTitle}</strong>
+                          <em>{taskTotals.questions} 项任务 · 满分 {taskTotals.maxScore}</em>
+                        </span>
+                      </button>
+                      {renderOutlineRemove(task.node, taskTitle)}
+                      <button
+                        type="button"
+                        className="worksheet-editor-drag-handle"
+                        onPointerDown={event => startDrag(event, task.node.id)}
+                        aria-label={`拖动主题 ${task.index + 1} 调整顺序`}
+                        title="拖动调整主题顺序"
+                      >⠿</button>
+                    </div>
 
-                  <button type="button" className="worksheet-editor-outline-add-question" onClick={() => setPickerFor({ parentId: task.node.id })}>
-                    ＋ 添加任务
-                  </button>
-                </section>
+                    <div id={taskListId} hidden={taskCollapsed}>
+                      <div className="worksheet-editor-outline-questions">
+                        {block.questions.map(row => (
+                          <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
+                            <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}>
+                              <button type="button" onClick={() => selectQuestion(row.node.id, task.node.id)}>
+                                <span className="worksheet-editor-outline-number">{row.label}</span>
+                                <span className="worksheet-editor-outline-question-copy">
+                                  <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
+                                  <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
+                                </span>
+                              </button>
+                              {renderOutlineRemove(row.node, row.label)}
+                              <button
+                                type="button"
+                                className="worksheet-editor-outline-drag"
+                                onPointerDown={event => startDrag(event, row.node.id)}
+                                aria-label={`拖动第 ${row.label} 项任务调整顺序`}
+                                title="拖动调整任务顺序"
+                              >⠿</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <button type="button" className="worksheet-editor-outline-add-question" onClick={() => setPickerFor({ parentId: task.node.id })}>
+                        ＋ 添加任务
+                      </button>
+                    </div>
+                  </section>
+                </div>
               );
             })}
           </div>
@@ -653,37 +681,24 @@ function WorksheetEditorBody() {
               <button type="button" className="btn btn-primary" onClick={addTaskAndFocusTitle}>添加主题</button>
             </div>
           ) : activeBlock?.task ? (
-            <>
-              <div className="worksheet-editor-canvas-head is-theme-overview">
-                <div>
-                  <span>主题 {activeBlock.task.index + 1}</span>
-                  {!activeQuestion && <h2>编辑主题</h2>}
-                </div>
-                {activeQuestion && <span>第 {activeQuestion.label} 项任务 / 共 {totals.questions} 项任务</span>}
-              </div>
-              <TaskCard
-                index={activeBlock.task.index}
-                total={activeBlock.task.total}
-                node={activeBlock.task.node}
-                onTitleChange={prompt => editor.updatePrompt(activeBlock.task!.node.id, prompt)}
-                onTitleVisibilityChange={showTitle => editor.updateData(activeBlock.task!.node.id, { showTitle })}
-                onDescriptionChange={description => editor.updateData(activeBlock.task!.node.id, { description })}
-                onMove={delta => editor.moveQuestion(activeBlock.task!.node.id, delta)}
-                onDragStart={event => startDrag(event, activeBlock.task!.node.id, '', activeBlock.task!.index)}
-                onAddQuestion={() => setPickerFor({ parentId: activeBlock.task!.node.id })}
-                inheritedPoints={inheritedPoints}
-                /* ★ 2026-10-05：刚新建的这个任务要把焦点落到标题上（一次性，用完即销账）。 */
-                focusTitle={focusTaskTitleId === activeBlock.task.node.id}
-                onTitleFocused={clearTaskTitleFocus}
-              >
-                {activeQuestion ? renderQuestionCard(activeQuestion) : null}
-              </TaskCard>
-            </>
+            <TaskCard
+              index={activeBlock.task.index}
+              node={activeBlock.task.node}
+              onTitleChange={prompt => editor.updatePrompt(activeBlock.task!.node.id, prompt)}
+              onTitleVisibilityChange={showTitle => editor.updateData(activeBlock.task!.node.id, { showTitle })}
+              onDescriptionChange={description => editor.updateData(activeBlock.task!.node.id, { description })}
+              onAddQuestion={() => setPickerFor({ parentId: activeBlock.task!.node.id })}
+              /* ★ 2026-10-05：刚新建的这个任务要把焦点落到标题上（一次性，用完即销账）。 */
+              focusTitle={focusTaskTitleId === activeBlock.task.node.id}
+              onTitleFocused={clearTaskTitleFocus}
+            >
+              {activeQuestion ? renderQuestionCard(activeQuestion) : null}
+            </TaskCard>
           ) : activeQuestion ? (
             <>
               <div className="worksheet-editor-canvas-head">
                 <div><span>独立任务</span></div>
-                <span>第 {activeQuestion.label} 项任务 / 共 {totals.questions} 项任务</span>
+                <span aria-label={`任务进度 ${questionProgress}`}>{questionProgress}</span>
               </div>
               {renderQuestionCard(activeQuestion)}
             </>
@@ -695,15 +710,6 @@ function WorksheetEditorBody() {
           )}
         </main>
       </div>
-
-      {/* ★ 2026-09-26（spec 第 5 步）：**落点那条线**（不是整块高亮 —— 高亮会盖住行本身，
-          而教师要看的是「插到哪两行之间」）。`position: fixed` + 指针量出来的坐标。 */}
-      {drag && dropLine && (
-        <div
-          className="worksheet-editor-drop-line"
-          style={{ top: dropLine.y, left: dropLine.left, width: dropLine.width }}
-        />
-      )}
 
       {pickerFor && (
         <AddQuestionPicker
@@ -722,13 +728,6 @@ function WorksheetEditorBody() {
           settings={editor.settings}
           onSettingsChange={editor.updateSettings}
           onClose={() => setSettingsOpen(false)}
-          // ★ 2026-09-27（教师裁定）：「要有真正的保存功能」。
-          // 返回 `null` = 存上了 ⇒ 由这一层关窗；返回字符串 = 失败原因 ⇒ 留在窗里给教师看。
-          onSave={async () => {
-            const result = await editor.saveSettings();
-            if (result.ok) { setSettingsOpen(false); return null; }
-            return result.message;
-          }}
         />
       )}
 
@@ -741,31 +740,13 @@ function WorksheetEditorBody() {
         />
       )}
 
-      {editor.confirmationDialog}
       {confirmationDialog}
-      {toast.show && <Toast msg={toast.msg} type={toast.type} />}
-    </div>
-  );
-}
-
-/**
- * 「发现未保存的草稿」（规格 §6.4）。草稿**只在本机**（`localStorage`），
- * 所以这里必须说清「本机」与「那一刻」，教师才能判断它值不值得恢复。
- */
-function DraftBanner({ draft, onAccept, onDiscard }: {
-  draft: WorksheetDraft;
-  onAccept: () => void;
-  onDiscard: () => void;
-}) {
-  return (
-    <div className="worksheet-editor-banner is-info" role="status">
-      <div>
-        发现未保存的草稿（本机、{formatClock(draft.savedAt)} 存入，{flattenAnswerable(draft.content.nodes).length} 项任务）。它是上一次在这台电脑上编辑、但没保存成功的内容。
-      </div>
-      <div className="worksheet-editor-banner-actions">
-        <button type="button" className="btn btn-primary" onClick={onAccept}>恢复</button>
-        <button type="button" className="btn btn-secondary" onClick={onDiscard}>丢弃</button>
-      </div>
+      {toast.show && <Toast msg={toast.msg} type={toast.type}
+        onClose={toast.promptQuestionId ? dismissToast : undefined}
+        autoClose={!toast.promptQuestionId}
+        action={toast.promptQuestionId && <button type="button" className="worksheet-editor-toast-link"
+          onClick={() => toast.promptQuestionId && goToQuestionPrompt(toast.promptQuestionId)}>前往填写</button>}
+      />}
     </div>
   );
 }
@@ -847,30 +828,12 @@ function AddQuestionPicker({ onPick, onClose }: {
  */
 const HOVER_PREVIEW_DELAY_MS = 450;
 
-function SettingsModal({ settings, onSettingsChange, onClose, onSave }: {
+function SettingsModal({ settings, onSettingsChange, onClose }: {
   settings: WorksheetSettings;
   onSettingsChange: (patch: Partial<WorksheetSettings>) => void;
   onClose: () => void;
-  /**
-   * 点「保存设置」。`null` = 存上了（**关窗由调用方决定**）；字符串 = 失败原因。
-   *
-   * 失败原因留在窗内；新建学习单先存本机草稿，已有学习单只更新设置。
-   */
-  onSave: () => Promise<string | null>;
 }) {
-  /**
-   * ★ 2026-09-27：这一层自己的两个瞬时状态。
-   *
-   * ⚠️ 弹窗里的每一格改动**仍然是即时写进编辑器状态的**（`onSettingsChange` 直通 hook），
-   * 所以「点了保存 ×」不是「丢弃」—— 那些改动还在屏幕上，顶栏的「保存」照样会把它们存进去。
-   * 把改动改成弹窗内的本地副本会让「关掉就走」变成一次静默丢弃，那比现在更危险。
-   */
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [curriculumAttempted, setCurriculumAttempted] = useState(false);
-  const gradeRef = useRef<HTMLSelectElement>(null);
-  const subjectRef = useRef<HTMLSelectElement>(null);
-  const curriculumMessage = curriculumAttempted ? worksheetCurriculumError(settings) : null;
+  const curriculumMessage = worksheetCurriculumError(settings);
   const [addingReviewAgent, setAddingReviewAgent] = useState(false);
   const reviewAgentIds = settings.additionalReviewAgentIds ?? [];
 
@@ -923,7 +886,7 @@ function SettingsModal({ settings, onSettingsChange, onClose, onSave }: {
   /**
    * 挂在一张背景卡上的三个手势。
    * ⚠️ **只认鼠标**（`pointerType === 'mouse'`）：触屏上 `pointerenter` 会在**手指按下去**
-   *    那一下触发 ⇒ 浮层会盖在刚选中的那张卡上，而教师正要接着点「保存设置」。
+   *    那一下触发 ⇒ 浮层会盖在刚选中的那张卡上，而教师正要接着点「完成」。
    * ⚠️ `pointercancel` 也要收（系统手势抢走指针时），不然计时器会在别处落地。
    */
   const previewHandlers = (src: string | null, name: string) => ({
@@ -934,24 +897,6 @@ function SettingsModal({ settings, onSettingsChange, onClose, onSave }: {
     onPointerLeave: cancelPreview,
     onPointerCancel: cancelPreview,
   });
-
-  const submit = async () => {
-    if (saving) return;
-    const curriculumError = worksheetCurriculumError(settings);
-    if (curriculumError) {
-      setCurriculumAttempted(true);
-      setSaveError('');
-      const field = !settings.gradeLevel ? gradeRef.current : subjectRef.current;
-      field?.scrollIntoView({behavior:'smooth', block:'center'});
-      field?.focus({preventScroll:true});
-      return;
-    }
-    setSaving(true);
-    setSaveError('');
-    const message = await onSave();
-    setSaving(false);
-    if (message) setSaveError(message);
-  };
 
   // 每个形式的符号与量词都从那一份取值域里取（规格 §9.2：星星/花朵论「个/朵」、
   // 分数论「分」、对错没有步长）。这里**不写**任何一档的字面量。
@@ -1016,9 +961,7 @@ function SettingsModal({ settings, onSettingsChange, onClose, onSave }: {
 
   return (
     <>
-      {/* ⚠️ 保存中不许点遮罩关窗：那一次请求的结果（成功/失败原因）会落在一个已经不存在的
-          弹窗上，教师什么也看不到 —— 而顶栏那句状态他没在看。 */}
-      <div className="modal-overlay" onClick={saving ? undefined : onClose} />
+      <div className="modal-overlay" onClick={onClose} />
       <div className="worksheet-editor-dialog teacher-editor-dialog worksheet-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="worksheet-settings-title">
         <div className="worksheet-settings-head">
           <div>
@@ -1049,21 +992,21 @@ function SettingsModal({ settings, onSettingsChange, onClose, onSave }: {
             <div className="worksheet-settings-section-head"><div><strong>适用年级与学科<WorksheetFieldTag /></strong><em>帮助 AI 按年级和学科分析作答。</em></div></div>
             <div className="worksheet-settings-curriculum">
               <label className="worksheet-editor-field"><span>适用年级</span>
-                <select className="input" required ref={gradeRef} aria-invalid={curriculumAttempted && !settings.gradeLevel} aria-describedby={curriculumMessage ? "worksheet-curriculum-error" : undefined} aria-label="学习单适用年级" value={settings.gradeLevel ?? ''}
+                <select className="input" required aria-invalid={!settings.gradeLevel} aria-describedby={curriculumMessage ? "worksheet-curriculum-error" : undefined} aria-label="学习单适用年级" value={settings.gradeLevel ?? ''}
                   onChange={event => onSettingsChange({ gradeLevel: event.target.value ? Number(event.target.value) : null })}>
                   <option value="">请选择年级</option>
                   {WORKSHEET_GRADES.map(grade => <option key={grade.value} value={grade.value}>{grade.label}</option>)}
                 </select>
               </label>
               <label className="worksheet-editor-field"><span>学科</span>
-                <select className="input" required ref={subjectRef} aria-invalid={curriculumAttempted && !settings.subject} aria-describedby={curriculumMessage ? "worksheet-curriculum-error" : undefined} aria-label="学习单学科" value={settings.subject ?? ''}
+                <select className="input" required aria-invalid={!settings.subject} aria-describedby={curriculumMessage ? "worksheet-curriculum-error" : undefined} aria-label="学习单学科" value={settings.subject ?? ''}
                   onChange={event => onSettingsChange({ subject: event.target.value || null })}>
                   <option value="">请选择学科</option>
                   {WORKSHEET_SUBJECTS.map(subject => <option key={subject} value={subject}>{subject}</option>)}
                 </select>
               </label>
             </div>
-            {curriculumMessage ? <p id="worksheet-curriculum-error" className="worksheet-settings-error" role="alert">{curriculumMessage}</p> : <p className="worksheet-settings-help">旧学习单未填写时，请补选年级和学科。</p>}
+            {curriculumMessage && <p id="worksheet-curriculum-error" className="worksheet-settings-help">{curriculumMessage}</p>}
           </section>
           <section className="worksheet-settings-section">
             <div className="worksheet-settings-section-head"><div><strong>作答规则</strong></div></div>
@@ -1103,7 +1046,7 @@ function SettingsModal({ settings, onSettingsChange, onClose, onSave }: {
                 开关紧跟在「开放方式」后面，因为「自动评分」与「提交后可以修改」
                 都是**提交之后**才起作用的两条规则。 */}
             <div className="worksheet-settings-switches">
-            <p className="worksheet-evaluation-help">判分与个人评价由小题用途决定：练习判分、调查收集或表达评价。三种用途均支持教师发起全班整体分析。</p>
+            <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「AI 评价与评分」。教师也可发起全班整体分析。</p>
 
             <label className="worksheet-settings-switch">
               <span className="worksheet-settings-switch-icon" aria-hidden="true">↻</span>
@@ -1344,21 +1287,8 @@ function SettingsModal({ settings, onSettingsChange, onClose, onSave }: {
         */}
 
         </div>
-        {/*
-          ★ 2026-09-27（教师裁定）：「完成设置」→「保存设置」，并且**真的存**。
-          ⚠️ 底下那行说明必须与两个按钮的分工逐字一致 —— 它原来写的是
-          「修改会暂存，点击顶栏"保存"后生效。」，而顶栏那个「保存」存的是整张学习单；
-          不写清「这个按钮只存设置」的话，教师改完题目再点它，会以为题目也存了。
-        */}
-        {saveError && (
-          <p className="worksheet-settings-error" role="alert">设置保存失败：{saveError}</p>
-        )}
-        <p className="worksheet-settings-help">新建学习单的设置先存本机草稿；完成任务后，请点顶栏「保存」保存整份学习单。</p>
         <div className="worksheet-settings-footer">
-          {curriculumMessage && <p className="worksheet-settings-validation" role="status">{curriculumMessage}</p>}
-          <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={saving}>
-            {saving ? '保存中…' : '保存设置'}
-          </button>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>完成</button>
         </div>
       </div>
 

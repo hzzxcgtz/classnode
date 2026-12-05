@@ -71,7 +71,10 @@ export function FillCombinationsEditor({ node, onDataChange }: { node: Worksheet
   const runs = readPromptRunsFor(node);
   const slots = blankSlots(node, runs);
   const settings = fillSettingsFor(node, runs);
-  const rows = slots.map((slot, index) => ({ ...slot, index })).filter(row => isCombinationBlank(settings[row.index]));
+  const rows = slots.map((slot, index) => ({ ...slot, index })).filter(row => {
+    const setting = settings[row.index];
+    return isCombinationBlank(setting) || (setting.mode !== 'audio' && setting.evaluationMode !== 'ai' && setting.gradingMode !== 'ai');
+  });
   const extra = readFillAnswerCombinations(node.data.fillAnswerCombinations);
   const enabled = Array.isArray(node.data.fillAnswerCombinations);
   const base = readBlankAnswers(node);
@@ -109,7 +112,7 @@ export function FillCombinationsEditor({ node, onDataChange }: { node: Worksheet
     })) return;
     onDataChange({ fillAnswerCombinations: undefined });
   };
-  return <section className={styles.panel} id={`fill-combinations-${node.id}`} aria-label="正确答案组合">
+  return <section className={`${styles.panel} worksheet-editor-fill-combinations`} id={`fill-combinations-${node.id}`} aria-label="正确答案组合">
     <header className={styles.header}>
       <div><h4>正确答案组合 {enabled && <span>{columns.length} 组</span>}</h4>
         <p>{enabled ? wholeScore
@@ -121,7 +124,7 @@ export function FillCombinationsEditor({ node, onDataChange }: { node: Worksheet
     </header>
     {enabled && <>
       <div className={styles.toolbar}>
-        <button type="button" disabled={!capacity} onClick={() => save([...extra, {
+        <button type="button" className="btn btn-secondary worksheet-editor-add-item" disabled={!capacity} onClick={() => save([...extra, {
           id: newItemId(), answers: Object.fromEntries(rows.map(row => [row.id, []])),
         }])}>＋ 添加组合</button>
         {hasManualBlanks && <small>手工填写：多个答案用 | 分隔</small>}

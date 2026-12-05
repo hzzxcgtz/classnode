@@ -1,4 +1,4 @@
-import { appendQuestionEvaluationImages } from '../../../../lib/worksheet-evaluation-edit.ts';
+import { appendQuestionEvaluationImages, syncFillAnswers } from '../../../../lib/worksheet-evaluation-edit.ts';
 import { hasEvaluation, countsEvaluation } from '../../../../lib/worksheet-evaluation.ts';
 import { createTable, TABLE_MARK_TEXT } from '../../../../lib/worksheet-table.ts';
 import type { FillLayout } from '../../../../lib/worksheet-fill-layout.ts';
@@ -183,18 +183,20 @@ export type ContentAction =
   | { kind: 'undo' }
   | { kind: 'redo' };
 
-export interface EditorHistory {
-  past: WorksheetContent[];
-  present: WorksheetContent;
-  future: WorksheetContent[];
+export interface EditorHistory<T = WorksheetContent> {
+  past: T[];
+  present: T;
+  future: T[];
 }
 
 export function createEmptyContent(): WorksheetContent {
   return { schemaVersion: SCHEMA_VERSION, nodes: [] };
 }
 
-export function createHistory(content: WorksheetContent): EditorHistory {
-  return { past: [], present: content, future: [] };
+export function createHistory(content: WorksheetContent): EditorHistory;
+export function createHistory<T>(present: T): EditorHistory<T>;
+export function createHistory<T>(present: T): EditorHistory<T> {
+  return { past: [], present, future: [] };
 }
 
 /**
@@ -443,14 +445,11 @@ export function newQuestion(type: QuestionType, fillLayout: FillLayout = 'text')
     // 其余题型不动：规格 §3-V 那条「第一批的题恒为 keyboard」继续成立，
     // 改它的是教师逐题点的那一个开关（`updateInputMode`）。
     inputMode: type === 'drawing' ? 'handwriting' : 'keyboard',
-    // New objective exercises always require an answer; historical nodes are unchanged.
-    ...(type === 'rating' ? { autoGrade: false as const } : isGradedQuestionType(type) ? { autoGrade: true as const } : {}),
+    ...(type === 'rating' || isGradedQuestionType(type) ? { autoGrade: false as const } : {}),
     data: type === 'rating'
       ? { rating: { maxStars: 3, dimensions: [{ id: 'dimension_1', text: '' }], commentEnabled: true, commentPrompt: '', minCommentLength: 1 }, evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false }
-      : isGradedQuestionType(type)
-      ? {evaluationVersion:1,evaluationMode:'answer',evaluationScored:true}
       : type === 'drawing' || type === 'short-answer'
-        ? { ...(type === 'drawing' ? {drawingTool:'free'} : {}), evaluationVersion:1,evaluationMode:'ai',evaluationScored:false,studentAiReviewEnabled:true,aiReviewLimit:1 }
+        ? { ...(type === 'drawing' ? {drawingTool:'free'} : {}), evaluationVersion:1,evaluationMode:'collect',evaluationScored:false,studentAiReviewEnabled:false,aiReviewLimit:1 }
         : {},
     children: [],
   };
@@ -530,7 +529,8 @@ export function newQuestion(type: QuestionType, fillLayout: FillLayout = 'text')
       placement: {},
     };
   }
-  if (isGradedQuestionType(type)) question.data = {...question.data,evaluationVersion:1,evaluationMode:'answer',evaluationScored:true};
+  if (hasPromptBlankSlots(type)) question.data = { ...question.data, fillScoring: 'per-blank' };
+  else if (isGradedQuestionType(type)) question.data = { ...question.data, evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false };
   return question;
 }
 
@@ -853,15 +853,9 @@ export function optionPastePatch(texts: string[], node: WorksheetQuestionNode): 
   return { options: written.options, correctKeys: written.correctKeys };
 }
 
-/**
- * 把整题粘贴识别出的条目写入排序题。
- * 粘贴时的先后顺序就是教师给出的正确顺序；学生初始看到的顺序会立即重新排列，
- * 避免“原样不动就是满分”。
- */
-export function orderPastePatch(texts: string[], random: () => number = Math.random): OrderData {
-  const source = texts.map((text) => ({ id: newItemId(), text }));
-  const correctOrder = source.map((entry) => entry.id);
-  return { items: shuffleOrderItems(source, correctOrder, random), correctOrder };
+/** Pasting defines the displayed items. The teacher confirms the correct order separately. */
+export function orderPastePatch(texts: string[]): OrderData {
+  return { items: texts.map(text => ({ id: newItemId(), text })), correctOrder: [] };
 }
 
 // ── 粘贴导入：四种题型共用那一段（★ 2026-09-29）───────────────────────────────
@@ -2039,16 +2033,90 @@ export function canGivePartial(type: string): boolean {
  */
 export function showsPartialPoints(node: WorksheetQuestionNode): boolean {
   if (node.type === 'fill-blank' || node.type === 'choice-blank') return false;
-  if (!canGivePartial(node.type)) return false;
   if (isChoiceQuestion(node)) return isMultipleChoice(node) && node.data.partialCredit === 'allow-missing';
-  return true;
+  return canGivePartial(node.type);
+}
+
+export function clearObjectiveAnswer(type: string): Record<string, unknown> {
+  switch (type) {
+    case 'single-choice':
+    case 'multi-choice':
+    case 'true-false': return { correctKeys: [] };
+    case 'order': return { correctOrder: [] };
+    case 'match': return { pairs: [] };
+    case 'categorize': return { placement: {} };
+    default: return {};
+  }
+}
+
+function objectiveAnswerEntries(node: WorksheetQuestionNode): string[] | PairEntry[] | Record<string, string> {
+  switch (node.type) {
+    case 'order': return readOrder(node).correctOrder;
+    case 'match': return readMatch(node).pairs;
+    case 'categorize': return readCategorize(node).placement;
+    default: return readCorrectKeys(node);
+  }
+}
+
+export function hasObjectiveAnswer(node: WorksheetQuestionNode): boolean {
+  return Object.keys(objectiveAnswerEntries(node)).length > 0;
+}
+
+export function objectiveAnswerReady(node: WorksheetQuestionNode): boolean {
+  if (!gradesOnSubmit(node)) return false;
+  switch (node.type) {
+    case 'order': {
+      const { items, correctOrder } = readOrder(node);
+      return isOrderAnswerUsable(items, correctOrder) && !isOrderAmbiguous(items, correctOrder);
+    }
+    case 'match': {
+      const { left, right, pairs } = readMatch(node);
+      return pairs.length > 0 && pairs.every(pair =>
+        left.some(item => item.id === pair.leftId) && right.some(item => item.id === pair.rightId));
+    }
+    case 'categorize': {
+      const { items, zones, placement } = readCategorize(node);
+      return items.length > 0 && items.every(item => zones.some(zone => zone.id === placement[item.id]));
+    }
+    default: {
+      const keys = readCorrectKeys(node);
+      const options = node.type === 'true-false' ? TRUE_FALSE_OPTIONS : readOptions(node);
+      return (isMultipleChoice(node) ? keys.length > 0 : keys.length === 1)
+        && keys.every(key => options.some(option => option.key === key));
+    }
+  }
+}
+
+export function usesAnswerSettingsSwitch(node: WorksheetQuestionNode): boolean {
+  return isGradedQuestionType(node.type) && !hasPromptBlankSlots(node.type);
+}
+
+function syncQuestionEvaluation(previous: WorksheetQuestionNode, next: WorksheetQuestionNode, patch: Record<string, unknown>): WorksheetQuestionNode {
+  if (usesAnswerSettingsSwitch(next) && 'choiceAnswerEnabled' in patch) {
+    const scored = next.data.choiceAnswerEnabled === true && hasObjectiveAnswer(next);
+    return { ...next, autoGrade: scored, data: { ...next.data, evaluationVersion: 1,
+      evaluationMode: scored ? 'answer' : 'collect', evaluationScored: scored } };
+  }
+  if (usesAnswerSettingsSwitch(next) && next.data.choiceAnswerEnabled === false) return next;
+
+  const answerKey = Object.keys(clearObjectiveAnswer(next.type))[0];
+  if (answerKey && answerKey in patch) {
+    const before = objectiveAnswerEntries(previous);
+    const after = objectiveAnswerEntries(next);
+    // Body editors also send the answer when changing item text. Leave historical
+    // collection questions alone unless the teacher actually edits their answer.
+    const hasAnswer = Object.keys(after).length > 0;
+    if (JSON.stringify(before) !== JSON.stringify(after) || (!hasAnswer && gradesOnSubmit(previous))) {
+      return { ...next, autoGrade: hasAnswer, data: { ...next.data, evaluationVersion: 1,
+        evaluationMode: hasAnswer ? 'answer' : 'collect', evaluationScored: hasAnswer } };
+    }
+  }
+  if (hasPromptBlankSlots(next.type)) return syncFillAnswers(previous, next, patch, readBlankAnswers);
+  return next;
 }
 
 export function gradesOnSubmit(node: WorksheetQuestionNode): boolean {
-  // ★ 2026-09-25（教师最终裁定）：判不判分**只看那个开关**，不再以「有没有答案」推断。
-  // ⚠️ 上一版（同一个下午）是 `isChoice ? readCorrectKeys(node).length > 0 : true` ——
-  // 教师随后要求「加一个开关，选允许则要求设置答案」⇒ 两条路留着会有两个来源，
-  // 而「有答案却不判分」在他关掉开关时是**正常状态**，推断不出来。
+  // Read the stored behavior for older worksheets; answer edits update it atomically.
   return isGradedQuestionType(node.type) && node.autoGrade !== false;
 }
 
@@ -2138,23 +2206,25 @@ export function dropIndexAt(rows: Array<{ top: number; height: number }>, pointe
  * 而换组还有一整套没表态的问题（题号重排、答案的归属、绑定关系）。
  * 「拖动排序」这一步只做**同层排序** —— 跨层留给一条明确的裁定。
  */
+export function siblingNodesOf(
+  nodes: WorksheetQuestionNode[],
+  id: string,
+): WorksheetQuestionNode[] | null {
+  if (nodes.some(node => node.id === id)) return nodes;
+  for (const node of nodes) {
+    const found = siblingNodesOf(kidsOf(node), id);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function canReorder(
   nodes: WorksheetQuestionNode[],
   sourceId: string,
   targetId: string,
 ): boolean {
   if (sourceId === targetId) return false;
-  const layerOf = (id: string, list: WorksheetQuestionNode[]): WorksheetQuestionNode[] | null => {
-    if (list.some((node) => node.id === id)) return list;
-    for (const node of list) {
-      const found = layerOf(id, kidsOf(node));
-      if (found) return found;
-    }
-    return null;
-  };
-  const sourceLayer = layerOf(sourceId, nodes);
-  const targetLayer = layerOf(targetId, nodes);
-  return sourceLayer !== null && sourceLayer === targetLayer;
+  return siblingNodesOf(nodes, sourceId)?.some(node => node.id === targetId) ?? false;
 }
 
 export function isPartialPoints(points: QuestionPointsDraft | undefined): boolean {
@@ -2298,7 +2368,10 @@ export function findInvalidPoints(content: WorksheetContent): Array<{ id: string
     // ★ 2026-09-27：`half` 只在**那一栏真画得出来**的题型上查 —— 见 `showsPartialPoints`。
     // 那道红字说的是「请改一下」，而那一栏不画的话教师改不了（这一条命中的又只有手工改过的库行，
     // 于是症状正好是「红字指着一个不存在的框、保存点不动」）。
-    const halfBad = showsPartialPoints(node) && !isValidPointNumber(points.half, 'half');
+    const halfBad = showsPartialPoints(node) && (
+      !isValidPointNumber(points.half, 'half')
+      || (!fullBad && points.full !== undefined && points.half !== undefined && points.half > points.full)
+    );
     if (!fullBad && !halfBad) return;
     found.push({ id: node.id, heading, which: fullBad && halfBad ? 'both' : fullBad ? 'full' : 'half' });
   });
@@ -2416,9 +2489,7 @@ export function shouldWarnZeroHalfCredit(
   node: WorksheetQuestionNode,
   inherited: { full: number; half: number },
 ): boolean {
-  if (node.type !== 'multi-choice') return false;
-  if (node.data.partialCredit !== 'allow-missing') return false;
-  return effectiveHalfStep(node, inherited) === 0;
+  return isChoiceQuestion(node) && showsPartialPoints(node) && effectiveHalfStep(node, inherited) === 0;
 }
 
 /**
@@ -2762,7 +2833,8 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
           data[key] === undefined ? node.data[key] !== undefined : node.data[key] !== data[key]
         ));
         if (node.prompt === action.prompt && !dataChanged) return node;
-        return { ...node, prompt: action.prompt, data: dataChanged ? { ...node.data, ...data } : node.data };
+        const next = { ...node, prompt: action.prompt, data: dataChanged ? { ...node.data, ...data } : node.data };
+        return dataChanged ? syncQuestionEvaluation(node, next, data) : next;
       });
 
     case 'appendEvaluationImages':
@@ -2781,7 +2853,7 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
       return replaceNode(content, action.id, (node) => {
         const keys = Object.keys(action.patch);
         if (keys.every((key) => node.data[key] === action.patch[key])) return node;
-        return { ...node, data: { ...node.data, ...action.patch } };
+        return syncQuestionEvaluation(node, { ...node, data: { ...node.data, ...action.patch } }, action.patch);
       });
 
     case 'updatePoints':
@@ -2858,7 +2930,33 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
 }
 
 export function contentReducer(state: EditorHistory, action: ContentAction): EditorHistory {
-  switch (action.kind) {
+  if (action.kind === 'reset') return createHistory(action.content);
+  return editHistory(state, action.kind, () => applyEdit(state.present, action));
+}
+
+export function worksheetHistoryReducer(
+  state: EditorHistory<WorksheetEditorFields>,
+  action: Exclude<ContentAction, { kind: 'reset' }> | { kind: 'load'; fields: WorksheetEditorFields } |
+    { kind: 'fields'; patch: Partial<Pick<WorksheetEditorFields, 'title' | 'description'>> } |
+    { kind: 'settings'; patch: Partial<WorksheetSettings> },
+): EditorHistory<WorksheetEditorFields> {
+  const current = state.present;
+  if (action.kind === 'load') return createHistory(action.fields);
+  return editHistory(state, action.kind, () => {
+    if (action.kind === 'fields') {
+      const next = { ...current, ...action.patch };
+      return next.title === current.title && next.description === current.description ? current : next;
+    }
+    if (action.kind === 'settings') {
+      return { ...current, settings: { ...current.settings, ...action.patch } };
+    }
+    const content = applyEdit(current.content, action);
+    return content === current.content ? current : { ...current, content };
+  });
+}
+
+function editHistory<T>(state: EditorHistory<T>, kind: string, apply: () => T): EditorHistory<T> {
+  switch (kind) {
     case 'undo': {
       if (state.past.length === 0) return state;
       return {
@@ -2877,11 +2975,8 @@ export function contentReducer(state: EditorHistory, action: ContentAction): Edi
       };
     }
 
-    case 'reset':
-      return createHistory(action.content);
-
     default: {
-      const present = applyEdit(state.present, action);
+      const present = apply();
       // 没有实际变化（例如题干被重新赋成同一个值）⇒ 状态原样返回，不进栈。
       if (present === state.present) return state;
       return {
@@ -3020,12 +3115,18 @@ export const DEFAULT_SETTINGS: WorksheetSettings = {
  * 草稿（规格 §3-Y：**只写 localStorage，不写服务端**）。
  * `content` 存的是编辑期原样（含填空题的换行），恢复时才能一模一样地回到屏幕上。
  */
-export interface WorksheetDraft {
-  savedAt: number;
+export interface WorksheetEditorFields {
   title: string;
   description: string;
   settings: WorksheetSettings;
   content: WorksheetContent;
+}
+
+export interface WorksheetDraft extends WorksheetEditorFields {
+  savedAt: number;
+  pendingSync?: true;
+  creationId?: string;
+  rejectedPoints?: Record<string, RejectedPointInput>;
 }
 
 export function draftKeyFor(worksheetId: string | null): string {
@@ -3128,6 +3229,15 @@ export function parseDraft(raw: string | null): WorksheetDraft | null {
   const content = normalizeLoadedContent(draft.content);
   return {
     savedAt: draft.savedAt,
+    ...(draft.pendingSync === true ? { pendingSync: true } : {}),
+    ...(typeof draft.creationId === 'string' ? { creationId: draft.creationId } : {}),
+    ...(draft.rejectedPoints && typeof draft.rejectedPoints === 'object' ? {
+      rejectedPoints: Object.fromEntries(Object.entries(draft.rejectedPoints).filter(([, input]) =>
+        input && typeof input.signature === 'string' &&
+        (input.full === undefined || typeof input.full === 'string') &&
+        (input.half === undefined || typeof input.half === 'string'),
+      )),
+    } : {}),
     title: draft.title,
     description: draft.description,
     settings: {

@@ -675,6 +675,17 @@ test('🔴 insertPromptText：替换选区（与 insertBlank 同一条路）', (
   assert.equal(blankCount(out.runs), 0);
 });
 
+test('预设样式只应用于光标处新增的文字，即使相邻字符相同', () => {
+  const runs = readPromptRuns(undefined, '甲甲');
+  const inserted = insertPromptText(runs, '甲甲', 1, 1, '甲', { bold: true, color: '#ff0000' });
+  assert.equal(inserted.text, '甲甲甲');
+  assert.deepEqual(inserted.runs.map(({ start, end, bold, color }) => [start, end, bold, color]), [
+    [0, 1, false, DEFAULT_PROMPT_STYLE.color],
+    [1, 2, true, '#ff0000'],
+    [2, 3, false, DEFAULT_PROMPT_STYLE.color],
+  ]);
+});
+
 test('🔴 normalizePastedText：Word 粘进来的那几种脏字符都归一化', () => {
   assert.equal(normalizePastedText('甲\r\n乙'), '甲\n乙', 'Word 给的是 \\r\\n');
   assert.equal(normalizePastedText('甲\r乙'), '甲\n乙');

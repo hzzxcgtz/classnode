@@ -501,7 +501,7 @@ export interface AnswerableGroup {
    * ⚠️ `null` 时刻意**不编**一个「任务一」（与题号无前缀、迁移不猜是同一条纪律）。
    */
   title: string | null;
-  /** 学生端隐藏已填写的主题标题时，仍保留该主题的容器。 */
+  /** 学生端隐藏主题名和描述时，仍保留该主题的容器。 */
   titleHidden?: true;
   /**
    * ★ 2026-09-25（教师裁定）：任务的**描述** —— 例如「读下面的材料，回答 1–3 题」。
@@ -556,11 +556,11 @@ export function groupAnswerable(nodes: WorksheetQuestionNode[], hideStudentTitle
       // ⚠️ 「连续」的散题才合成一段：中间隔了一个任务，就不属于同一段了。
       flushLoose();
       const title = typeof top.prompt === 'string' ? top.prompt.trim() : '';
-      const titleHidden = hideStudentTitles && Boolean(title) && top.data?.showTitle === false;
+      const titleHidden = hideStudentTitles && top.data?.showTitle === false;
       groups.push({
         title: titleHidden ? null : title || null,
         ...(titleHidden ? { titleHidden: true } : {}),
-        description: descriptionOf(top),
+        description: titleHidden ? null : descriptionOf(top),
         items: titleHidden ? itemsOfTop.map(item => ({ ...item, heading: item.label })) : itemsOfTop,
       });
       continue;
@@ -572,7 +572,7 @@ export function groupAnswerable(nodes: WorksheetQuestionNode[], hideStudentTitle
 }
 
 /**
- * 学生端按主题设置显示标题，并跳过没有作答任务的主题。
+ * 学生端按主题设置显示名称和描述，并跳过没有作答任务的主题。
  *
  * 教师 2026-09-25 裁定「允许空任务」：编辑器里点「+ 添加任务」之后还没放小题时，
  * 容器是一块看得见、可以往里加东西的地方。而**学生端**那一侧，一个空任务渲染出来

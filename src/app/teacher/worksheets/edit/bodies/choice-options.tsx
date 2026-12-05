@@ -1,14 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { type ClipboardEvent as ReactClipboardEvent, type ReactNode } from 'react';
 import {useImageUpload, ImageDropOverlay} from '../use-image-upload';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 // ★ 2026-10-06：粘贴去格式那一个纯函数（唯一一份，题目卡里「评分标准」那个 textarea 用的也是它）。
 import { normalizePastedText } from '@/lib/worksheet-text-normalize';
+import { useSortPreview } from '../use-sort-preview';
 import { TrashIcon } from '../editor-icons';
 import {
-  dropIndexAt,
   MAX_OPTIONS,
   moveOptionTo,
   optionKey,
@@ -83,79 +83,10 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
     if (next !== value) commitOptionText(index, next);
   };
 
-  /**
-   * ★ 2026-09-27（教师）：「4 个选项可以拖拽、上下移动、改变位置。」
-   *
-   * 与题目那边的拖动**同一套手法**（`edit/page.tsx`）：指针事件 + `dropIndexAt` 算落点
-   * + 一条 `position: fixed` 的线。**不用 HTML5 拖放**（老 iPad 上不可用，学生端的
-   * `use-pointer-drag.ts` 已经踩过一遍），教师端也可能在触屏笔记本上开。
-   */
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
-  const [dropLine, setDropLine] = useState<{ y: number; left: number; width: number } | null>(null);
-  const dropIndexRef = useRef<number | null>(null);
-  /**
-   * 🔴 落点那一下要读的是**当下**的选项与正确答案，不是拖动开始时那一份。
-   * 走 ref 而不是把它们放进 effect 依赖：`options` 每次渲染都是新数组、
-   * `commit` 又闭包着父组件每次渲染新建的 `onDataChange` —— 放进依赖会让这个 effect
-   * 在拖动过程中被反复拆掉重建（监听器一断，指针事件就漏了）。
-   */
-  const latestRef = useRef({ options, correctKeys, commit });
-  latestRef.current = { options, correctKeys, commit };
-
-  const startDrag = useCallback((event: ReactPointerEvent<HTMLElement>, index: number) => {
-    // ⚠️ `preventDefault`：不拦的话按住把手拖到文字上会**顺带选中一片文字**。
-    event.preventDefault();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    dropIndexRef.current = null;
-    setDropLine(null);
-    setDragFrom(index);
-  }, []);
-
-  useEffect(() => {
-    if (dragFrom === null) return;
-    // 只认**这一道题**的选项行：同一页里可能还有别的题（折叠态的预览不画这个把手，
-    // 但 `data-option-row` 是这道题独有的，比按类名找稳）。
-    const rowsInThisQuestion = () => Array.from(
-      document.querySelectorAll<HTMLElement>(`[data-option-row="${CSS.escape(node.id)}"]`),
-    );
-    const onMove = (event: PointerEvent) => {
-      const rects = rowsInThisQuestion().map(row => row.getBoundingClientRect());
-      if (rects.length === 0) return;
-      const index = dropIndexAt(rects.map(rect => ({ top: rect.top, height: rect.height })), event.clientY);
-      dropIndexRef.current = index;
-      // 线画在**行的边界**上（第 0 位画在第一行上沿，其余画在第 index-1 行的下沿）。
-      const first = rects[0];
-      setDropLine({
-        y: index === 0 ? first.top : rects[index - 1].bottom,
-        left: first.left,
-        width: first.width,
-      });
-    };
-    const onUp = () => {
-      const index = dropIndexRef.current;
-      const { options: current, correctKeys: currentKeys, commit: apply } = latestRef.current;
-      // 🔴 落点是从「还带着被拖那一行」的列表里量出来的 ⇒ 往下拖时下标要多减一。
-      if (index !== null) {
-        const to = index > dragFrom ? index - 1 : index;
-        const next = moveOptionTo(current, dragFrom, to);
-        // ⚠️ 原地不动时 `moveOptionTo` 返回**原数组** ⇒ 这里别再 commit：
-        //    一次「拖回原位」不该占掉一格撤销栈（`updateData` 按 `===` 判有没有变）。
-        if (next !== current) apply(next, currentKeys);
-      }
-      dropIndexRef.current = null;
-      setDragFrom(null);
-      setDropLine(null);
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    // ⚠️ `pointercancel` 也要收尾（系统手势抢走指针时）：不然线会**永远留在屏幕上**。
-    window.addEventListener('pointercancel', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-  }, [dragFrom, node.id]);
+  const startDrag = useSortPreview((from, to) => {
+    const next = moveOptionTo(options, from, to);
+    if (next !== options) commit(next, correctKeys);
+  });
 
   /**
    * 写回某一行的配图。
@@ -173,50 +104,47 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
   return (
     <>
       <div className="worksheet-editor-options">
-        {/*
-          ★ 2026-10-05（教师）：「答案选择的上面要有提示文字」。
-          ⇒ 答案那一列现在是**光秃秃一个圆点**（原来盒子里还写着字母），不说明白没人知道点它是干嘛。
-          🔴 表头**只画右边那三个槽**：左边（把手 / 字母 / 选项文字）宽度随内容变，
-             而右边三个盒是**定宽 28px** ⇒ 用一条 `flex: 1` 的空白把它们顶到与行内同一列，
-             不依赖左边任何宽度。这也是为什么「移除图片」必须从这一簇里搬走
-             （它一出现，那一行的尾巴就宽 42px，整列立刻对不齐）。
-        */}
-        {showAnswer && (
-          <div className="worksheet-editor-options-head" aria-hidden="true">
-            <span className="worksheet-editor-options-head-gap" />
-            <span className="worksheet-editor-options-head-slot">
-              <span className="worksheet-editor-options-head-label">正确答案</span>
-            </span>
-            <span className="worksheet-editor-options-head-slot" />
-            <span className="worksheet-editor-options-head-slot" />
-          </div>
-        )}
+        <div className="worksheet-editor-answer-column" aria-hidden="true">
+          <span className="worksheet-editor-answer-column-label compact-field-badge" data-visible={showAnswer}>答案</span>
+        </div>
         {options.map((option, optionIndex) => (
           <OptionImageRow key={option.key} optionKey={option.key} nodeId={node.id} onImageChange={url => setOptionImage(optionIndex, url)}>
           {({uploading, upload, dragging}) => <>
-            <button
-              type="button"
-              className="worksheet-editor-option-drag"
-              onPointerDown={event => startDrag(event, optionIndex)}
-              aria-label={`拖动选项 ${option.key} 调整顺序`}
-              title="拖动调整选项顺序"
-            >⠿</button>
-            {/*
-              ★ 2026-10-05（教师）：「答案的设置统一移动到最右侧」。
-              ⇒ 这一行原来是 [把手][●A][选项文字][配图][删除]：**答案那个圆点在行首**，
-                而其它题型的答案设置都在右边（归类题 `[输入框][归属下拉][删除]`、
-                连线题右侧那一列、排序题右侧的「正确顺序」）⇒ 只有选项行是反的。
-              ⇒ 现在：[把手][A][选项文字][答案][配图][删除]。
-                · 字母**留在行首**：它是行标、不是答案设置；而且关掉自动评分时它必须还在
-                  （「四个选项长得一模一样，教师在『正确答案是 B』里找不到 B」）。
-                · 答案只留控件本身（原来那个盒子里还塞着字母），选中时整块亮起来（`.is-on`）——
-                  教师扫一行时不必去认那个小圆点里点没点。
-              ⚠️ 选中态用 **React 算出来的 `is-on`**，不是 `:has(input:checked)`：
-                `:has(` 在 `globals.css` 里被 Safari 15 兼容闸门列为**禁用标记**
-                （`check-classroom-browser-compat.mjs` 的 `HARD_TOKENS`），而那个门禁管的是
-                **文件**不是页面 —— 编辑页的样式同样写在 `globals.css` 里。
-            */}
-            <span className="worksheet-editor-option-correct is-readonly">{option.key}</span>
+            <div className="worksheet-editor-choice-prefix">
+              <label
+                className={`worksheet-editor-option-answer${correctKeys.includes(option.key) ? ' is-on' : ''}${showAnswer ? '' : ' is-hidden'}`}
+                title={multiple ? '勾选为正确答案（可以选多个）' : '选为正确答案'}
+              >
+                <input
+                  // ⚠️ 多选是勾选框、单选是圆点。`name` 必须带 `node.id`：同卷多题如果共用名字，
+                  // 第 1 题的选择会把第 2 题的顶掉（学生端 `worksheet-panel.tsx` 上有一条同源的注释）。
+                  type={multiple ? 'checkbox' : 'radio'}
+                  disabled={!showAnswer}
+                  name={`correct-${node.id}`}
+                  checked={correctKeys.includes(option.key)}
+                  aria-label={`把选项 ${option.key} 设为正确答案`}
+                  onChange={() => {
+                    if (!multiple) {
+                      commit(options, [option.key]);
+                      return;
+                    }
+                    // 多选：勾上就加、取消就减（顺序按点击次序，服务端只把它当一个集合读）。
+                    const next = correctKeys.includes(option.key)
+                      ? correctKeys.filter((key) => key !== option.key)
+                      : [...correctKeys, option.key];
+                    commit(options, next);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="worksheet-editor-option-drag"
+                onPointerDown={event => startDrag(event, optionIndex)}
+                aria-label={`拖动选项 ${option.key} 调整顺序`}
+                title="拖动调整选项顺序"
+              >⠿</button>
+              <span className="worksheet-editor-option-correct is-readonly">{option.key}</span>
+            </div>
             <div className="worksheet-editor-option-content">
               <div className="worksheet-editor-option-text-target">
               <input
@@ -243,32 +171,6 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
                 </div>
               )}
             </div>
-            {showAnswer && (
-              <label
-                className={`worksheet-editor-option-answer${correctKeys.includes(option.key) ? ' is-on' : ''}`}
-                title={multiple ? '勾选为正确答案（可以选多个）' : '选为正确答案'}
-              >
-                <input
-                  // ⚠️ 多选是勾选框、单选是圆点。`name` 必须带 `node.id`：同卷多题如果共用名字，
-                  // 第 1 题的选择会把第 2 题的顶掉（学生端 `worksheet-panel.tsx` 上有一条同源的注释）。
-                  type={multiple ? 'checkbox' : 'radio'}
-                  name={`correct-${node.id}`}
-                  checked={correctKeys.includes(option.key)}
-                  aria-label={`把选项 ${option.key} 设为正确答案`}
-                  onChange={() => {
-                    if (!multiple) {
-                      commit(options, [option.key]);
-                      return;
-                    }
-                    // 多选：勾上就加、取消就减（顺序按点击次序，服务端只把它当一个集合读）。
-                    const next = correctKeys.includes(option.key)
-                      ? correctKeys.filter((key) => key !== option.key)
-                      : [...correctKeys, option.key];
-                    commit(options, next);
-                  }}
-                />
-              </label>
-            )}
             <OptionImageButton
               optionKey={option.key}
               hasImage={Boolean(option.imageUrl)}
@@ -293,36 +195,15 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
       <div className="worksheet-editor-choice-actions">
         <button
           type="button"
-          className="btn btn-secondary"
+          className="btn btn-secondary worksheet-editor-add-item"
           disabled={options.length >= MAX_OPTIONS}
           title={options.length >= MAX_OPTIONS ? `选项最多 ${MAX_OPTIONS} 个（A–Z）` : '再加一个选项'}
           onClick={() => commit([...options, { key: optionKey(options.length), text: '' }], correctKeys)}
         >
           ＋ 添加选项
         </button>
-        {options.length === 0 && (
-          <span className="worksheet-editor-choice-warning" role="status">
-            <strong>需要补充选项</strong>
-            这项任务还没有选项。请至少添加两个供学生选择的选项。
-          </span>
-        )}
-        {showAnswer && options.length > 0 && (multiple ? correctKeys.length === 0 : correctKeys.length !== 1) && (
-          // ★ 2026-10-06：「点选项右侧的圆点 / 方框」这件事由卡片顶部那句块提示讲一次
-          //（`question-card.tsx` 的「正确答案点选项右侧的圆点。」）—— 警告条只说结论。
-          <span className="worksheet-editor-choice-warning" role="status">
-            <strong>尚未设置正确答案</strong>
-          </span>
-        )}
       </div>
 
-      {/* ★ 2026-09-27：**落点那条线**（不是整块高亮 —— 高亮会盖住行本身，而教师要看的是
-          「插到哪两行之间」）。`position: fixed` + 指针量出来的坐标，与题目拖动共用同一个类。 */}
-      {dragFrom !== null && dropLine && (
-        <div
-          className="worksheet-editor-drop-line"
-          style={{ top: dropLine.y, left: dropLine.left, width: dropLine.width }}
-        />
-      )}
     </>
   );
 }
@@ -332,9 +213,11 @@ function OptionImageRow({nodeId, optionKey, onImageChange, children}: {
   children: (state: {uploading: boolean; upload: (file: File) => Promise<void>; dragging: boolean}) => ReactNode;
 }) {
   const state = useImageUpload(`${nodeId}:${optionKey}`, onImageChange);
-  return <div className={`worksheet-editor-option worksheet-editor-image-row${state.dragging ? ' is-file-over' : ''}`} data-option-row={nodeId} {...state.dropProps}>
-    {children(state)}
-    {state.error && <span className="worksheet-editor-option-upload-error" role="alert">{state.error}</span>}
+  return <div className="worksheet-editor-option-slot" data-sort-slot="">
+    <div className={`worksheet-editor-option worksheet-editor-sort-row worksheet-editor-image-row${state.dragging ? ' is-file-over' : ''}`} {...state.dropProps}>
+      {children(state)}
+      {state.error && <span className="worksheet-editor-option-upload-error" role="alert">{state.error}</span>}
+    </div>
   </div>;
 }
 

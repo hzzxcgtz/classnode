@@ -274,20 +274,18 @@ test('异值 updatePrompt 造新对象，且新内容正确', () => {
 
 // ── 1a. 新题的「允许自动评分」默认关（★ 2026-09-26，教师）──────────────
 
-test('新题按用途默认评分，表达题默认仅评价', () => {
-  // 教师原话：「默认不勾选」。
-  //
-  // 🔴 关键在于**不能只改界面**：服务端判分的判据是 `autoGrade === false` 才不判
-  //（`services/worksheet-questions.ts` 的 `judge`），而「没有这个键」= **照常判分**。
-  // 只把开关画成关的 ⇒ 教师看着是关的、分却照给，而且两边都不报错。
-  const choice = newQuestion('single-choice');
-  assert.equal(choice.autoGrade, true, '新建客观题默认练习判分');
-  assert.equal(choice.data.evaluationMode,'answer');
-  assert.equal(gradesOnSubmit(choice), true, '默认按标准答案判分');
-  // ⚠️ 不判分的题型不写这个键（问答题/绘图题本来就不判分 —— 写了是噪音，
-  // 与 `normalizeNode` 那条「有值才写」同一条纪律）。
-  assert.equal('autoGrade' in newQuestion('short-answer'), false);
-  assert.equal('autoGrade' in newQuestion('drawing'), false);
+test('新建题默认收集作答，客观题还没有设置标准答案', () => {
+  for (const type of ['single-choice', 'multi-choice', 'true-false', 'order', 'match', 'categorize'] as const) {
+    const question = newQuestion(type);
+    assert.equal(question.autoGrade, false);
+    assert.equal(question.data.evaluationMode, 'collect');
+    assert.equal(gradesOnSubmit(question), false);
+  }
+  for (const type of ['short-answer', 'drawing'] as const) {
+    const question = newQuestion(type);
+    assert.equal(question.data.evaluationMode, 'collect');
+    assert.equal(question.data.studentAiReviewEnabled, false);
+  }
 });
 
 test('新题默认关**不回溯**：老题里没有这个键的仍然照常判分', () => {
@@ -1394,6 +1392,15 @@ test('🔴 findInvalidPoints：`points` 里已有一个非法分值 ⇒ 拦（�
   // 不挡 `full: 0` ⇒ 服务端 400，而教师点了保存才知道。
 });
 
+test('部分答对可以等于完全正确，但超过时须拦住保存', () => {
+  const content = contentOf(
+    withPoints('q_equal', { full: 1, half: 1 }, 'order'),
+    withPoints('q_over', { full: 1, half: 3 }, 'order'),
+    withPoints('q_unused', { full: 1, half: 3 }, 'true-false'),
+  );
+  assert.deepEqual(findInvalidPoints(content), [{ id: 'q_over', heading: '2', which: 'half' }]);
+});
+
 test('🔴 findUncommittedPointInput：屏幕上那段非法文本要拦，且**签名失配就不算数**', () => {
   // ⚠️ fixture 一律 `order`：这一条测的是**两格文本各自**拦不拦，而「部分正确」那一格
   //    只在会给部分分的题型上存在（2026-09-27 起这条闸门按那条分岔，见 `showsPartialPoints`）。
@@ -1510,7 +1517,7 @@ test('🔴 newQuestion 的填空题仍然是**单空形状**（`blanks` 键不�
   const fill = newQuestion('fill-blank');
   assert.deepEqual(fill.data.answers,[]);
   assert.equal(fill.data.fillScoring,'per-blank');
-  assert.equal(fill.data.evaluationMode,'answer');
+  assert.equal(fill.autoGrade, false);
   assert.equal(fillShape(fill), 'single');
   // `correctKeys`/`answers` 那一类**答案键**留空，而 `partialCredit` 不是答案键、是判分口径：
   // 界面上那两个单选按钮要有一个选中态。只能是那两个字面量之一（服务端只认它们）。
@@ -1816,13 +1823,11 @@ test('orderAddItem：`correctOrder` 还没配过（[]）时**不往里加**；�
   assert.equal(isOrderAmbiguous(set.items, set.correctOrder), false);
 });
 
-test('orderPastePatch：粘贴顺序成为正确答案，学生初始顺序自动错开', () => {
+test('orderPastePatch：粘贴只填条目，教师另行确认正确顺序', () => {
   const texts = ['第一步', '第二步', '第三步'];
-  const pasted = orderPastePatch(texts, () => 0);
-  const byText = new Map(pasted.items.map((item) => [item.text, item.id]));
-  assert.deepEqual(pasted.correctOrder, texts.map((text) => byText.get(text)));
-  assert.equal(isOrderAmbiguous(pasted.items, pasted.correctOrder), false);
-  assert.deepEqual(new Set(pasted.items.map((item) => item.text)), new Set(['第一步', '第二步', '第三步']));
+  const pasted = orderPastePatch(texts);
+  assert.deepEqual(pasted.items.map(item => item.text), texts);
+  assert.deepEqual(pasted.correctOrder, []);
 });
 
 test('🔴 orderUseCurrentOrder：「取当前顺序」不能产出一道**立即无效**的题', () => {
@@ -2109,7 +2114,7 @@ test('★ newQuestion(drawing)：默认使用点阵画板与自由绘图底座',
   const question = newQuestion('drawing');
   assert.equal(question.inputMode, 'handwriting');
   assert.equal(question.data.drawingTool,'free');
-  assert.equal(question.data.evaluationMode,'ai');
+  assert.equal(question.data.evaluationMode,'collect');
   assert.equal(question.data.evaluationScored,false);
   assert.equal('answers' in question.data, false, '画布配置不是答案键，不能让绘图题进入本地判分');
   assert.equal(question.prompt, '');
@@ -2650,6 +2655,10 @@ test('🔴 `showsPartialPoints`：「得分规则」那一块画不画**部分�
   // 多选：只有教师选了「漏选可得部分分」才有这一栏（`all-or-nothing` 时部分分永远拿不到）。
   assert.equal(showsPartialPoints(node('q_m', '题干', { partialCredit: 'all-or-nothing' }, 'multi-choice')), false);
   assert.equal(showsPartialPoints(node('q_m', '题干', { partialCredit: 'allow-missing' }, 'multi-choice')), true);
+  const switchedToMultiple = node('q_s', '题干', { choiceMode: 'multiple', partialCredit: 'allow-missing' }, 'single-choice');
+  assert.equal(showsPartialPoints(switchedToMultiple), true);
+  assert.equal(shouldWarnZeroHalfCredit(switchedToMultiple, { full: 2, half: 0 }), true);
+  assert.equal(showsPartialPoints({ ...switchedToMultiple, data: { ...switchedToMultiple.data, partialCredit: 'all-or-nothing' } }), false);
   // 判据与服务端 `allowsMissing` 逐字一致：认不出的值一律按「全对才算」（不画那一栏），
   // 否则教师会在屏幕上看到一个服务端并不认的档。
   assert.equal(showsPartialPoints(node('q_m', '题干', { partialCredit: '拼错的值' }, 'multi-choice')), false);
@@ -3461,7 +3470,7 @@ test('🔴 pasteDataPatch：选择题 / 排序题走既有那两个补丁，题�
     order,
   );
   assert.equal((orderPatch.items as unknown[]).length, 3);
-  assert.equal((orderPatch.correctOrder as unknown[]).length, 3);
+  assert.deepEqual(orderPatch.correctOrder, []);
 });
 
 test('🔴 pasteResultFor：**填空题没有「整段作题干」那一档** —— 转换与待选词一个都不许丢', () => {
@@ -3758,4 +3767,91 @@ test('旧表格没有逐空设置时，整题独立奖励也只占一份满分',
   assert.equal(maximumPointsFor(base,3),6);
   assert.equal(maximumPointsFor({...base,data:{...base.data,fillWholeScore:1}},3),1);
   assert.equal(maximumPointsFor({...base,data:{...base.data,fillWholeScore:4}},3),4);
+});
+
+test('客观题修改标准答案与判分状态是同一次编辑，可一起撤销', () => {
+  const question = newQuestion('single-choice');
+  let history = createHistory({ schemaVersion: 1, nodes: [question] });
+  const keys = readOptions(question).map(option => option.key);
+  history = contentReducer(history, { kind: 'updateData', id: question.id, patch: { correctKeys: [keys[0]] } });
+  assert.equal(history.present.nodes[0].autoGrade, true);
+  assert.equal(history.present.nodes[0].data.evaluationMode, 'answer');
+  history = contentReducer(history, { kind: 'updateData', id: question.id, patch: { correctKeys: [] } });
+  assert.equal(history.present.nodes[0].autoGrade, false);
+  assert.equal(history.present.nodes[0].data.evaluationMode, 'collect');
+  history = contentReducer(history, { kind: 'undo' });
+  assert.equal(history.present.nodes[0].autoGrade, true);
+  assert.deepEqual(history.present.nodes[0].data.correctKeys, [keys[0]]);
+});
+
+test('改动旧调查题的选项文字不会启用原先保留的标准答案', () => {
+  const question = newQuestion('single-choice');
+  const options = readOptions(question);
+  question.data.correctKeys = [options[0].key];
+  const next = contentReducer(createHistory({ schemaVersion: 1, nodes: [question] }), {
+    kind: 'updateData', id: question.id,
+    patch: { options: options.map(option => ({ ...option, text: '新文字' })), correctKeys: [...question.data.correctKeys as string[]] },
+  }).present.nodes[0];
+  assert.equal(next.autoGrade, false);
+  assert.equal(next.data.evaluationMode, 'collect');
+});
+
+test('关闭设置答案后只收集作答，重新打开时恢复保存的答案', () => {
+  const question = newQuestion('single-choice');
+  let state = createHistory({ schemaVersion: 1, nodes: [question] });
+  const key = readOptions(question)[0].key;
+  const update = (patch: Record<string, unknown>) => {
+    state = contentReducer(state, { kind: 'updateData', id: question.id, patch });
+    return state.present.nodes[0];
+  };
+
+  assert.equal(update({ choiceAnswerEnabled: true }).autoGrade, false);
+  assert.equal(update({ correctKeys: [key] }).autoGrade, true);
+  const closed = update({ choiceAnswerEnabled: false });
+  assert.equal(closed.autoGrade, false);
+  assert.equal(closed.data.evaluationMode, 'collect');
+  assert.deepEqual(closed.data.correctKeys, [key]);
+  assert.equal(update({ correctKeys: [key] }).autoGrade, false);
+
+  const reopened = update({ choiceAnswerEnabled: true });
+  assert.equal(reopened.autoGrade, true);
+  assert.equal(reopened.data.evaluationMode, 'answer');
+  assert.deepEqual(reopened.data.correctKeys, [key]);
+});
+
+test('判断题关闭设置答案时保留答案和分值，重新开启后恢复判分', () => {
+  const question = { ...newQuestion('true-false'), points: { full: 3, half: 0 } };
+  let state = createHistory({ schemaVersion: 1, nodes: [question] });
+  const update = (patch: Record<string, unknown>) => {
+    state = contentReducer(state, { kind: 'updateData', id: question.id, patch });
+    return state.present.nodes[0];
+  };
+
+  update({ choiceAnswerEnabled: true });
+  assert.equal(update({ correctKeys: ['T'] }).autoGrade, true);
+  const closed = update({ choiceAnswerEnabled: false });
+  assert.equal(closed.autoGrade, false);
+  assert.equal(closed.data.evaluationMode, 'collect');
+  assert.deepEqual(closed.data.correctKeys, ['T']);
+  assert.deepEqual(closed.points, question.points);
+
+  const reopened = update({ choiceAnswerEnabled: true });
+  assert.equal(reopened.autoGrade, true);
+  assert.deepEqual(reopened.data.correctKeys, ['T']);
+  assert.deepEqual(reopened.points, question.points);
+});
+
+test('排序题关闭设置答案时仅收集作答，重新开启时恢复正确顺序', () => {
+  const question = withPoints('q_order', { full: 2, half: 1 }, 'order');
+  question.data = {
+    items: [{ id: 'a', text: '甲' }, { id: 'b', text: '乙' }],
+    correctOrder: ['b', 'a'],
+  };
+  const state = createHistory(contentOf(question));
+  const closed = contentReducer(state, { kind: 'updateData', id: question.id, patch: { choiceAnswerEnabled: false } });
+  assert.equal(closed.present.nodes[0].autoGrade, false);
+  assert.deepEqual(closed.present.nodes[0].data.correctOrder, ['b', 'a']);
+  const reopened = contentReducer(closed, { kind: 'updateData', id: question.id, patch: { choiceAnswerEnabled: true } });
+  assert.equal(reopened.present.nodes[0].autoGrade, true);
+  assert.deepEqual(reopened.present.nodes[0].points, question.points);
 });

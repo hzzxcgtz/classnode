@@ -1,40 +1,42 @@
 'use client';
 import type { FillLayout } from '@/lib/worksheet-fill-layout';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { worksheetCurriculumError } from '@/lib/worksheet-curriculum';
+import { flattenAnswerable } from '@/lib/worksheet-questions';
 import { api } from '@/lib/api';
-import { useTeacherConfirm } from '@/lib/components';
+import { HttpError } from '@/lib/http-error';
 // ★ 2026-09-26：新题的**默认分值**（1 / 0）—— 学习单级那两档不再参与判分之后，
 // 逐题的值就是最终的值，种子取默认档。
 import { DEFAULT_HALF_STEP, DEFAULT_REWARD_STEP } from '@/lib/worksheet-reward';
 import type { QuestionPointsDraft, WorksheetDetail, WorksheetSettings, WorksheetUsage } from '@/lib/types';
 import {
   buildPayload,
-  contentReducer,
   createEmptyContent,
   createHistory,
   DEFAULT_SETTINGS,
   describePoints,
-  DRAFT_INTERVAL_MS,
   draftKeyFor,
   findInvalidPoints,
   findPartialPoints,
   findUncommittedPointInput,
+  usesAnswerSettingsSwitch,
+  objectiveAnswerReady,
   POINTS_FULL_MIN,
   POINTS_MAX,
   type QuestionType,
   type RejectedPointInput,
-  isContentHalfSaved,
   isDirtyAgainst,
+  newItemId,
   normalizeLoadedContent,
   normalizeLoadedSettings,
   parseDraft,
   snapshotsOf,
-  settingsDraftOf,
   type SaveBaselines,
   type WorksheetDraft,
+  type WorksheetEditorFields,
+  worksheetHistoryReducer,
 } from './worksheet-editor-core';
 
 /**
@@ -53,22 +55,34 @@ function editorHref(id: string): string {
 export interface EditorNotice {
   message: string;
   type: 'success' | 'error';
+  promptQuestionId?: string;
 }
 
 export interface SaveStatus {
-  kind: 'idle' | 'saving' | 'saved' | 'error';
-  /** `kind === 'saved'` 时刻，用于顶栏的「已保存 14:32」。 */
-  at: number | null;
-  /** `kind === 'error'` 时的原因（服务端原话，例如逐题的校验明细）。 */
-  message: string | null;
+  kind: 'idle' | 'saving' | 'saved' | 'blocked' | 'error';
+  message?: string;
+  promptQuestionId?: string;
+  retryable?: boolean;
 }
 
-/**
- * `save()` 的结果（★ 2026-09-27）。失败时**一定带上原因** —— 见 `save()` 里那段注释。
- */
-export type SaveOutcome =
-  | { ok: true; worksheet: WorksheetDetail }
-  | { ok: false; message: string };
+const AUTOSAVE_DELAY = 800;
+
+function emptyWorksheet(): WorksheetEditorFields {
+  return { title: '', description: '', settings: DEFAULT_SETTINGS, content: createEmptyContent() };
+}
+
+function fieldsFromDetail(detail: WorksheetDetail): WorksheetEditorFields {
+  return {
+    title: detail.title ?? '',
+    description: detail.description ?? '',
+    settings: normalizeLoadedSettings(detail.settings),
+    content: normalizeLoadedContent(detail.content),
+  };
+}
+
+function payloadOf({ title, description, settings, content }: WorksheetEditorFields) {
+  return buildPayload(title, description, settings, content);
+}
 
 function readLocalStorage(key: string): string | null {
   try {
@@ -111,42 +125,21 @@ export function useWorksheetEditor({ id, onNotice }: {
   onNotice: (notice: EditorNotice) => void;
 }) {
   const router = useRouter();
-  const { askConfirmation, confirmationDialog } = useTeacherConfirm();
-
   const [worksheetId, setWorksheetId] = useState<string | null>(id);
-  const [history, dispatch] = useReducer(contentReducer, undefined, () => createHistory(createEmptyContent()));
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [settings, setSettings] = useState<WorksheetSettings>(DEFAULT_SETTINGS);
-  /**
-   * 「服务端上那份」的**两半**快照（★ 2026-09-27）。`null` = **还没加载完**，
-   * 此时 `dirty` 一律为假 —— 加载中途不能报「有未保存改动」，也不能把一份空学习单写进草稿。
-   *
-   * 🔴 为什么是两半而不是一份：教师裁定「设置内容在弹窗内直接保存；顶栏的保存按钮
-   * 是指整张学习单的保存」⇒ 服务端上那份的标题/内容与使用说明/设置**可以一新一旧**。
-   * 合成一份的后果是一个会说谎的瞬间（详见 `snapshotsOf` 的注释）。
-   */
+  const [history, dispatch] = useReducer(worksheetHistoryReducer, undefined, () => createHistory(emptyWorksheet()));
+  const { title, description, settings, content } = history.present;
   const [baselines, setBaselines] = useState<SaveBaselines | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle', at: null, message: null });
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' });
+  const [localWriteFailed, setLocalWriteFailed] = useState(false);
   const [usage, setUsage] = useState<WorksheetUsage | null>(null);
-  const [draftFound, setDraftFound] = useState<{ key: string; draft: WorksheetDraft } | null>(null);
-  /**
-   * 逐题分值那两格里**还没进 reducer** 的文本（按题 id），由 `PointsRow` 写、由 `save()` 读。
-   *
-   * 🔴 **它必须住在这一层，不能住在 `PointsRow` 里**（2026-09-24 审查实机复现的那个 bug）：
-   * 教师把全对填成 `7.5`，那串字因为非法而进不了 `points`（只装整数），于是点保存发出去的是
-   * **上一次的合法值** `4`，顶栏显示「已保存」，而框里还写着 `7.5` —— **界面在说假话**。
-   * 组件本地的 `useState` 是 `save()` 看不见的；放在这一层，`save()` 才能拦下它。
-   *
-   * 它是**输入态**不是内容：不进撤销栈、不进载荷、不进 `dirty` 快照
-   * （`content` 才决定这三件事）。
-   */
+  // 暂存未通过校验的分值输入，防止后台同步时提交上一份合法值。
   const [rejectedPoints, setRejectedPoints] = useState<Record<string, RejectedPointInput>>({});
 
   const mountedRef = useRef(true);
   const savingRef = useRef(false);
+  const creationIdRef = useRef<string | undefined>(undefined);
   /**
    * 已经加载过的学习单 id。`undefined` 是「一次都没加载」的哨兵值 ——
    * 与 `null`（「加载空白编辑器」）必须分得开，否则首次进入 `?id=` 缺省的页面时
@@ -164,13 +157,42 @@ export function useWorksheetEditor({ id, onNotice }: {
     return () => { mountedRef.current = false; };
   }, []);
 
-  const payload = useMemo(
-    () => buildPayload(title, description, settings, history.present),
-    [title, description, settings, history.present],
+  const payload = useMemo(() => payloadOf(history.present), [history.present]);
+  const hasRejectedPoints = useMemo(
+    () => findUncommittedPointInput(content, rejectedPoints).length > 0,
+    [content, rejectedPoints],
   );
-  // ⚠️ 判据在核心里（`isDirtyAgainst`，有用例）—— 它是顶栏那句「未保存」**唯一**的依据，
-  //    而「哪一半算脏」这件事已经被「保存设置」拆成了两个问题，不能再在这里随手写一行。
-  const dirty = isDirtyAgainst(baselines, payload);
+  const dirty = !loading && !loadError && (isDirtyAgainst(baselines, payload) || hasRejectedPoints);
+  const currentRef = useRef({ fields: history.present, payload, rejectedPoints, hasRejectedPoints, dirty });
+  const lastAttemptRef = useRef<{
+    id: string | null;
+    payload: typeof payload;
+    rejectedPoints: typeof rejectedPoints;
+  } | null>(null);
+  const writeDraft = useCallback((targetId = worksheetIdRef.current) => {
+    const state = currentRef.current;
+    const draft: WorksheetDraft = {
+      ...state.fields,
+      savedAt: Date.now(),
+      pendingSync: true,
+      creationId: targetId ? undefined : creationIdRef.current,
+      rejectedPoints: state.hasRejectedPoints ? state.rejectedPoints : undefined,
+    };
+    return writeLocalStorage(draftKeyFor(targetId), JSON.stringify(draft));
+  }, []);
+
+  useLayoutEffect(() => {
+    const previous = currentRef.current;
+    currentRef.current = { fields: history.present, payload, rejectedPoints, hasRejectedPoints, dirty };
+    if (loading || loadError) return;
+    const switchingAddress = !id && worksheetId !== null && creationIdRef.current === worksheetId;
+    const savedAtNewAddress = dirty || savingRef.current ? writeDraft(worksheetId) : true;
+    const savedAtOldAddress = !switchingAddress || writeDraft(null);
+    if (!dirty && !savingRef.current && (previous.dirty || readLocalStorage(draftKeyFor(worksheetId)))) {
+      removeLocalStorage(draftKeyFor(worksheetId));
+    }
+    setLocalWriteFailed(!savedAtNewAddress || !savedAtOldAddress);
+  }, [history.present, payload, rejectedPoints, hasRejectedPoints, dirty, worksheetId, id, loading, loadError, writeDraft]);
 
   // —— 引用情况（规格 §6.4 的顶栏警告）────────────────────────────────
 
@@ -199,113 +221,73 @@ export function useWorksheetEditor({ id, onNotice }: {
 
   // —— 加载 ──────────────────────────────────────────────────────────
 
-  const offerDraft = useCallback((key: string, serverUpdatedAt: string | null) => {
-    const raw = readLocalStorage(key);
-    const draft = parseDraft(raw);
-    if (!draft) {
-      // 形状不对的残留直接清掉，否则每次打开编辑页都要白解析一遍。
-      if (raw !== null) removeLocalStorage(key);
-      return;
-    }
-    if (serverUpdatedAt) {
-      const serverAt = Date.parse(serverUpdatedAt);
-      // 服务端上的版本不比草稿旧 ⇒ 草稿已经被覆盖进去了（例如上次保存成功但清理失败）。
-      // ⚠️ 这条比较依赖「服务端与本机是同一台机器上的同一个时钟」—— 本应用是本地部署的
-      // 桌面应用，成立；若将来服务端能跑在别处，这里要改成带偏移量的比较。
-      // 🔴 ★ 2026-09-27：「保存设置」引入了**第二种**让 `updatedAt` 前进的写法，而它不存题目
-      // ⇒ 不处理的话上面那条前提会在一瞬间变成假的，一份装着未保存题目的草稿会被静默丢掉。
-      // 补它的是 `saveSettings` 里那次 `isContentHalfSaved` 判断（**改这里之前先读那一段**）。
-      if (Number.isFinite(serverAt) && draft.savedAt <= serverAt) {
-        removeLocalStorage(key);
-        return;
-      }
-    }
-    setDraftFound({ key, draft });
-  }, []);
-
   const load = useCallback(async (targetId: string | null) => {
     loadedIdRef.current = targetId;
     setLoading(true);
     setLoadError(null);
-    setDraftFound(null);
     setUsage(null);
-    // 换了一份内容 ⇒ 所有签名都失效了。不清也只是留下一批永远不匹配的死条目，
-    // 但清掉之后「屏幕上这两格是什么」这件事从头就是干净的。
-    setRejectedPoints({});
+    setSaveStatus({ kind: 'idle' });
+    lastAttemptRef.current = null;
+    setBaselines(null);
+    const newDraft = parseDraft(readLocalStorage(draftKeyFor(null)));
+    const fromCreation = targetId !== null && newDraft?.creationId === targetId ? newDraft : null;
+    const draft = targetId ? parseDraft(readLocalStorage(draftKeyFor(targetId))) ?? fromCreation : newDraft;
+
+    function open(serverFields: WorksheetEditorFields, serverUpdatedAt?: string) {
+      // 新草稿标明待同步。旧版草稿保留原有的时间判断。
+      const useDraft = draft && (draft.pendingSync || !(draft.savedAt <= Date.parse(serverUpdatedAt ?? '')));
+      creationIdRef.current = fromCreation?.creationId ?? draft?.creationId;
+      setBaselines(snapshotsOf(payloadOf(serverFields)));
+      dispatch({ kind: 'load', fields: useDraft ? draft : serverFields });
+      setRejectedPoints(useDraft ? draft.rejectedPoints ?? {} : {});
+      worksheetIdRef.current = targetId;
+      setWorksheetId(targetId);
+      setLoading(false);
+    }
 
     if (!targetId) {
-      const content = createEmptyContent();
-      dispatch({ kind: 'reset', content });
-      setTitle('');
-      setDescription('');
-      setSettings(DEFAULT_SETTINGS);
-      setBaselines(snapshotsOf(buildPayload('', '', DEFAULT_SETTINGS, content)));
-      setWorksheetId(null);
-      setSaveStatus({ kind: 'idle', at: null, message: null });
-      setLoading(false);
-      offerDraft(draftKeyFor(null), null);
+      open(emptyWorksheet());
       return;
     }
 
     try {
       const detail = await api.getWorksheet(targetId);
       if (!mountedRef.current || loadedIdRef.current !== targetId) return;
-      const content = normalizeLoadedContent(detail.content);
-      const loadedTitle = typeof detail.title === 'string' ? detail.title : '';
-      const loadedDescription = typeof detail.description === 'string' ? detail.description : '';
-      const loadedSettings = normalizeLoadedSettings(detail.settings);
-      dispatch({ kind: 'reset', content });
-      setTitle(loadedTitle);
-      setDescription(loadedDescription);
-      setSettings(loadedSettings);
-      setBaselines(snapshotsOf(buildPayload(loadedTitle, loadedDescription, loadedSettings, content)));
-      setWorksheetId(targetId);
-      setSaveStatus({ kind: 'idle', at: null, message: null });
-      setLoading(false);
+      open(fieldsFromDetail(detail), detail.updatedAt);
       void refreshUsage(targetId);
-      offerDraft(draftKeyFor(targetId), typeof detail.updatedAt === 'string' ? detail.updatedAt : null);
     } catch (error) {
       if (!mountedRef.current || loadedIdRef.current !== targetId) return;
+      if (draft) {
+        open(emptyWorksheet());
+        return;
+      }
       setLoadError(error instanceof Error ? error.message : '请求异常');
       setLoading(false);
     }
-  }, [offerDraft, refreshUsage]);
+  }, [refreshUsage]);
 
   useEffect(() => {
-    // 防重入：新建 / 复制之后本页会自己把 URL 换掉，那次 prop 变化不该再拉一遍。
+    // 自动创建后更新 URL 时，保留当前编辑和撤销历史。
     if (loadedIdRef.current === id) return;
     void load(id);
   }, [id, load]);
 
-  /** 新建 / 复制之后把地址换成真实 id —— 用 `replace`，这样「返回」仍然回到列表。 */
   useEffect(() => {
-    if (worksheetId && worksheetId !== id) router.replace(editorHref(worksheetId));
-  }, [worksheetId, id, router]);
+    if (!worksheetId || creationIdRef.current !== worksheetId || loadedIdRef.current !== worksheetId) return;
+    if (worksheetId !== id) {
+      router.replace(editorHref(worksheetId));
+      return;
+    }
+    // 到新地址后才清理旧键。地址切换前刷新，仍可用同一个创建标识接续。
+    const oldDraft = parseDraft(readLocalStorage(draftKeyFor(null)));
+    if (!localWriteFailed && oldDraft?.creationId === worksheetId) {
+      removeLocalStorage(draftKeyFor(null));
+    }
+  }, [worksheetId, id, router, localWriteFailed]);
 
-  const retryLoad = useCallback(() => { void load(worksheetIdRef.current); }, [load]);
+  const retryLoad = useCallback(() => { void load(id); }, [id, load]);
 
   // —— 保存 ──────────────────────────────────────────────────────────
-
-  const payloadRef = useRef(payload);
-  useEffect(() => { payloadRef.current = payload; }, [payload]);
-
-  /**
-   * 给 `saveSettings()` 读的两半基线（与 `payloadRef` 同一个手法）。
-   *
-   * 🔴 它守的是**草稿那条不变量**：`offerDraft` 的判据是「服务端不比草稿旧 ⇒ 草稿已被
-   * 覆盖进去，可以丢」。而 `saveSettings` 会让服务端的 `updatedAt` 前进、却**不存题目** ——
-   * 于是那条前提在一瞬间变成假的：一份装着「没保存过的题目改动」的草稿会被判成「已被覆盖」
-   * 而**静默丢掉**。所以只存设置之后，必须在这里把「整份到底干净了没有」判一次。
-   */
-  const baselinesRef = useRef<SaveBaselines | null>(null);
-  useEffect(() => { baselinesRef.current = baselines; }, [baselines]);
-
-  /**
-   * 给 `save()` 读的 `rejectedPoints`。走 ref 而不是把它加进 `save` 的依赖 ——
-   * 与上面的 `payloadRef` 同一个手法（`save` 是 `useCallback`，它不需要因为每一次击键重建）。
-   */
-  const rejectedPointsRef = useRef(rejectedPoints);
-  useEffect(() => { rejectedPointsRef.current = rejectedPoints; }, [rejectedPoints]);
 
   /** `PointsRow` 写它：`null` = 那一题的两格现在都是合法的（或者已被清空）。 */
   const setPointsInput = useCallback((questionId: string, input: RejectedPointInput | null) => {
@@ -320,268 +302,114 @@ export function useWorksheetEditor({ id, onNotice }: {
     });
   }, []);
 
-  const save = useCallback(async (): Promise<SaveOutcome> => {
-    // 顶栏保存返回明确失败原因；设置弹窗有独立的保存路径。
-    if (savingRef.current) return { ok: false, message: '正在保存中，请稍候再试' };
-    const next = payloadRef.current;
+  const save = useCallback(async (manual = false) => {
+    if (savingRef.current || !currentRef.current.dirty) return;
+    const currentId = worksheetIdRef.current;
+    const { payload: next, rejectedPoints: pointInput } = currentRef.current;
+    lastAttemptRef.current = { id: currentId, payload: next, rejectedPoints: pointInput };
+    const blocked = (message: string, promptQuestionId?: string) => {
+      setSaveStatus({ kind: 'blocked', message, promptQuestionId });
+      if (manual) callbacksRef.current.onNotice({ message, type: 'error', promptQuestionId });
+    };
     const curriculumError = worksheetCurriculumError(next.settings);
-    if (curriculumError) {
-      setSaveStatus({ kind: 'error', at: null, message: curriculumError });
-      return { ok: false, message: curriculumError };
+    if (curriculumError) return blocked(curriculumError);
+    const questions = flattenAnswerable(next.content.nodes);
+    const missingPrompt = questions.find(({ node }) => !node.prompt.trim());
+    if (missingPrompt) {
+      return blocked(`第 ${missingPrompt.label} 题的任务描述不能为空。`, missingPrompt.node.id);
     }
-    /**
-     * 🔴 **三条拦阻，顺序有讲究。** 三条拦的都是「发出去的结果与教师屏幕上看到的不一样」，
-     * 所以它们都必须在 `savingRef.current = true` **之前**返回 —— 那之后 return 会让防重入的
-     * 旗子永远立着（`finally` 不跑），这个页面从此再也保存不了任何东西。
-     *
-     * 顺序：教师**刚打的字** → **库里那一份** → **只有一端**。
-     * 一条题可能同时命中多条（`{full: 200}` 既越界又只填了一个），只报最先命中的那条 ——
-     * 三条的出路都是同一个（把那两格改成合法且齐全的值）。
-     */
-    const uncommitted = findUncommittedPointInput(next.content, rejectedPointsRef.current);
+    // 优先提示当前输入，其次检查已记录的分值与缺失字段。
+    const uncommitted = findUncommittedPointInput(next.content, pointInput);
     if (uncommitted.length > 0) {
-      // 🔴 这条是 2026-09-24 审查实机复现出来的：教师看到框里写着 `7.5`、顶栏写着「已保存」，
-      // 而真正发出去的是上一次的合法值 —— **界面在说假话，且没有任何报错**。
-      // （brief Step 1 的「非整数即时提示」讲的是**不要拖到保存才报**，不是「不许拦」。）
       const message = `${describePoints(uncommitted)}分值无效。请填写整数：完全正确 ${POINTS_FULL_MIN}–${POINTS_MAX}，部分答对 0–${POINTS_MAX}；不自定义时请清空两项。`;
-      setSaveStatus({ kind: 'error', at: null, message });
-      callbacksRef.current.onNotice({ message: '保存失败：有分值填的不是合法整数', type: 'error' });
-      return { ok: false, message };
+      return blocked(message);
     }
     const invalid = findInvalidPoints(next.content);
     if (invalid.length > 0) {
-      // 这一条拦的是**库里那一份**：编辑器的输入路径产生不了越界值，所以命中的只可能是
-      // 手工改过的行。不拦的后果是**静默改写** —— 服务端的 `normalizePointValue` 对越界值
-      // 回落 `DEFAULT_POINTS`（200 变成 1），保存照常 200，而卡片上还写着 200。
-      // ⚠️ ★ M4a/I1 之后，「全对填 0」也走这一条，而它的后果**不是静默改写**：
-      // 服务端那一侧同样拒收（400，见 `isRejectedFullPointValue`）。所以这句话把两种
-      // 后果分开写 —— 一句「服务端会把它换成 1」对着 0 就是假话（0 会让服务端直接拒绝）。
-      const message = `${describePoints(invalid)}分值超出范围。请填写整数：完全正确 ${POINTS_FULL_MIN}–${POINTS_MAX}，部分答对 0–${POINTS_MAX}。`;
-      setSaveStatus({ kind: 'error', at: null, message });
-      callbacksRef.current.onNotice({ message: '保存失败：有分值的取值不合法', type: 'error' });
-      return { ok: false, message };
+      const message = `${describePoints(invalid)}分值超出范围。完全正确须为 ${POINTS_FULL_MIN}–${POINTS_MAX} 的整数，部分答对须为非负整数，且不能超过完全正确的分值。`;
+      return blocked(message);
     }
     const partial = findPartialPoints(next.content);
     if (partial.length > 0) {
-      // 🔴 半填的后果**不可见**：服务端的 `normalizePoints` 会把缺的那一端补成
-      // `DEFAULT_POINTS`（全对 1 / 部分给分 0），**不是**补成学习单级的档 —— 于是
-      // 「学习单级 `{full:3, half:2}` + 这题 `points:{full:7}`」判分时部分给分得 **0 分**，
-      // 而教师以为自己只是把全对调成了 7。完整实测与推理见 `findPartialPoints`。
-      // ★ 2026-09-25：指代改用**两级题号**（`任务一 · 2`）—— 与看板 / 抽屉 / 导出同一份。
-      // 原来拼的是「第 N 题」（数组下标 +1），有任务之后那个号会**指错题**。
       const numbers = partial.map((item) => item.heading).join('、');
       const message = `${numbers} 的分值只填了一个框。请同时填写「完全正确」和「部分答对」，或同时留空使用默认值。`;
-      setSaveStatus({ kind: 'error', at: null, message });
-      callbacksRef.current.onNotice({ message: `保存失败：${numbers} 的分值只填了一个框`, type: 'error' });
-      return { ok: false, message };
+      return blocked(message);
+    }
+    const missingAnswers = questions.filter(({ node }) =>
+      usesAnswerSettingsSwitch(node) && node.data.choiceAnswerEnabled === true && !objectiveAnswerReady(node)
+    );
+    if (missingAnswers.length > 0) {
+      const headings = missingAnswers.map(({ heading }) => heading).join('、');
+      const message = `${headings} 已开启「设置答案」，请设置正确答案。`;
+      return blocked(message);
     }
     savingRef.current = true;
-    setSaveStatus({ kind: 'saving', at: null, message: null });
-    const currentId = worksheetIdRef.current;
-    // 保存成功后这份草稿就多余了。⚠️ 键要在 id 变化**之前**取，
-    // 否则新建那一支会去删一个不存在的键，把 `new` 那份留在本机。
-    const keyBefore = draftKeyFor(currentId);
-    // 保存前再读一次 `/usage`（规格 §6.4）：顶栏那句警告说的是「本单正在被 N 堂课使用」，
-    // 读到的是几秒前的数字就可能少报一间课堂。**不 await** —— 它是给横幅用的，
-    // 不该挡在保存前面；失败也只是这句警告晚一步。
-    //
-    // ⚠️ 那句警告的**后半句**（原先写「保存后学生端会**立即**看到变化」）是假的、已改：
-    // 服务端对学习单**内容**变更**没有任何广播**（`PUT /api/worksheets/:id` 一个 socket 事件
-    // 都不发；`routes/worksheets.ts` 里唯一的 `emit` 是作答变化，发给 `teacher:<id>`），
-    // 学生端面板也只在**挂载时**拉一次 `student-view` ⇒ 学生要**刷新或重新进入**才看得到。
-    // 所以 `refreshUsage` 的新鲜度只关系「几堂课在用」这一半，与「学生什么时候看到」无关 ——
-    // 别因为后半句改了就顺手把这次刷新删掉。理由与待定项见规格 §3-J / §6.4 / §13-7。
-    if (currentId) void refreshUsage(currentId);
+    setSaveStatus({ kind: 'saving' });
     try {
+      if (!currentId) {
+        creationIdRef.current ??= `autosave-${newItemId()}`;
+        setLocalWriteFailed(!writeDraft(null));
+      }
       const saved = currentId
         ? await api.updateWorksheet(currentId, next)
-        : await api.createWorksheet(next);
-      if (!mountedRef.current) return { ok: true, worksheet: saved };
-      removeLocalStorage(keyBefore);
-      // ⚠️ 那份草稿已经过期了（保存的就是当前屏幕上的内容），横幅必须一起收掉：
-      // 留着它，教师在保存之后再点一次「恢复」就会用旧草稿盖掉刚保存的东西。
-      setDraftFound(null);
-      if (next.title === '未命名学习单') setTitle(current => current.trim() ? current : next.title);
-      // 基线取**刚发出去的那份载荷**，不是服务端的回包：回包会把
-      // 「保存期间教师继续打的字」覆盖掉。载荷已经与本地状态同构
-      // （见 `buildPayload` 的 trim），所以拿它当基线是准的。
-      setBaselines(snapshotsOf(next));
-      // 保存成功 ⇒ 屏幕上那两格与库里一致，输入态没有再留的意义。
-      setRejectedPoints({});
-      setSaveStatus({ kind: 'saved', at: Date.now(), message: null });
+        : await api.createWorksheet({ ...next, creationId: creationIdRef.current });
+
+      const baseline = snapshotsOf(currentId ? next : payloadOf(fieldsFromDetail(saved)));
+      if (!mountedRef.current || loadedIdRef.current !== currentId) return;
+      setBaselines(baseline);
+      setSaveStatus({ kind: 'saved' });
       if (!currentId) {
         worksheetIdRef.current = saved.id;
         loadedIdRef.current = saved.id;
         setWorksheetId(saved.id);
+        void refreshUsage(saved.id);
       }
-      // 引用计数不阻塞保存 —— 它只影响顶栏那句警告的新鲜度。
-      void refreshUsage(saved.id);
-      callbacksRef.current.onNotice({ message: '已保存', type: 'success' });
-      return { ok: true, worksheet: saved };
     } catch (error) {
+      if (!mountedRef.current || loadedIdRef.current !== currentId) return;
       const message = error instanceof Error ? error.message : '请求失败';
-      if (mountedRef.current) setSaveStatus({ kind: 'error', at: null, message });
-      // ⚠️ 保存失败**不清草稿**：那份草稿现在是本机上唯一的一份，清掉就是丢数据。
-      callbacksRef.current.onNotice({ message: `保存失败：${message}`, type: 'error' });
-      return { ok: false, message };
+      if (error instanceof HttpError && (error.status === 400 || error.status === 422)) {
+        return blocked(message);
+      }
+      const retryable = !(error instanceof HttpError) || error.status >= 500 || error.status === 429;
+      setSaveStatus({ kind: 'error', message, retryable });
+      if (manual) callbacksRef.current.onNotice({ message: `同步失败：${message}`, type: 'error' });
     } finally {
       savingRef.current = false;
     }
-  }, [refreshUsage]);
+  }, [refreshUsage, writeDraft]);
 
-  /**
-   * ★ 2026-09-27（教师裁定）：「学习单的设置内容在弹窗内直接保存」。
-   *
-   * 设置弹窗里那个按钮走**这一条**，不走 `save()`：它只发 `description` + `settings`，
-   * **一个字节的 `content` 都不发**。
-   *
-   * 🔴 为什么值得单独一条路（而不是「顺手整份存一下」）：服务端的 `PUT` 是**部分更新**
-   *（`if (body.content !== undefined)`），而整份保存会先过 `parseContent` —— 那一道
-   * 会因为**任何一道没填完的题**（新建的题题干恒为空）把整份拒掉。于是「我只想改个背景」
-   * 会撞上一句「第 2 题：题干不能为空」，而它跟设置毫无关系。
-   * 只发设置就绕开了那道门：设置本身没有会被拒的形状（`normalizeSettings` 不拒任何值）。
-   *
-   * ⚠️ **成功之后只盖 `settings` 那一半基线**（`snapshotsOf(next).settings`）——
-   * 盖成整份就等于宣称「题目也存过了」。教师可能同一时刻还改过题干，那句宣称是假的，
-   * 而顶栏会照它显示「已保存」。**这条判据有用例**（`worksheet-editor-core.test.ts`）。
-   *
-   * ⚠️ **新学习单还没有行可以打补丁** ⇒ 退回整份创建（那一步同时把设置写进去）。
-   * 那是唯一一条会撞上 `parseContent` 的路径，所以失败原因要**原样交给弹窗**——
-   * 教师看着设置面板，收到的可能是「第 2 题：题干不能为空」，那句话必须让他看得见。
-   */
-  const saveSettings = useCallback(async (): Promise<{ ok: true } | { ok: false; message: string }> => {
-    if (savingRef.current) return { ok: false, message: '正在保存中，请稍候再试' };
-    const next = payloadRef.current;
-    const curriculumError = worksheetCurriculumError(next.settings);
-    if (curriculumError) return { ok: false, message: curriculumError };
-    const currentId = worksheetIdRef.current;
-    if (!currentId) {
-      // 新建时先保存本机草稿，不能为了改外观而提交尚未完成的任务。
-      // 不推进服务端基线：顶栏仍须提示整张学习单未保存。
-      const stored = writeLocalStorage(draftKeyFor(null), JSON.stringify(settingsDraftOf(next)));
-      if (!stored) return { ok: false, message: '本机无法保存草稿，请检查浏览器存储设置后重试' };
-      callbacksRef.current.onNotice({ message: '设置已保存到本机草稿；完成任务后，请点顶栏“保存”保存整张学习单', type: 'success' });
-      return { ok: true };
-    }
-    // 防重入与 `save()` 共用同一面旗子：两条路写的都是同一份学习单，
-    // 让它们并排飞出去，后落地的那一份会盖掉先落地的那一份。
-    if (savingRef.current) return { ok: false, message: '正在保存中，请稍候再试' };
-    savingRef.current = true;
-    setSaveStatus({ kind: 'saving', at: null, message: null });
-    try {
-      await api.updateWorksheet(currentId, { description: next.description, settings: next.settings });
-      if (mountedRef.current) {
-        // ⚠️ `previous === null`（还没加载完）时**什么都不改**，不要退回「两半都盖成当前载荷」——
-        //    那等于宣称「题目也存过了」，而那时我们根本不知道服务端上是什么。
-        //    这个分支在界面上够不到（加载中/加载失败都提前 return，弹窗开不出来），
-        //    写在这里只是为了**万一够得到时不撒谎**。
-        setBaselines(previous => (previous ? { ...previous, settings: snapshotsOf(next).settings } : previous));
-        setSaveStatus({ kind: 'saved', at: Date.now(), message: null });
-        // 设置那一半刚刚存上 ⇒ 若**题目那一半本来就是干净的**，整份就与服务端一致，
-        // 草稿是多余的，清掉。
-        // ⚠️ 只在真的干净时清：题目那边还有没存过的改动时清掉它，等于把那些改动**丢掉**
-        //    （草稿是它们在本机唯一的一份）。这与 `save()` 的无条件清是两回事 ——
-        //    `save()` 存的就是整份。理由详见 `baselinesRef` 上那段。
-        if (isContentHalfSaved(baselinesRef.current, next)) {
-          removeLocalStorage(draftKeyFor(currentId));
-        }
-      }
-      callbacksRef.current.onNotice({ message: '设置已保存', type: 'success' });
-      return { ok: true };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '请求失败';
-      if (mountedRef.current) setSaveStatus({ kind: 'error', at: null, message });
-      return { ok: false, message };
-    } finally {
-      savingRef.current = false;
-    }
-  }, []);
-
-  // —— 草稿（只写 localStorage，规格 §3-Y）────────────────────────────
-
-  const draftStateRef = useRef({ key: draftKeyFor(id), dirty: false, payload: { title: '', description: '', settings: DEFAULT_SETTINGS, content: createEmptyContent() } });
-  const discardingOnExitRef = useRef(false);
-  const draftPayload = useMemo(
-    () => ({ title, description, settings, content: history.present }),
-    [title, description, settings, history.present],
-  );
+  const isSaving = saveStatus.kind === 'saving';
   useEffect(() => {
-    draftStateRef.current = { key: draftKeyFor(worksheetId), dirty, payload: draftPayload };
-  }, [worksheetId, dirty, draftPayload]);
+    const last = lastAttemptRef.current;
+    if (!dirty || isSaving || (
+      last?.id === worksheetId && last.payload === payload && last.rejectedPoints === rejectedPoints
+    )) return;
+    const timer = window.setTimeout(() => void save(), AUTOSAVE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [dirty, isSaving, payload, rejectedPoints, worksheetId, save]);
 
-  const writeDraft = useCallback(() => {
-    const state = draftStateRef.current;
-    if (discardingOnExitRef.current || !state.dirty) return;
-    writeLocalStorage(state.key, JSON.stringify({ savedAt: Date.now(), ...state.payload }));
-  }, []);
+  const retryable = saveStatus.kind === 'error' && saveStatus.retryable;
+  useEffect(() => {
+    if (!dirty || !retryable) return;
+    const timer = window.setTimeout(() => void save(), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [dirty, retryable, payload, rejectedPoints, save]);
 
   useEffect(() => {
-    const timer = window.setInterval(writeDraft, DRAFT_INTERVAL_MS);
-    const onBlur = () => writeDraft();
-    const onVisibilityChange = () => { if (document.visibilityState === 'hidden') writeDraft(); };
-    window.addEventListener('blur', onBlur);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('blur', onBlur);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      // 卸载前再写一次（点「返回」、点卡片跳走都会走到这里）——
-      // 不然最后 10 秒的改动会静悄悄地没了。
-      writeDraft();
-    };
-  }, [writeDraft]);
+    const onOnline = () => { void save(); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [save]);
 
-  const acceptDraft = useCallback(() => {
-    const found = draftFound;
-    if (!found) return;
-    setTitle(found.draft.title);
-    setDescription(found.draft.description);
-    setSettings(found.draft.settings);
-    // `reset`：恢复草稿是**换一个基线**，不是可撤销的一步。
-    // 恢复之后 `dirty` 自然为真（基线仍是服务端那份），所以保存按钮会亮起来。
-    dispatch({ kind: 'reset', content: found.draft.content });
-    setDraftFound(null);
-    setRejectedPoints({});
-  }, [draftFound]);
-
-  const discardDraft = useCallback(() => {
-    if (!draftFound) return;
-    removeLocalStorage(draftFound.key);
-    setDraftFound(null);
-  }, [draftFound]);
-
-  // —— 离开 / 复制 ───────────────────────────────────────────────────
-
-  const dirtyRef = useRef(false);
-  useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
-
-  const goBack = useCallback(async () => {
-    if (dirtyRef.current) {
-      const confirmed = await askConfirmation({
-        title: '如何处理未保存的改动？',
-        message: '保存草稿后，下次打开编辑页可以恢复。选择不保存并返回，将丢弃未保存的改动和这份学习单的本机草稿。',
-        confirmLabel: '保存草稿并返回',
-        alternateAction: {
-          label: '不保存并返回',
-          tone: 'danger',
-          onClick: () => {
-            discardingOnExitRef.current = true;
-            removeLocalStorage(draftStateRef.current.key);
-            router.push('/teacher/worksheets/');
-          },
-        },
-      });
-      if (!confirmed) return;
-      // 先把当前状态落成草稿再说「改动会留在草稿里」—— 否则那句是假的（最多差 10 秒）。
-      writeDraft();
+  const goBack = useCallback(() => {
+    if ((currentRef.current.dirty || savingRef.current) && !writeDraft()) {
+      callbacksRef.current.onNotice({ message: '本机保存失败，请等到同步完成后再返回。', type: 'error' });
+      void save(true);
+      return;
     }
+    void save();
     router.push('/teacher/worksheets/');
-  }, [askConfirmation, router, writeDraft]);
-
-  // ★ 2026-09-27（教师裁定）：本页顶栏的「复制一份」**删掉了** ——
-  // 学习单列表页的每张卡片上本来就有它（`worksheet-card.tsx`），两处同一个动作。
-  // ⇒ `duplicate` / `duplicating` / `duplicatingRef` 一并删干净，不留没人调的代码。
-  // ⚠️ 服务端那条 `POST /:id/duplicate` **没有跟着删**：列表页还在用它。
+  }, [router, save, writeDraft]);
 
   // —— 快捷键 ────────────────────────────────────────────────────────
 
@@ -600,7 +428,7 @@ export function useWorksheetEditor({ id, onNotice }: {
       const key = event.key.toLowerCase();
       if (key === 's') {
         event.preventDefault();
-        void save();
+        void save(true);
         return;
       }
       if (key !== 'z' && key !== 'y') return;
@@ -614,16 +442,17 @@ export function useWorksheetEditor({ id, onNotice }: {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [save]);
 
-  /** 有未保存改动时拦一下关标签页 / 刷新。文案由浏览器给，这里只需要拦。 */
+  /** 浏览器离开页面前同步写草稿，只有无法写入时才请求确认。 */
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !isSaving) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (writeDraft()) return;
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [dirty]);
+  }, [dirty, isSaving, writeDraft]);
 
   // —— 暴露给页面的动作 ───────────────────────────────────────────────
 
@@ -719,28 +548,27 @@ export function useWorksheetEditor({ id, onNotice }: {
     dispatch({ kind: 'remove', id: questionId });
   }, []);
 
-  // 按钮与快捷键共用任务内容的历史栈。
+  // 按钮与快捷键共用学习单的历史栈。
   const undo = useCallback(() => dispatch({ kind: 'undo' }), []);
   const redo = useCallback(() => dispatch({ kind: 'redo' }), []);
 
-  const updateSettings = useCallback((patch: Partial<WorksheetSettings>) => {
-    setSettings((previous) => ({ ...previous, ...patch }));
-  }, []);
+  const setTitle = useCallback((title: string) => dispatch({ kind: 'fields', patch: { title } }), []);
+  const setDescription = useCallback((description: string) => dispatch({ kind: 'fields', patch: { description } }), []);
+  const updateSettings = useCallback((patch: Partial<WorksheetSettings>) => dispatch({ kind: 'settings', patch }), []);
 
   return {
     worksheetId,
     title, setTitle,
     description, setDescription,
     settings, updateSettings,
-    content: history.present,
+    content,
     undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     loading, loadError, retryLoad,
     dirty,
-    saveStatus,
+    saveStatus, localWriteFailed,
     usage,
-    draftFound, acceptDraft, discardDraft,
     addQuestion, addTask, updateAutoGrade, updateTolerance, reorderQuestion, updatePrompt, updateData, appendEvaluationImages, updatePoints, updateInputMode, setPointsInput, moveQuestion, removeQuestion,
     rejectedPoints,
-    save, saveSettings, goBack, ensureUsage, confirmationDialog,
+    retrySync: save, goBack, ensureUsage,
   };
 }

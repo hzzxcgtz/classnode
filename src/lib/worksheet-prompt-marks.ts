@@ -490,11 +490,19 @@ export function insertPromptText(
   from: number,
   to: number,
   insertText: string,
+  style?: PromptStylePatch,
 ): { text: string; runs: PromptRun[] } {
   const length = typeof text === 'string' ? text.length : 0;
   const start = clampIndex(from, length);
   const end = Math.max(start, clampIndex(to, length));
   const nextText = text.slice(0, start) + insertText + text.slice(end);
+  if (style) {
+    const linkOwner = runs.find(run => run.start < start && end < run.end);
+    const href = containsPromptMarker(insertText) || insertText.includes('\n') ? undefined : linkOwner?.href;
+    const nextRuns = runs.length ? replaceRunRange(runs, start, end, insertText, href, href ? linkOwner?.linkIcon : undefined)
+      : readPromptRuns(undefined, nextText);
+    return { text: nextText, runs: setStyleOnRange(nextRuns, nextText, start, start + insertText.length, style) };
+  }
   return { text: nextText, runs: remapRuns(runs, text, nextText) };
 }
 

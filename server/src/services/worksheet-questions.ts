@@ -1969,7 +1969,7 @@ const VALIDATORS: Record<QuestionType, (node: QuestionNode, errors: string[]) =>
     else if (!allValid) errors.push('排序题里有条目缺少 id');
     else if (new Set(ids).size !== ids.length) errors.push('排序题里有重复的条目 id');
     else if (node.autoGrade !== false && !isPermutation(ids, correctOrder)) errors.push('排序题的「正确顺序」必须正好是这些条目各一次');
-    else if (isSameOrder(ids, correctOrder)) {
+    else if (node.autoGrade !== false && isSameOrder(ids, correctOrder)) {
       // 🔴 **本步骤最容易漏掉的一条。** `items` 是学生看到的**初始顺序**，两者相同
       // ⇒ 学生什么都不做就是满分。这不是理论风险：教师在编辑器里按正确顺序录入条目
       // 是最自然的操作，而那个编辑器我们正准备做。
@@ -2037,7 +2037,12 @@ const VALIDATORS: Record<QuestionType, (node: QuestionNode, errors: string[]) =>
 export function validateQuestion(node: QuestionNode): string[] {
   const errors: string[] = [];
   if (node.type !== 'task' && !node.prompt.trim()) errors.push('任务要求不能为空');
-  const checked = hasEvaluation(node.data) ? {...node,autoGrade:node.data.evaluationMode === 'answer'} : node;
+  const requiresConfiguredAnswer = node.data.choiceAnswerEnabled === true
+    && (node.type === 'single-choice' || node.type === 'multi-choice' || node.type === 'true-false'
+      || node.type === 'order' || node.type === 'match' || node.type === 'categorize');
+  const checked = requiresConfiguredAnswer || hasEvaluation(node.data)
+    ? { ...node, autoGrade: requiresConfiguredAnswer || node.data.evaluationMode === 'answer' }
+    : node;
   VALIDATORS[node.type](checked, errors);
   return errors;
 }

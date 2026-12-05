@@ -2,9 +2,8 @@
 
 import combinationStyles from './fill-combinations-editor.module.css';
 import { reconcileFillCombinations } from '@/lib/worksheet-fill-combinations';
-import { needsWholeFillConversion, convertWholeFillSettings, updateFillEvaluation } from '@/lib/worksheet-evaluation-edit';
-import { EvaluationSettings } from '../evaluation-settings';
-import { hasEvaluation } from '@/lib/worksheet-evaluation';
+import { needsWholeFillConversion, convertWholeFillSettings, fillBlankEvaluationMode, updateFillEvaluation } from '@/lib/worksheet-evaluation-edit';
+import { AnswerVisibilitySwitch, EvaluationSettings } from '../evaluation-settings';
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
 
 import { EditorRewardUnit } from '../editor-reward-unit';
@@ -13,7 +12,7 @@ import type { WorksheetQuestionNode } from '@/lib/types';
 import { readBlankCount } from '@/lib/worksheet-questions';
 // ★ 2026-10-06：粘贴去格式那一个纯函数（唯一一份，题目卡里「评分标准」那个 textarea 用的也是它）。
 import { normalizePastedText } from '@/lib/worksheet-text-normalize';
-import { choiceBreakEditorText, choiceBreakValueText, fillWholeScore, fixedBlankWidth, CHOICE_SEPARATOR_HINT, CHOICE_JOINER, FILL_GRADING_MODE, blankSlots, fillSettingsFor, hasExplicitFillGrading, isLegacyFillGrading, sameChoiceItems, sharedPoolChoices, splitChoiceText, writeFillSettings, type FillAnswerMode, type FillBlankSetting } from '@/lib/worksheet-fill-modes';
+import { choiceBreakEditorText, choiceBreakValueText, fillWholeScore, fixedBlankWidth, CHOICE_SEPARATOR_HINT, CHOICE_JOINER, FILL_GRADING_MODE, blankSlots, fillSettingsFor, hasExplicitFillGrading, sameChoiceItems, sharedPoolChoices, splitChoiceText, writeFillSettings, type FillAnswerMode } from '@/lib/worksheet-fill-modes';
 import { readPromptRunsFor } from '@/lib/worksheet-presentation';
 import {
   readBlankAnswers,
@@ -227,9 +226,9 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
   const answerSlots = readBlankCount(node);
   const settings = fillSettingsFor(node, runs);
   const combinationMode = Array.isArray(node.data.fillAnswerCombinations);
-  const gradingEnabled = node.autoGrade !== false || settings.some(setting=>setting.evaluationVersion === 1);
+  const [openAnswerId, setOpenAnswerId] = useState<string | null>(null);
   const poolChoices = sharedPoolChoices(node);
-  const updateSettings = (next: typeof settings) => {
+  const updateSettings = (next: typeof settings, patch?: Record<string, unknown>) => {
     // ★ 2026-10-09：**不再碰 `aiScoringEnabled`** —— 填空题不涉及 AI 评分（教师裁定），
     //   原先这里按「有没有 AI 空」写那个开关，而它今天恒为 false。老题库里那个键原样留着
     //   （`aiScoredFor` 会按题型把它挡掉，看板不会再挂「AI 评分」）。
@@ -237,6 +236,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
       ...reconcileFillCombinations(node.data.fillAnswerCombinations, slots.map(slot => slot.id)),
       fillBlankSettings: writeFillSettings(node, runs, next),
       ...(next.some(setting => setting.mode === 'audio' && setting.evaluationVersion !== 1) ? { studentAiReviewEnabled: node.data.studentAiReviewEnabled ?? true, aiReviewLimit: node.data.aiReviewLimit ?? 1 } : {}),
+      ...patch,
     });
   };
   const renderAnswer = (index: number) => {
@@ -265,65 +265,20 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
       />
     );
   };
-  /**
-   * 这一空是不是**历史**的评分方式（`'ai'` / `'none'`）。
-   *
-   * ★ 2026-10-09（教师裁定）：这两档已经从界面上删掉了，而库里写着它们的空**不再计分** ——
-   *   所以它们必须在屏幕上**看得出来**（下面那句提示），否则教师只会看到「这一空填了也白填」。
-   * ⚠️ `undefined`（老题压根没有逐空设置）**不走这里**：那是题目级规则，不是历史值
-   *   （`isLegacyFillGrading` 的注释）。
-   */
-  const legacyGradingOf = (setting: FillBlankSetting): boolean => setting.evaluationVersion !== 1 && setting.mode !== 'audio' && isLegacyFillGrading(setting.gradingMode);
-  /** 这道题里**还有几个空不算分**（老数据）。> 0 时卡片底部那句提示才出现。 */
-  const legacyBlankCount = settings.filter(legacyGradingOf).length;
-  /**
-   * 逐空那一份设置是不是**本题真正的判分口径**（与题目卡的 `explicitFillScoring` 同源）。
-   * ⚠️ 只有它为真时，下面那些「分值」才是判分读的东西。
-   */
   const explicitGrading = hasExplicitFillGrading(settings);
-  const needsConversion = needsWholeFillConversion(node,settings);
-  /**
-   * 还没有逐空设置时，那一格「分值」**缺省是几** —— 必须等于**判分真正会用的那个数**。
-   *
-   * ★ 2026-10-05（教师裁定）：「总开关只需要负责是否自动评分（含 AI 评分），打开后逐空
-   *   设置、逐空给分，**已经不涉及按整题给的问题**。」⇒ 逐空那一份是**唯一**的分值来源，
-   *   它的缺省值就是**题目级分值**（逐题 `points.full`，没设就用学习单级那个）。
-   *
-   * 🔴 这一条同时修掉两处「屏幕上的数不是发出去的那个数」：
-   *   · 旧口径「按空给分」下服务端算的是 `命中空数 × 题目级满分`
-   *     （`worksheet-questions.ts` 的 `grade()`）⇒ 每一空的生效值正是题目级分值，
-   *     而这一格原来**写死显示 1**（题级 3 分时屏幕写 1、实际发 3）；
-   *   · 接管逐空那一步原来也按 1 写回 ⇒ 教师点一下「本地评分」，一道「每空 3 座奖杯」
-   *     的题就静默变成每空 1 座。
-   * ⚠️ 这正是 `worksheet-points-migration.ts` 那条纪律：**写进去的是它当时实际用的那个数，
-   *    不是默认值** —— 猜一个 1 就是静默改分。
-   */
+  const needsConversion = needsWholeFillConversion(node, settings);
   const inheritScore = fullPoints > 0 ? fullPoints : 1;
-  /**
-   * 这一格「分值」**会不会被谁读** —— 不被读的就不画（死控件会在屏幕上静静说谎）。
-   *
-   * 🔴 判分只有**填空题**走逐空那一支：`worksheet-questions.ts` 的 `grade()` 里写死了
-   *    `node.type === 'fill-blank'`，AI 评分（`analysis-scoring.ts`）同样只认填空题
-   *    ⇒ **选择填空**空卡片上那一格填进去没有任何人读，判分仍按题目级「得分方式 + 分值」。
-   * ⚠️ 旧口径的「整题给分」里也没有逐空分值这回事（所有空都答对才发一份），照样不画 ——
-   *    那一型由下面那句「旧口径」说明 + 一个转换按钮交代（**不猜**：不替教师把整题那一份
-   *    分偷偷摊到每个空上，那是静默改分）。
-   */
-  const perBlankScoreShown = fillWholeScore(node.data) === undefined && node.type === 'fill-blank'
+  const perBlankScoreShown = fillWholeScore(node.data) === undefined
     && (explicitGrading || node.data.fillScoring === 'per-blank');
   const explicitSettings = () => settings.map(setting => ({
     ...setting,
-    // 🔴 历史值**原样保留**（不许顺手把它们翻成 'auto'）：翻掉之后那些空会立刻要求答案键
-    //    （服务端校验会拒绝保存），于是「教师改一下别的空 ⇒ 存不下」——
-    //    那是**硬拦**，而教师的裁定要的是「提示教师改」。改哪一空由教师自己决定。
     gradingMode: setting.gradingMode ?? (node.autoGrade === false ? 'none' : FILL_GRADING_MODE),
-    // ⚠️ 缺省跟着上面那个 `inheritScore`：**接管逐空评分这一步不许把分值静默改成 1**
-    //    （一道「每空 3 座奖杯」的题，教师点一下「本地评分」就变成每空 1 座）。
     maxScore: setting.maxScore ?? inheritScore,
   }));
+
   const setMode = (index: number, mode: FillAnswerMode) => {
     if (fillWholeScore(node.data) !== undefined && mode === 'audio') {
-      updateSettings(settings.map((setting, i) => i === index ? {...setting, mode, evaluationVersion:1, evaluationMode:'collect', evaluationScored:false, gradingMode:'none'} : setting));
+      updateSettings(explicitSettings().map((setting, i) => i === index ? {...setting, mode, evaluationVersion:1, evaluationMode:'collect', evaluationScored:false, gradingMode:'none'} : setting));
       return;
     }
 
@@ -334,11 +289,9 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
     }
     updateSettings(explicitSettings().map((setting, settingIndex) => {
       if (settingIndex !== index) return setting;
-      if (setting.evaluationVersion !== 1) {
-        return { ...setting, mode, gradingMode: mode === 'audio' ? 'ai' : FILL_GRADING_MODE };
-      }
-      if (mode === 'audio' && setting.evaluationMode === 'answer') {
-        return { ...setting, mode, evaluationMode: 'collect', evaluationScored: false, gradingMode: 'none' };
+      const evaluation = fillBlankEvaluationMode(node, settings[index]);
+      if ((mode === 'audio' && evaluation !== 'ai') || ((mode === 'inline' || mode === 'pool') && evaluation === 'ai')) {
+        return { ...setting, mode, evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false, gradingMode: 'none' };
       }
       return { ...setting, mode };
     }));
@@ -388,7 +341,15 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
         </div>
       ) : (
         <div className="worksheet-editor-fill-mode-list">
-          {slots.map((slot, index) => selectedBlankId !== undefined && slot.id !== selectedBlankId ? null : (
+          {slots.map((slot, index) => {
+            if (selectedBlankId !== undefined && slot.id !== selectedBlankId) return null;
+            const setting = settings[index];
+            const mode = fillBlankEvaluationMode(node, setting);
+            const showAnswer = openAnswerId === slot.id;
+            const canSetAnswer = setting.mode !== 'audio' && mode !== 'ai';
+            const canUseAI = !needsConversion && mode !== 'answer'
+              && (setting.mode === 'text' || setting.mode === 'audio');
+            return (
             // key 用空的身份（不是下标）：题干里插一个空时，后面那些卡不会整排重挂载
             <section className="worksheet-editor-fill-mode-card" key={slot.id}>
               {layoutOnly ? <>
@@ -402,14 +363,14 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
                 {/* ★ 2026-09-28（教师）：「这里也应该可以设置三种方式，跟普通填空域一样：
                     手工填、右侧选、下方选。」⇒ 表格里的空**与题干里的空同一套单选**
                     （上一版只报位置、不摆单选，那是 v1 的临时限制，教师否了）。 */}
-                <div className="worksheet-editor-mode-tabs" role="radiogroup" aria-label={`${slot.label}的作答方式`}>
+                <div className="worksheet-editor-segmented-radio worksheet-editor-fill-answer-modes" role="radiogroup" aria-label={`${slot.label}的作答方式`}>
                   {([
                     ['text', '手工填写'],
                     ['inline', '右侧选词'],
                     ['pool', '下方选词'],
                     ['audio', '语音作答'],
                   ] as const).filter(([mode]) => mode !== 'audio' || (node.type === 'fill-blank' && !needsConversion)).map(([mode, label]) => (
-                    <label className={settings[index].mode === mode ? 'is-selected' : ''} key={mode}>
+                    <label className="worksheet-editor-segmented-radio-option" key={mode}>
                       <input type="radio" name={`fill-mode-${node.id}-${index}`} checked={settings[index].mode === mode} onChange={() => setMode(index, mode)} />
                       <span>{label}</span>
                     </label>
@@ -442,7 +403,14 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
                     evaluationImages: settings[index - 1].evaluationImages ?? [],
                   }))}>复制上一空的评价标准</button>}
               </div>}
-              {!needsConversion && <EvaluationSettings showAnswerHelp={!combinationMode} exampleMode={settings[index].mode === 'audio' ? 'audio' : 'keyboard'} allowAi={fillWholeScore(node.data) === undefined && (settings[index].mode === 'text' || settings[index].mode === 'audio')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls,slot.id)} unit={pointsUnit} data={settings[index] as unknown as Record<string, unknown>} allowAnswer={settings[index].mode !== 'audio'} legacyMode={!gradingEnabled ? 'collect' : settings[index].mode === 'audio' ? settings[index].gradingMode === 'ai' ? 'ai' : 'collect' : 'answer'} legacyScored={gradingEnabled && (settings[index].mode !== 'audio' || settings[index].gradingMode === 'ai')} maxScore={settings[index].maxScore ?? inheritScore} limit={Number(node.data.aiReviewLimit)||1} onTriggerChange={onDataChange} onChange={patch => updateSettings(updateFillEvaluation(explicitSettings(),index,{...patch,gradingMode:patch.evaluationMode === 'answer' ? 'auto' : patch.evaluationMode === 'ai' ? 'ai' : 'none'}))}/>}
+              {canUseAI && <EvaluationSettings singleSwitch exampleMode={setting.mode === 'audio' ? 'audio' : 'keyboard'}
+                rewardStyle={rewardStyle} onImagesUploaded={urls => onAppendEvaluationImages?.(urls, slot.id)}
+                unit={pointsUnit} data={setting as unknown as Record<string, unknown>} legacyMode={mode}
+                legacyScored={mode === 'ai'} maxScore={setting.maxScore ?? inheritScore} limit={Number(node.data.aiReviewLimit) || 1}
+                onTriggerChange={onDataChange} onChange={(patch, trigger) => updateSettings(updateFillEvaluation(explicitSettings(), index, {
+                  ...patch, gradingMode: patch.evaluationMode === 'ai' ? 'ai' : 'none',
+                }), { ...trigger, ...(patch.evaluationMode === 'ai' && patch.evaluationScored === true
+                  ? { fillWholeScore: undefined, fillScoring: 'per-blank' } : {}) })} />}
               {settings[index].mode === 'inline' && (
                 <label className="worksheet-editor-field worksheet-editor-inline-word-field">
                   <span>这一空的待选词</span>
@@ -455,91 +423,22 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
                   />
                 </label>
               )}
-              {/* ★ 2026-10-09（教师裁定）：**「评分方式」那一排整个删了** —— 填空题只剩
-                  「每空有答案键、都算分」一条路（想让学生自由写就用表达题）。
-                  只剩一档的选择器不是简化，是装饰：它会让人以为还有别的档。
-                  ⚠️ 老库里写着 `'ai'` / `'none'` 的空下面那句提示会点出来（见 `legacyGradingOf`）。 */}
-              {/* 答案独占第三行；本空的分值紧跟在这一行末尾。 */}
-              {gradingEnabled && settings[index].mode !== 'audio' && (!hasEvaluation(settings[index] as unknown as Record<string, unknown>) || settings[index].evaluationMode === 'answer') && <div className="worksheet-editor-fill-answer-field">
-                {combinationMode ? <span>判分</span> : <span>答案</span>}
-                <div className="worksheet-editor-fill-answer-editor">
-                  {renderAnswer(index)}
-                </div>
-                {perBlankScoreShown && (
-                  <label className="worksheet-editor-fill-score-input worksheet-editor-fill-answer-score">
+              {canSetAnswer && <>
+                <AnswerVisibilitySwitch checked={showAnswer} onChange={checked => setOpenAnswerId(checked ? slot.id : null)} />
+                {showAnswer && <div className="worksheet-editor-fill-answer-field">
+                  <span>答案</span>
+                  <div className="worksheet-editor-fill-answer-editor">{renderAnswer(index)}</div>
+                  {mode === 'answer' && perBlankScoreShown && <label className="worksheet-editor-fill-score-input worksheet-editor-fill-answer-score">
                     <span>{pointsUnit === '分' ? '分值' : '奖励数量'}</span>
-                    {/*
-                      ★ 2026-10-05：「留空 = 跟随」那一套（与 `PointsRow` 同一条）：没设过逐空
-                      分值时框里是**空的**、灰字写着**生效的那个数**。原来这里是
-                      `value={… ?? 1}` —— 题级 3 分时屏幕写 1、服务端发 3，两处不是同一个数。
-                      ⚠️ 打字即接管（`setMaxScore` 会把每个空写成显式值），所以「空」不是空洞。
-                    */}
-                    <input
-                      type="number"
-                      min={1}
-                      max={99}
-                      value={settings[index].maxScore ?? ''}
-                      placeholder={String(inheritScore)}
-                      onChange={event => setMaxScore(index, event.target.value)}
-                    />
+                    <input type="number" min={1} max={99} value={setting.maxScore ?? ''}
+                      placeholder={String(inheritScore)} onChange={event => setMaxScore(index, event.target.value)} />
                     <EditorRewardUnit style={rewardStyle} unit={pointsUnit} />
-                  </label>
-                )}
-                {legacyGradingOf(settings[index]) && (
-                  <p className="worksheet-editor-legacy-grading-note">
-                    {slot.label}用的是旧版的「AI 评分 / 不评分」，<strong>现在不计分</strong>；
-                    如需计分，请选择「练习判分」，再填写标准答案。
-                  </p>
-                )}
-              </div>}
+                  </label>}
+                </div>}
+              </>}
               </>}
             </section>
-          ))}
-          {!layoutOnly && gradingEnabled && selectedIndex >= 0 && settings[selectedIndex].mode !== 'audio' && (<>
-            {node.type === 'fill-blank' && explicitGrading && legacyBlankCount > 0 && (
-              // ★ 2026-10-09（教师裁定）：AI / 不算分两档删掉之后，逐空账只剩**一笔**
-              //（本地评分），所以上面那行「本地 X 分 + AI Y 分」的合计删了 —— 总数由题目卡
-              //右上角那个「本题满分」徽章说。这里只留一件徽章说不出的事：
-              //**还有几个空压根不算分**（老数据），以及教师该怎么办。
-              <p className="worksheet-editor-legacy-grading-note">
-                有 {legacyBlankCount} 个空还是旧版的「AI 评分 / 不评分」，它们<strong>不计分</strong>、
-                也算不进「当前任务满分」—— 请为需要计分的空选择「练习判分」，再填写标准答案。
-              </p>
-            )}
-            {!combinationMode && <p className="worksheet-editor-compact-note">
-              「练习判分」按标准答案计分。「调查收集」只保存作答。同题的「表达评价」空由 AI 一起评价，开启计分后与练习得分合计。
-            </p>}
-            {/* ⚠️ 只在**旧口径**下说这句（`!explicitGrading`）：接管逐空之后每个空的分值
-                可能各不相同，而这句话还按题目级分值报「每个空 X × N 空 ⇒ 全对最多 Y」——
-                它会与上面那句逐空构成说明、以及题目卡上那个「本题满分」徽章给出不同的数。
-                逐空的账由上面那一行 + 徽章说。
-                🔴 它说的数**与判分逐字一致**：服务端旧口径这一支就是
-                `命中空数 × 题目级满分`（`grade()`），所以它不是复述、是同一个事实。 */}
-            {!explicitGrading && node.data.fillScoring === 'per-blank' && fullPoints > 0 && (
-              <p className="worksheet-editor-compact-note">
-                逐空给分：每个空 {fullPoints} {pointsUnit} × {slots.length} 空 ⇒ 全对最多 <strong>{fullPoints * slots.length}</strong> {pointsUnit}。
-              </p>
-            )}
-            {/*
-              ★ 2026-10-05：旧口径「整题给分」那一档 —— **不给控件，只给一句实话 + 一次转换**。
-
-              「得分方式（按空给分 / 整题给分）」那两个选项已随教师裁定删除（总开关只负责
-              是否评分，分值是逐空的事）。但库里还躺着 `fillScoring: 'whole'` 的老题：
-              它们**仍然按「全对才给一份分」在给学生发分**，而逐空那一格对它们没有意义。
-              三种做法里选了最不伤人的一种：
-                · 照旧判分（不动学生已有的分）——**不猜**：把题级那一份摊到每个空上是猜，
-                  摊成几份就凭空改了整题的分（`worksheet-points-migration.ts` 纪律 1）；
-                · 在屏幕上照实说明它是旧口径 + 一个明确的转换按钮（教师按一下才动）；
-                · 一旦转换，它就与其它填空题一模一样（逐空设置 + 逐空给分）。
-              ⚠️ 转换写的是 `inheritScore`（题目级分值）——**它当时实际用的那个数**，
-                 不是默认 1；写多少由上面那句话先告诉教师。
-
-              🔴 判据里的 `node.type === 'fill-blank'` 不能少：这一段与「得分方式」那两个
-                 控件是**两型的两种情形** —— 选择填空的「整题给分」是它**今天合法的**口径
-                 （那个开关就在下面那张卡里），对它说「这是旧口径，改成逐空吧」是错的。
-            */}
-
-          </>)}
+          );})}
         </div>
       )}
 

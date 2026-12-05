@@ -90,7 +90,7 @@ test('★ 右栏的标题要和左栏**同一个类**（换行标签，不是 h4
   //    ⇒ 判据是**位置**：「正确顺序」那个标签后面必须**紧接着**列表/空态那一句。
   assert.match(
     order,
-    /<span className="worksheet-editor-block-label"><EditorIcon[^>]*\/>正确顺序<\/span>\s*\n\s*\{correctOrder\.length === 0 \? \(/,
+    /<span className="worksheet-editor-block-label"><EditorIcon[^>]*\/>正确顺序<\/span>\s*\n\s*\{correctOrder\.length > 0 && \(/,
     '「正确顺序」标签后面又插了一整段说明 —— 那正是把右栏的行推下去的 ~52px',
   );
 });
@@ -165,150 +165,50 @@ test('🔴 并排的两栏必须**按权重压过**「上下两块之间的分�
   assert.ok(classes >= 3, `这条重置只有 ${classes} 个类选择器，压不过通用规则的两个类`);
 });
 
-test('🔴 填空题**没有**「得分方式 + 分值」这两行了（教师 2026-10-05 最终裁定：删掉）', () => {
-  // 教师原话：「我觉得应该删掉，因为现在总开关只需要负责是否自动评分（含 AI 评分），
-  // 打开后每题单独设置单独给分，**已经不涉及按整题给的问题**。」
-  //
-  // 🔴 这一条是**能力**上的反面断言，不是「这行字没了」：
-  //    它的坏法是把整题口径的开关又接回填空题 —— 于是同一道填空题同时有两个分值来源
-  //    （题目级 `points` 与逐空 `maxScore`），屏幕上两个数不一致而两边都不报错。
+test('段落和选择填空共用整题计分入口，按空给分由各空设置', () => {
   const card = body(CARD);
-  // 那两行的调用点必须且只能出现在 `node.type === 'choice-blank'` 那一支里。
-  const methodAt = card.indexOf('<FillScoringMethodRow');
-  const pointsAt = card.indexOf('<FillPointsRow');
-  assert.ok(methodAt > 0 && pointsAt > methodAt, '两行本身还在（它们仍服务选择填空）');
-  const gate = card.lastIndexOf("node.type === 'choice-blank' && (", methodAt);
-  assert.ok(gate > 0 && methodAt - gate < 120, '这两行没有收在选择填空那一支里 —— 填空题又会有整题口径的开关');
-  // ⚠️ 填空题**不能**再出现这一行（它由 `FillScoringMethodRow` 画；★ 2026-10-06 起
-  //    行首标签与逐空那一排同名，都叫「评分方式」）。
-  assert.ok(
-    !/worksheet-editor-flat-label">评分方式/.test(card.slice(0, gate)),
-    '填空题那一块里又出现了整题口径的「评分方式」行',
-  );
-  // 「当前任务满分」徽章仍要在（它现在取逐空合计）。
-  assert.match(card, /当前任务满分/, '满分徽章被一起删掉了 —— 那道题在屏幕上就没有分数了');
-  // 两个大卡与内层卡片（「每空得分」）都不许回来（它们就是被删掉的那两层卡中卡）。
-  assert.ok(!/worksheet-editor-scoring-options/.test(card), '「得分方式」又用回了两个大卡');
-  assert.ok(!card.includes('每空得分'), '内层卡片那个标题又回来了（它就是"卡中卡"那一层）');
+  assert.match(card, /isBlankType && .*gradedOn.*!scoredExpression/);
+  assert.match(card, /aria-label="填空计分方式"/);
+  assert.match(card, /当前任务满分/);
+  assert.doesNotMatch(card, /<FillScoringMethodRow|<FillPointsRow/);
 });
 
-test('★ 选择填空仍留着「得分方式 + 分值」是**一块两行**（判分口径还没收口到逐空）', () => {
-  // ★ 2026-10-05（教师）：「这里一层套一层有点怪啊，更看不懂了。」
-  // 原来是三层：卡 →「得分方式」（标题+说明+两个大卡）→「得分规则」（标题+说明+内层卡片），
-  // 而且两处还说同一件事。裁定：并成一块两行。
-  // 🔴 这一块**只服务选择填空**了 —— 判分的逐空那一支服务端写死了 `fill-blank`，
-  //    删了它选择填空就一个分值入口都没有。
+test('客观题展开标准答案，设好后才显示计分设置', () => {
   const card = body(CARD);
-  const methodAt = card.indexOf('<FillScoringMethodRow');
-  const pointsAt = card.indexOf('<FillPointsRow');
-  assert.ok(methodAt > 0, '找不到「得分方式」那一行');
-  assert.ok(pointsAt > methodAt, '「分值」那一行不在「得分方式」之后（顺序变了？）');
-
-  // 🔴 两者之间不许再出现**块级容器** —— 出现就是又拆成两块（多一条分隔线、多一层卡）。
-  assert.ok(
-    !/worksheet-editor-block/.test(card.slice(methodAt, pointsAt)),
-    '两行之间又插了一个块容器 —— 「一块两行」被拆回两块了',
-  );
-  // 平铺行那两个类必须用上（样式另有 `editor-classes` 那张网守着"有没有定义"）。
-  // ⚠️ 类名断言一律带词边界：本仓已经栽过三次「加个后缀前缀还在 ⇒ 断言是瞎的」
-  //    （`includes('.x')` 对 `.xXX` 照样绿）。`editor-classes.test.ts` 另有一张网守"类名有没有定义"。
-  assert.match(card, /\bworksheet-editor-flat-row\b/, '没有用平铺行');
-  assert.match(card, /\bworksheet-editor-flat-label\b/, '行首那个小标签不见了');
+  assert.match(card, /objectiveAnswerReady\(node\)/);
+  assert.match(card, /<AnswerVisibilitySwitch checked=\{showAnswer\} onChange=\{changeAnswerVisibility\}/);
+  assert.doesNotMatch(card, /清除答案|worksheet-editor-clear-answer/);
+  assert.match(card, /\{answerReady && \(\s*<section/);
+  assert.doesNotMatch(card, /onAutoGradeChange\(true\)/);
 });
 
-test('填空题按用途判分，不再提供整题自动判分开关', () => {
-  const card = body(CARD);
-  assert.doesNotMatch(card, /\{!explicitFillScoring && <HeadSwitch/, '逐空评分仍在隐藏总开关');
-  assert.doesNotMatch(card, /type="radio" checked=\{gradedOn\} onChange=\{\(\) => onAutoGradeChange\(true\)\}/, '不再显示整题判分开关');
-  assert.match(
-    card,
-    /\{gradedOn && \(<>/,
-    '评分设置没有受总开关控制',
-  );
-  assert.match(
-    card,
-    /\{gradedOn && <span className="worksheet-editor-points-badge"/,
-    '满分徽章没有受总开关控制',
-  );
-});
-
-test('★ 选项行：答案设置（圆点/勾选框）在**行尾**，字母留在行首，文案跟着说「右侧」', () => {
-  // ★ 2026-10-05（教师）：「答案的设置统一移动到最右侧」。
-  // 这一条钉两件事，它们坏掉的方式**不一样**：
-  //   ① 控件位置 —— 坏的后果是「与其它题型又不一致了」（看得见，但不一定有人报）；
-  //   ② 提示文案 —— 🔴 **控件挪回左边而文案还说「右侧」，屏幕上就是一句谎话**，
-  //      且没有任何东西会红。所以位置与文案必须一起断言。
+test('正确答案控件放在拖拽把手左侧，选中后高亮', () => {
   const choice = body(CHOICE);
-  const contentAt = choice.indexOf('worksheet-editor-option-content');
+  const dragAt = choice.indexOf('className="worksheet-editor-option-drag"');
   const answerAt = choice.indexOf('worksheet-editor-option-answer');
-  assert.ok(contentAt > 0, '选项行里找不到选项文字那一块');
-  assert.ok(answerAt > 0, '选项行里找不到答案控件');
-  assert.ok(answerAt > contentAt, '答案控件又跑回选项文字前面了 —— 教师要求「统一移动到最右侧」');
-
-  // 行首那个字母盒不能丢：关掉自动评分时它是唯一能区分四个选项的东西。
-  assert.ok(choice.includes('worksheet-editor-option-correct is-readonly'), '行首的字母盒（A/B/C/D）不见了');
-
-  assert.match(body(CARD), /点击右侧圆点设置答案/, '卡片上的提示没有点明行尾答案控件');
-  // ★ 2026-10-06：「点右侧圆点 / 方框」这件事**只由卡片那句讲一次**（同一屏里不说两遍）——
-  //    警告条现在只留结论。
-  assert.match(choice, /尚未设置正确答案/, '警告条丢了结论');
-  assert.ok(!choice.includes('请点击选项右侧的圆点'), '警告条又把「点右侧圆点」讲了一遍');
-  assert.ok(!choice.includes('请勾选选项右侧的方框'), '警告条又把「勾右侧方框」讲了一遍');
-
-  // 选中态由 React 算类名 —— `:has(input:checked)` 在 globals.css 里被兼容闸门禁用。
-  assert.match(choice, /' is-on' : ''/, '选中态类名不见了');
-
+  const letterAt = choice.indexOf('worksheet-editor-option-correct is-readonly');
+  const contentAt = choice.indexOf('worksheet-editor-option-content');
+  assert.ok(answerAt >= 0 && dragAt > answerAt && letterAt > dragAt && contentAt > letterAt);
+  assert.match(choice, /worksheet-editor-answer-column-label compact-field-badge" data-visible=\{showAnswer\}>答案/);
+  assert.match(choice, /showAnswer \? '' : ' is-hidden'/);
+  assert.doesNotMatch(choice, /尚未设置正确答案/);
+  assert.match(choice, /' is-on' : ''/);
   const css = fs.readFileSync(GLOBALS, 'utf8');
-  assert.ok(css.includes('.worksheet-editor-option-answer.is-on'), 'CSS 里没有选中态那一条（整块不会亮）');
-
-  // ★ 同日第二条：「大小要一致」—— 右边三个盒（答案 / 配图 / 删除）必须是**同一个 28×28**。
-  //   三个数写在三条不同的规则里 ⇒ 只改其中一个，屏幕上就是「有一个大了一圈」，
-  //   而 tsc / eslint / 构建一个都不会红 ⇒ 三个都要钉。
-  const boxOf = (selector: string, span = 400) => {
-    const at = css.indexOf(selector);
-    assert.ok(at >= 0, `CSS 里找不到 ${selector}`);
-    return css.slice(at, at + span);
-  };
-  assert.match(boxOf('.worksheet-editor-option-answer {'), /width:\s*28px;[\s\S]*?height:\s*28px;/, '答案盒不是 28×28');
-  assert.match(boxOf('.worksheet-editor-icon-button {', 300), /width:\s*28px;[\s\S]*?height:\s*28px;/, '删除按钮不是 28×28');
-  assert.match(
-    boxOf('.worksheet-editor-option-image-action label,', 700),
-    /width:\s*28px;[\s\S]*?height:\s*28px;/,
-    '配图按钮不是 28×28（它是 padding 撑出来的，最容易漂）',
-  );
-
-  // ★ 同日第三条：「答案选择的上面要有提示文字」。
-  assert.match(choice, /worksheet-editor-options-head-label/, '答案列上方的表头不见了');
-  assert.match(choice, />正确答案</, '表头文字要写「正确答案」');
-  // 🔴 表头**只占右边三列**：靠一条 `flex: 1` 的空白把它顶到与行内同一列。
-  //    少了那条空白（或它丢了 `flex: 1`），表头就会跟左边（把手 / 字母 / 选项文字）对齐
-  //    而不是跟答案那一列 —— 看着「就差一点」却没有任何东西会红；而左边宽度随内容变，抄不出来。
-  //    ⚠️ 这条断言原来只 `includes('.…-head-gap')`：**变异检验当场证伪** —— 把类名改成
-  //       `…-head-gapXX`，那个 `includes` 照样绿（前缀还在）。所以现在查**声明**，
-  //       并且 TSX 与 CSS 两边都要在（只留一边 = 要么表头不顶到右边、要么这条规则是死的）。
-  assert.match(choice, /\bworksheet-editor-options-head-gap\b/, 'TSX 里没有那条表头空白');
-  const gapCss = css.slice(css.indexOf('.worksheet-editor-options-head-gap'));
-  assert.match(
-    gapCss.slice(0, 200),
-    /flex:\s*1/,
-    '表头那条空白丢了 `flex: 1` —— 表头会跟左边对齐，而不是跟答案那一列',
-  );
+  assert.match(css, /\.worksheet-editor-answer-column-label\[data-visible='false'\] \{\s*visibility: hidden;/);
+  assert.match(css, /\.worksheet-editor-option-answer \{[^}]*flex: 0 0 26px;[^}]*height: 26px;/);
+  assert.match(css, /\.worksheet-editor-option-answer\.is-hidden \{\s*visibility: hidden;/);
+  assert.match(css, /\.worksheet-editor-option-answer\.is-on/);
 });
 
-test('★ 2026-10-06（教师）：判断题的正确答案块摆在**题干后面**（不再压在最下面）', () => {
-  const live = stripImports(stripComments(CARD));
-  // ⚠️ 判据用**这一块的标题**，不要用 `node.type === 'true-false'`：那个条件在卡片靠上处
-  //    （摘要/只读预览那条路）也出现过，第一次出现的位置比题干还早 ⇒ 拿它当判据会假红。
-  const stem = live.search(/<h4><EditorIcon[^>]*\/>任务描述<WorksheetFieldTag \/><\/h4>/);
-  const answer = live.search(/<h4><EditorIcon[^>]*\/>正确答案<\/h4>/);
-  assert.ok(stem !== -1 && answer !== -1, '题干或判断题的正确答案块不见了');
-  assert.ok(answer > stem, '判断题的正确答案没有排在题干之后');
-  // 而且必须在**判分设置**之前 —— 不许又被挪回最下面。
-  // ⚠️ 同样别用「AI 评分」当判据：它在卡片靠上处的题型说明里也出现过。
-  const grader = live.indexOf('评分方式');
-  assert.ok(grader !== -1 && answer < grader, '判断题的正确答案又跑到判分设置后面去了');
-  // 搬动最怕留下两份：两份都会渲染、都不报错。
-  assert.equal((live.match(/<h4><EditorIcon[^>]*\/>正确答案<\/h4>/g) ?? []).length, 1, '「正确答案」块不止一处');
+test('判断题开关紧跟题干，答案在计分设置前展开', () => {
+  const live = body(CARD);
+  const stem = live.indexOf('<PromptEditor');
+  const toggle = live.indexOf('worksheet-editor-answer-switch-row', stem);
+  const answer = live.indexOf('<TrueFalseBody', toggle);
+  const grading = live.indexOf('计分设置', answer);
+  assert.ok(stem >= 0 && toggle > stem && answer > toggle && grading > answer);
+  assert.match(live.slice(toggle, answer), /showAnswer &&/);
+  assert.equal((live.match(/<TrueFalseBody/g) ?? []).length, 1);
 });
 
 /** 从 `{` 起**配平大括号**取出整段。⚠️ 不用固定长度窗口：加几行注释就会把它挤出窗口
@@ -364,7 +264,7 @@ test('② `QUESTION_EDITOR_COPY` 里的五种死文案已删，兜底仍在（�
   assert.ok(answerAt > 0, '找不到 answerBlock');
   const answer = code.slice(answerAt, code.indexOf('const shownPoints', answerAt));
   assert.match(answer, /\bnull\b/, '判断题那一支（答案是 null）不见了');
-  assert.match(answer, /'选项'/, '选择题那一支（标题「选项」）不见了');
+  assert.match(answer, /'选项设置'/, '选择题的「选项设置」标题不见了');
   assert.match(answer, /isBlankType/, '填空类那一支（标题「填空设置」）不见了');
 });
 

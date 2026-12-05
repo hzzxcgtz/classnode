@@ -271,9 +271,9 @@ export const api = {
   // 单选（数组里最多一个元素）。服务端 `resolveSingleMaterialId` 是它的唯一写入口。
   // 🔴 高级模式同样**不发**它 —— 服务端在那个分支里会解析它、然后**丢掉**（只写个 warn），
   // 理由与上面那段逐字相同：静默丢掉教师勾过的选项属于改数据不留痕。
-  createClassroom: (data: { title?: string; classIds: string[]; agentIds: string[]; mode?: string; groupLoginMode?: 'group' | 'member'; webappIds?: string[]; worksheetIds?: string[] }) =>
+  createClassroom: (data: { title?: string; classIds: string[]; agentIds: string[]; presentationId?: string; mode?: string; groupLoginMode?: 'group' | 'member'; webappIds?: string[]; worksheetIds?: string[] }) =>
     request<ClassroomSummary>('/api/classroom/create', { method: 'POST', body: JSON.stringify(data) }),
-  createAdvancedClassroom: (data: { title?: string; classId: string; groupLoginMode?: 'group' | 'member'; groups: AdvancedClassroomGroupInput[] }) =>
+  createAdvancedClassroom: (data: { title?: string; classId: string; presentationId?: string; groupLoginMode?: 'group' | 'member'; groups: AdvancedClassroomGroupInput[] }) =>
     request<ClassroomSummary>('/api/classroom/create-advanced', { method: 'POST', body: JSON.stringify(data) }),
   getActiveClassrooms: () => request<ActiveClassroom[]>('/api/classroom/active'),
   getClassroom: (id: string) => request<ClassroomDetail>(`/api/classroom/${id}`),
@@ -349,8 +349,8 @@ export const api = {
   getAllClassrooms: () => request<DashboardClassroom[]>('/api/classroom/all'),
   // 学习单、模式与班级冻结；高级模式通过 groups 按组更换学伴与网页。
   updateClassroomSettings: (id: string, data: {
-    title?: string; agentId?: string; webappId?: string;
-    groups?: Array<{ id: string; agentId?: string; webappId?: string }>;
+    title?: string; agentId?: string | null; webappId?: string | null; presentationId?: string | null;
+    groups?: Array<{ id: string; agentId?: string | null; webappId?: string | null }>;
   }) => request(`/api/classroom/${id}/settings`, { method: 'PUT', body: JSON.stringify(data) }),
   // 三态用 PUT 而非 toggle：没有「取反」语义，PUT 幂等、带目标态、可重试。
   // 成功时服务端已向 classroom:<id> 与 teacher:<id> 双发 module-state-changed。

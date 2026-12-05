@@ -931,6 +931,7 @@ export interface ClassroomCardStudent {
 }
 
 export interface ClassroomDetail extends Omit<ClassroomSummary, 'students' | 'groups'> {
+  presentationId?: string | null;
   groupLoginMode?: 'group' | 'member';
   classes: Array<{ classId: string; class: ClassSummary }>;
   classroomAgents: Array<{ agentId: string; agent: AgentSummary }>;
@@ -1034,6 +1035,7 @@ export interface ClassroomHistoryItem extends ClassroomSummary {
 }
 
 export interface ActiveClassroom extends Omit<ClassroomSummary, 'groups' | 'students'> {
+  presentationId?: string | null;
   createdAt: string;
   classes: Array<{ classId: string; class: Pick<ClassSummary, 'id' | 'name'> }>;
   classroomAgents: Array<{ agentId: string; agent: AgentSummary }>;

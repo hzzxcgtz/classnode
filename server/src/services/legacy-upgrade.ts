@@ -311,6 +311,13 @@ export async function migrateLegacyDatabase(prisma: PrismaClient, backupDatabase
       await prisma.$executeRawUnsafe(`ALTER TABLE "Classroom" ADD COLUMN "allowStudentExport" BOOLEAN NOT NULL DEFAULT 1`);
       console.log('[server] Added allowStudentExport column to Classroom');
     }
+    if (!classroomColNames.includes('presentationId')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "Classroom" ADD COLUMN "presentationId" TEXT`);
+    }
+    if (!classroomColNames.includes('presentationBindingSet')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "Classroom" ADD COLUMN "presentationBindingSet" BOOLEAN NOT NULL DEFAULT false`);
+    }
+
     // 探究空间的三项按课堂设置（P2.2）。默认值 = 改动前的行为（开、320 宽、10 秒）。
     if (!classroomColNames.includes('webappCaptureEnabled')) {
       await prisma.$executeRawUnsafe(`ALTER TABLE "Classroom" ADD COLUMN "webappCaptureEnabled" BOOLEAN NOT NULL DEFAULT 1`);

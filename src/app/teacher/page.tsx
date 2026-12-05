@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, type ReactNode, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { listTeachingPresentations, type PresentationSummary } from "@/lib/presentation-api";
 import { platformColors } from "@/lib/constants";
 import { getApiBaseUrl, getClassroomPort } from "@/lib/api-base";
 import { QRCodeSVG } from "qrcode.react";
@@ -13,6 +14,9 @@ import { classroomMaterialsInUse } from "@/lib/classroom-material";
 import type { Socket } from "socket.io-client";
 
 import { ClassroomClearSummary } from "./classroom-clear-summary";
+import { IconFileTypePpt, IconLock, IconSettings, IconX } from "@tabler/icons-react";
+import { AgentNavigationIcon, ExploreSpaceNavigationIcon, WorksheetNavigationIcon } from "@/lib/navigation-icons";
+import settingsStyles from "./classroom-settings.module.css";
 
 const SOCKET_URL = getApiBaseUrl();
 
@@ -39,9 +43,14 @@ export default function TeacherDashboard() {
   const [settingsModalClassroom, setSettingsModalClassroom] =
     useState<ActiveClassroom | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [editPresentationId, setEditPresentationId] = useState("");
+  const [presentationChoices, setPresentationChoices] = useState<PresentationSummary[] | null>(null);
   const [materialChoices, setMaterialChoices] = useState<{ agents: AgentSummary[]; webapps: WebappSummary[] }>({ agents: [], webapps: [] });
   const [choicesLoading, setChoicesLoading] = useState(false);
   const [choicesError, setChoicesError] = useState("");
+  const [settingsError, setSettingsError] = useState("");
+  const settingsDialog = useRef<HTMLDialogElement>(null);
+  const settingsOpen = Boolean(settingsModalClassroom);
   const [editMaterials, setEditMaterials] = useState<Record<string, { agentId: string; webappId: string }>>({});
   const settingsLoadRef = useRef(0);
   const [qrCodeClassroom, setQrCodeClassroom] = useState<ActiveClassroom | null>(null);
@@ -202,22 +211,39 @@ export default function TeacherDashboard() {
     }
   };
 
+  useEffect(() => {
+    const dialog = settingsDialog.current;
+    if (!settingsOpen || !dialog) return;
+    dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [settingsOpen]);
+
+  function closeSettings() {
+    if (settingsSavingRef.current) return;
+    settingsDialog.current?.close();
+    setSettingsModalClassroom(null);
+  }
+
   const openSettings = async (cr: ActiveClassroom) => {
     const generation = ++settingsLoadRef.current;
     setSettingsModalClassroom(cr);
     setEditTitle(cr.title || "");
+    setEditPresentationId(cr.presentationId ?? "");
+    setPresentationChoices(null);
     setEditMaterials(cr.mode === "advanced"
       ? Object.fromEntries(cr.groups.map(g => [g.id, { agentId: g.agent?.id ?? "", webappId: g.webapp?.id ?? "" }]))
       : { classroom: { agentId: cr.classroomAgents[0]?.agent?.id ?? "", webappId: cr.webapps?.[0]?.id ?? "" } });
     setMaterialChoices({ agents: [], webapps: [] });
     setChoicesError("");
+    setSettingsError("");
     setChoicesLoading(true);
-    const results = await Promise.allSettled([api.getAgents(), api.getWebapps()]);
+    const results = await Promise.allSettled([api.getAgents(), api.getWebapps(), listTeachingPresentations()]);
     if (generation !== settingsLoadRef.current) return;
     setMaterialChoices({
       agents: results[0].status === "fulfilled" ? results[0].value.filter(a => a.enabled && a.purpose !== "analysis") : [],
       webapps: results[1].status === "fulfilled" ? results[1].value : [],
     });
+    if (results[2].status === "fulfilled") setPresentationChoices(results[2].value);
     if (results.some(result => result.status === "rejected")) setChoicesError("部分可选内容加载失败，请关闭弹窗后重试；仍可修改课堂名称。");
     setChoicesLoading(false);
   };
@@ -226,25 +252,30 @@ export default function TeacherDashboard() {
     if (!settingsModalClassroom || settingsSavingRef.current) return;
     settingsSavingRef.current = true;
     setSavingSettings(true);
+    setSettingsError("");
     try {
       const changes = (scope: string, currentAgent: string, currentWebapp: string) => {
         const edit = editMaterials[scope];
         return {
-          ...(edit?.agentId && edit.agentId !== currentAgent ? { agentId: edit.agentId } : {}),
-          ...(edit?.webappId && edit.webappId !== currentWebapp ? { webappId: edit.webappId } : {}),
+          ...(edit && edit.agentId !== currentAgent ? { agentId: edit.agentId || null } : {}),
+          ...(edit && edit.webappId !== currentWebapp ? { webappId: edit.webappId || null } : {}),
         };
       };
       const cr = settingsModalClassroom;
       const materialChanges = cr.mode === "advanced"
         ? { groups: cr.groups.map(g => ({ id: g.id, ...changes(g.id, g.agent?.id ?? "", g.webapp?.id ?? "") }))
-          .filter(g => g.agentId || g.webappId) }
+          .filter(g => g.agentId !== undefined || g.webappId !== undefined) }
         : changes("classroom", cr.classroomAgents[0]?.agent?.id ?? "", cr.webapps?.[0]?.id ?? "");
-      await api.updateClassroomSettings(cr.id, { title: editTitle, ...materialChanges });
+      await api.updateClassroomSettings(cr.id, {
+        title: editTitle, ...materialChanges,
+        ...(editPresentationId !== (cr.presentationId ?? "") ? { presentationId: editPresentationId || null } : {}),
+      });
+      settingsDialog.current?.close();
       setSettingsModalClassroom(null);
       await loadData();
       setToast({ msg: "课堂设置已保存", type: "success" });
     } catch (error) {
-      setToast({ msg: `保存课堂设置失败：${error instanceof Error ? error.message : "请求异常"}`, type: "error" });
+      setSettingsError(`保存课堂设置失败：${error instanceof Error ? error.message : "请求异常"}`);
     } finally {
       settingsSavingRef.current = false;
       setSavingSettings(false);
@@ -1135,240 +1166,154 @@ export default function TeacherDashboard() {
         />
       )}
 
-      {/* 课堂设置弹窗 */}
       {settingsModalClassroom && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.5)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-            backdropFilter: "blur(4px)",
-          }}
-          onClick={() => {
-            setSettingsModalClassroom(null);
-          }}
-        >
-          <div className="teacher-compact-dialog classroom-settings-dialog" role="dialog" aria-modal="true" aria-label="课堂设置"
-            style={{
-              background: "white",
-              borderRadius: 16,
-              maxWidth: 560,
-              width: "calc(100% - 32px)",
-              boxShadow: "0 25px 80px rgba(0,0,0,0.2)",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* 弹窗头部 */}
-            <div
-              style={{
-                padding: "24px 28px 16px",
-                borderBottom: "1px solid #f1f5f9",
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-              }}
-            >
-              <div
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 10,
-                  background: "var(--primary-tint)",
-                  color: "var(--primary)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                >
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg>
-              </div>
+        <dialog ref={settingsDialog} className={settingsStyles.dialog} aria-label="课堂设置"
+          onCancel={event => { event.preventDefault(); closeSettings(); }}
+          onClick={event => { if (event.target === event.currentTarget) closeSettings(); }}>
+          <form className={settingsStyles.form} onSubmit={event => { event.preventDefault(); void handleSaveSettings(); }}>
+            <header className={settingsStyles.header}>
+              <span className={settingsStyles.headerIcon}><IconSettings size={22} stroke={1.7} aria-hidden="true" /></span>
               <div>
-                <h3
-                  style={{
-                    fontSize: "1rem",
-                    fontWeight: 600,
-                    color: "#0f172a",
-                    margin: 0,
-                  }}
-                >
-                  课堂设置
-                </h3>
-                <p
-                  style={{
-                    fontSize: "0.8125rem",
-                    color: "var(--text-muted)",
-                    margin: "2px 0 0",
-                  }}
-                >
-                  修改课堂名称，查看或更换学习模块
-                </p>
+                <h2>课堂设置</h2>
+                <p>修改课堂信息和关联内容</p>
               </div>
+              <button type="button" className={settingsStyles.close} aria-label="关闭课堂设置"
+                disabled={savingSettings} onClick={closeSettings}><IconX size={20} stroke={1.8} /></button>
+            </header>
+
+            <div className={settingsStyles.body}>
+              <section aria-labelledby="classroom-basic-heading">
+                <h3 id="classroom-basic-heading" className={settingsStyles.sectionTitle}>基本信息</h3>
+                <div className={settingsStyles.basics}>
+                  <div className={settingsStyles.field}>
+                    <label htmlFor="classroom-settings-title">课堂名称</label>
+                    <input id="classroom-settings-title" className="classroom-settings-control" type="text"
+                      value={editTitle} onChange={event => setEditTitle(event.target.value)} placeholder="未命名课堂" />
+                  </div>
+                  <div className={settingsStyles.field}>
+                    <label htmlFor="classroom-settings-presentation">
+                      <IconFileTypePpt size={17} stroke={1.7} aria-hidden="true" />教学课件
+                    </label>
+                    <select id="classroom-settings-presentation" className="classroom-settings-control"
+                      aria-describedby="classroom-settings-presentation-note"
+                      value={editPresentationId} disabled={choicesLoading || savingSettings || !presentationChoices}
+                      onChange={event => setEditPresentationId(event.target.value)}>
+                      <option value="">{choicesLoading ? "正在加载…" : "不选用"}</option>
+                      {settingsModalClassroom.presentationId && !presentationChoices?.some(deck => deck.id === settingsModalClassroom.presentationId) && (
+                        <option value={settingsModalClassroom.presentationId}>当前绑定的课件</option>
+                      )}
+                      {presentationChoices?.map(deck => <option key={deck.id} value={deck.id}>{deck.name}</option>)}
+                    </select>
+                    <p id="classroom-settings-presentation-note" className={settingsStyles.note}>用于课堂看板放映</p>
+                  </div>
+                </div>
+              </section>
+
+              {choicesError && <p role="alert" className={settingsStyles.warning}>{choicesError}</p>}
+              <section aria-labelledby="classroom-modules-heading">
+                <h3 id="classroom-modules-heading" className={settingsStyles.sectionTitle}>学习模块</h3>
+                <div className={settingsStyles.moduleGroup}>
+                  {/* 当前关联来自课堂数据；可选材料另外加载，高级模式按组更换。 */}
+                  {(() => {
+                    const materials = classroomMaterialsInUse({
+                      mode: settingsModalClassroom.mode,
+                      groups: settingsModalClassroom.groups,
+                      agents: settingsModalClassroom.classroomAgents.map((ca) => ca.agent).filter(Boolean),
+                      webapps: settingsModalClassroom.webapps,
+                      worksheets: settingsModalClassroom.worksheets,
+                    });
+                    const sections = [
+                      { key: "worksheets", label: "学习单", icon: WorksheetNavigationIcon, items: materials.worksheets },
+                      { key: "webapps", label: "探究网页", icon: ExploreSpaceNavigationIcon, items: materials.webapps },
+                      { key: "agents", label: "智能学伴", icon: AgentNavigationIcon, items: materials.agents },
+                    ];
+                    const classroomWebapps = settingsModalClassroom.webapps ?? [];
+                    const trimmedCount = settingsModalClassroom.mode === "advanced"
+                      ? 0
+                      : Math.max(0, classroomWebapps.length - 1);
+
+                    return sections.map(({ key, label, icon: ModuleIcon, items }) => (
+                      <section key={key} aria-label={label} className={settingsStyles.module}>
+                        <h4 className={settingsStyles.moduleTitle}>
+                          <span className={settingsStyles.moduleIcon}><ModuleIcon size={18} /></span>
+                          <span>{label}</span>
+                        </h4>
+                        <div className={settingsStyles.fields}>
+                          {key !== "worksheets" ? (
+                            <div className={settingsStyles.fields}>
+                              {(settingsModalClassroom.mode === "advanced"
+                                ? settingsModalClassroom.groups.map(g => ({ scope: g.id, name: g.name, material: key === "agents" ? g.agent : g.webapp }))
+                                : [{ scope: "classroom", name: "", material: items[0]?.material }]
+                              ).map(({ scope, name, material }) => {
+                                const field = key === "agents" ? "agentId" : "webappId";
+                                const choices = key === "agents" ? materialChoices.agents : materialChoices.webapps;
+                                const value = editMaterials[scope]?.[field] ?? "";
+                                return (
+                                  <label key={scope} className={settingsStyles.groupField}>
+                                    {name && <span>{name}</span>}
+                                    <select className="classroom-settings-control" aria-label={`${name ? `${name} · ` : ""}${label}`}
+                                      value={value} disabled={choicesLoading || savingSettings || (!value && choices.length === 0)}
+                                      onChange={e => setEditMaterials(prev => ({ ...prev, [scope]: { ...prev[scope], [field]: e.target.value } }))}
+                                    >
+                                      <option value="">{choicesLoading ? "正在加载…" : "不选用"}</option>
+                                      {material && !choices.some(c => c.id === material.id) && (
+                                        <option value={material.id}>{"name" in material ? material.name : material.title}（当前关联）</option>
+                                      )}
+                                      {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
+                                    </select>
+                                  </label>
+                                );
+                              })}
+                              <p className={settingsStyles.note}>
+                                {key === "agents" ? "更换后开始新对话，原聊天记录保留。请等回答生成结束后再更换。"
+                                  : "更换后学生将进入新网页，原网页未保存的内容会丢失，历史活动记录保留。"}
+                              </p>
+                            </div>
+                          ) : items.length === 0 ? (
+                            <div className="classroom-settings-control is-readonly">
+                              {settingsModalClassroom.mode === "advanced" ? `各组均未选用${label}` : "未选用"}
+                            </div>
+                          ) : (
+                            <div className={settingsStyles.fields}>
+                              {items.map(({ material, groupNames }) => (
+                                <div key={material.id} className="classroom-settings-control is-readonly" role="textbox" aria-readonly="true" aria-label={`学习单${groupNames.length ? ` · ${groupNames.join("、")}` : ""}`}>
+                                  <span>{"name" in material ? material.name : material.title}</span>
+                                  {groupNames.length > 0 && (
+                                    <span className={settingsStyles.note}>
+                                      {groupNames.join("、")}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {key === "worksheets" && <p className={settingsStyles.note}><IconLock size={13} stroke={1.8} aria-hidden="true" /> 创建后固定</p>}
+                          {key === "webapps" && trimmedCount > 0 && (
+                            <div role="alert" className={settingsStyles.warning}>
+                              本课堂关联了 {classroomWebapps.length} 个探究网页，只有第一个（
+                              {classroomWebapps[0].name}）会生效。保存设置后，另外 {trimmedCount}{" "}
+                              个关联会被移除。
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                    ));
+                  })()}
+                </div>
+              </section>
             </div>
-            {/* 弹窗内容 */}
-            <div className="classroom-settings-body">
-              {/* 课堂名称 */}
-              <div className="classroom-settings-name">
-                <label htmlFor="classroom-settings-title"
-                  style={{
-                    fontSize: "0.875rem",
-                    fontWeight: 600,
-                    color: "#475569",
-                    marginBottom: 6,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  课堂名称
-                </label>
-                <input
-                  id="classroom-settings-title"
-                  className="classroom-settings-control"
-                  type="text"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  placeholder="未命名课堂"
-                />
+
+            <footer className={settingsStyles.footer}>
+              {settingsError && <p role="alert" className={settingsStyles.error}>{settingsError}</p>}
+              <div className={settingsStyles.actions}>
+                <button type="button" onClick={closeSettings} disabled={savingSettings} className="btn btn-secondary">取消</button>
+                <button type="submit" disabled={savingSettings} className="btn btn-primary">
+                  {savingSettings ? "保存中…" : "保存设置"}
+                </button>
               </div>
-
-              {choicesError && <p role="alert" style={{ color: "#b45309", fontSize: "0.813rem" }}>{choicesError}</p>}
-              <div className="classroom-settings-modules-title">学习模块</div>
-              {/* 当前关联来自课堂数据；可选材料另外加载，高级模式按组更换。 */}
-              {(() => {
-                const materials = classroomMaterialsInUse({
-                  mode: settingsModalClassroom.mode,
-                  groups: settingsModalClassroom.groups,
-                  agents: settingsModalClassroom.classroomAgents.map((ca) => ca.agent).filter(Boolean),
-                  webapps: settingsModalClassroom.webapps,
-                  worksheets: settingsModalClassroom.worksheets,
-                });
-                const sections = [
-                  { key: "worksheets", label: "学习单", items: materials.worksheets },
-                  { key: "webapps", label: "探究网页", items: materials.webapps },
-                  { key: "agents", label: "智能学伴", items: materials.agents },
-                ];
-                const classroomWebapps = settingsModalClassroom.webapps ?? [];
-                const trimmedCount = settingsModalClassroom.mode === "advanced"
-                  ? 0
-                  : Math.max(0, classroomWebapps.length - 1);
-
-                return sections.map(({ key, label, items }) => (
-                  <section key={key} aria-label={label} className="classroom-settings-module">
-                    <div className="classroom-settings-module-heading">
-                      <span>{label}</span>
-                      <span className={`classroom-settings-module-status${key === "worksheets" ? " is-fixed" : ""}`}>
-                        {key === "worksheets" ? "已固定" : "可更换"}
-                      </span>
-                    </div>
-                    {key !== "worksheets" ? (
-                      <div style={{ display: "grid", gap: 8 }}>
-                        {(settingsModalClassroom.mode === "advanced"
-                          ? settingsModalClassroom.groups.map(g => ({ scope: g.id, name: g.name, material: key === "agents" ? g.agent : g.webapp }))
-                          : [{ scope: "classroom", name: "", material: items[0]?.material }]
-                        ).map(({ scope, name, material }) => {
-                          const field = key === "agents" ? "agentId" : "webappId";
-                          const choices = key === "agents" ? materialChoices.agents : materialChoices.webapps;
-                          const value = editMaterials[scope]?.[field] ?? "";
-                          return (
-                            <label key={scope} style={{ display: "grid", gap: 4, fontSize: "0.813rem" }}>
-                              {name && <span>{name}</span>}
-                              <select className="classroom-settings-control" aria-label={`${name ? `${name} · ` : ""}${label}`}
-                                value={value} disabled={choicesLoading || savingSettings || choices.length === 0}
-                                onChange={e => setEditMaterials(prev => ({ ...prev, [scope]: { ...prev[scope], [field]: e.target.value } }))}
-                              >
-                                <option value="" disabled>{choicesLoading ? "正在加载…" : "未关联"}</option>
-                                {material && !choices.some(c => c.id === material.id) && (
-                                  <option value={material.id}>{"name" in material ? material.name : material.title}（当前关联）</option>
-                                )}
-                                {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
-                              </select>
-                            </label>
-                          );
-                        })}
-                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", lineHeight: 1.6 }}>
-                          {key === "agents" ? "更换后开始新对话，原聊天记录保留。请等回答生成结束后再更换。"
-                            : "更换后学生将进入新网页，原网页未保存的内容会丢失，历史活动记录保留。"}
-                        </span>
-                      </div>
-                    ) : items.length === 0 ? (
-                      <div className="classroom-settings-control is-readonly">
-                        {settingsModalClassroom.mode === "advanced" ? `各组均未配置${label}` : "未关联"}
-                      </div>
-                    ) : (
-                      <div style={{ display: "grid", gap: 8 }}>
-                        {items.map(({ material, groupNames }) => (
-                          <div key={material.id} className="classroom-settings-control is-readonly" role="textbox" aria-readonly="true" aria-label={`学习单${groupNames.length ? ` · ${groupNames.join("、")}` : ""}`}>
-                            <span>{"name" in material ? material.name : material.title}</span>
-                            {groupNames.length > 0 && (
-                              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                                {groupNames.join("、")}
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {key === "worksheets" && <p className="classroom-settings-note">学习单在创建课堂时确定，之后不可更换。</p>}
-                    {key === "webapps" && trimmedCount > 0 && (
-                      <div role="alert" style={{
-                        marginTop: 8, fontSize: "0.75rem", color: "#92400e", background: "#faf4eb",
-                        border: "1px solid #fde68a", borderRadius: 8, padding: "8px 12px", lineHeight: 1.6,
-                      }}>
-                        本课堂关联了 {classroomWebapps.length} 个探究网页，只有第一个（
-                        {classroomWebapps[0].name}）会生效。保存设置后，另外 {trimmedCount}{" "}
-                        个关联会被移除。
-                      </div>
-                    )}
-                  </section>
-                ));
-              })()}
-
-            </div>
-            {/* 弹窗底部按钮 */}
-            <div
-              style={{
-                padding: "16px 28px",
-                borderTop: "1px solid #f1f5f9",
-                display: "flex",
-                gap: 8,
-                justifyContent: "flex-end",
-                background: "#fafbfc",
-                borderRadius: "0 0 16px 16px",
-              }}
-            >
-              <button
-                onClick={() => setSettingsModalClassroom(null)} disabled={savingSettings}
-                className="btn"
-                style={{ fontSize: "0.875rem" }}
-              >
-                取消
-              </button>
-              <button
-                onClick={() => void handleSaveSettings()} disabled={savingSettings}
-                className="btn btn-primary"
-                style={{ fontSize: "0.875rem" }}
-              >
-                {savingSettings ? "保存中..." : "保存设置"}
-              </button>
-            </div>
-          </div>
-        </div>
+            </footer>
+          </form>
+        </dialog>
       )}
       {confirmationDialog}
     </div>

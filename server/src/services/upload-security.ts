@@ -73,3 +73,14 @@ export function safeExtractZip(zip: ZipArchiveLike, destination: string, limits:
     fs.writeFileSync(target, data, { flag: 'w', mode: 0o600 });
   }
 }
+
+/**
+ * multipart 的 filename 默认按 latin1 解码，中文名会变成乱码。
+ * 只在出现非 ASCII 字符时尝试按 UTF-8 重新解释，并用往返校验确认（含 U+FFFD 就放弃原值）。
+ */
+export function decodeUploadName(raw: string): string {
+  if (!/[^\x00-\x7F]/.test(raw)) return raw;
+  if ([...raw].some(ch => ch.charCodeAt(0) > 0xff)) return raw;
+  const reinterpreted = Buffer.from(raw, 'latin1').toString('utf8');
+  return reinterpreted.includes('�') ? raw : reinterpreted;
+}

@@ -2,9 +2,13 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { IconArrowLeft, IconCheck, IconPlayerPlay, IconPresentation } from '@tabler/icons-react';
+import { listTeachingPresentations, type PresentationSummary } from '@/lib/presentation-api';
 import { api } from '@/lib/api';
 import { getApiBaseUrl } from '@/lib/api-base';
-import { TeacherPageHeader } from '@/lib/components';
+import { FieldError, TeacherPageHeader } from '@/lib/components';
+import { AgentNavigationIcon, ExploreSpaceNavigationIcon, WorksheetNavigationIcon } from '@/lib/navigation-icons';
 import { SvgAvatar } from '@/components/svg-avatar';
 import styles from './new-classroom.module.css';
 import type { AgentSummary, ClassGroup, ClassSummary, PlatformTokenSummary, WebappSummary, WorksheetSummary } from '@/lib/types';
@@ -36,6 +40,7 @@ const pickerKey = (groupId: string, kind: GroupMaterialKind) => `${groupId}:${ki
 const CLASSROOM_WORKSHEET_KEY = pickerKey('classroom', 'worksheet');
 // ★ 2026-09-25：三件套统一成下拉之后，另外两格也要各自的键（同一条纪律：别在 JSX 里写字面量）。
 const CLASSROOM_AGENT_KEY = pickerKey('classroom', 'agent');
+const CLASSROOM_PRESENTATION_KEY = 'classroom:presentation';
 
 /**
  * 下拉里那个地球（`GroupMaterialPicker` 的 `logo` 走 `<img src>`，喂不了内联 SVG）。
@@ -72,8 +77,9 @@ interface GroupMaterialOption {
  * `clearOnReselect` 让「点已选中的那一项」变成取消选择 —— 与上面两张卡片
  * （智能体、探究网页）的「再点一次取消」**同一套语义**，只是载体从卡片换成了列表项。
  */
-function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, open, onToggle, onPick, allowUnspecified = true, clearOnReselect = false }: {
+function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, open, onToggle, onPick, allowUnspecified = true, clearOnReselect = false, showLabel = true }: {
   label: string;
+  showLabel?: boolean;
   placeholder: string;
   value: string | null | undefined;
   options: GroupMaterialOption[];
@@ -114,7 +120,7 @@ function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, op
   // 容器窄于 150 时它撑破网格而不是让位。`minWidth: 0` 把宽度决定权交回轨道。
   return (
     <div style={{ position: 'relative', minWidth: 0 }}>
-      <div style={{ fontSize: "0.75rem", color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>
+      {showLabel && <div style={{ fontSize: "0.75rem", color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>}
       <button type="button" onClick={onToggle} aria-expanded={open}
         aria-label={`${label}：${currentLabel}`}
         style={{
@@ -222,6 +228,19 @@ function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, op
 
 export default function NewClassroomPage() {
   const router = useRouter();
+  const [presentations, setPresentations] = useState<PresentationSummary[]>([]);
+  const [presentationId, setPresentationId] = useState('');
+  const [presentationsLoading, setPresentationsLoading] = useState(true);
+  const [presentationLoadError, setPresentationLoadError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    void listTeachingPresentations(controller.signal).then(setPresentations).catch(failure => {
+      if (!controller.signal.aborted) setPresentationLoadError((failure as Error).message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setPresentationsLoading(false);
+    });
+    return () => controller.abort();
+  }, []);
   const [title, setTitle] = useState('');
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [classes, setClasses] = useState<ClassSummary[]>([]);
@@ -481,11 +500,11 @@ export default function NewClassroomPage() {
       if (loadingGroups) errors.groupAgents = '班级分组仍在加载，请稍候';
       else if (classGroups.length === 0) errors.groupAgents = '当前班级没有可用分组，请重新选择班级';
       else if (!allDecided) errors.groupAgents = '请为每个小组选择智能体、探究网页与学习单，或都选「不指定」';
-    } else if (!selectedAgentId && !selectedWebappId && !selectedWorksheetId) {
+    } else if (!selectedAgentId && !selectedWebappId && !selectedWorksheetId && !presentationId) {
       // 三件套「至少一项」：AI 智能体 / 探究网页 / 学习单。
       // ⚠️ 这条**只是即时反馈**，服务端 `classroomMaterialError` 才是权威（前端能被绕过）。
       // 两边的判据必须一致 —— 只选网页不选智能体是**合法**的，别在这里拦住提交。
-      errors.material = '请至少选择一项课堂内容：AI 智能体 / 探究网页 / 学习单';
+      errors.material = '请至少选择一项课堂内容：AI 智能体 / 探究网页 / 学习单 / 教学课件';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -545,6 +564,7 @@ export default function NewClassroomPage() {
         }));
         const result = await api.createAdvancedClassroom({
           title: title || undefined,
+          presentationId: presentationId || undefined,
           classId: selectedClassId,
           groupLoginMode,
           groups,
@@ -553,6 +573,7 @@ export default function NewClassroomPage() {
       } else {
         const result = await api.createClassroom({
           title: title || undefined,
+          presentationId: presentationId || undefined,
           classIds: [selectedClassId],
           // 智能体是**选填**（三件套之一）⇒ 没选就发空数组，**不要发 `['']`**：
           // 那会让「没选」在服务端表现为「给了一个空 id」，虽然两边都会过滤掉，
@@ -587,25 +608,27 @@ export default function NewClassroomPage() {
     groupId in groupAgentIds && groupId in groupWebappIds && groupId in groupWorksheetIds;
   const configuredGroupCount = classGroups.filter((group) => hasDecided(group.id)).length;
   const modeLabel = mode === 'standard' ? '标准模式' : mode === 'group' ? '分组模式' : '高级模式';
+  const selectedPresentation = presentations.find(deck => deck.id === presentationId);
+  const groupContentSelected = classGroups.some(group => groupAgentIds[group.id] || groupWebappIds[group.id] || groupWorksheetIds[group.id]);
+  const contentReady = mode === 'advanced'
+    ? classGroups.length > 0 && configuredGroupCount === classGroups.length && Boolean(presentationId || groupContentSelected)
+    : Boolean(selectedAgentId || selectedWebappId || selectedWorksheetId || presentationId);
   const steps = [
-    { label: '课堂信息', complete: Boolean(title.trim()) },
-    { label: '参与班级', complete: Boolean(selectedClassId) },
-    {
-      // 「课堂内容」= 三件套（AI 智能体 / 探究网页 / 学习单），并入这一步、**不加第 4 格**。
-      //
-      // 🔴 完成度判据是「**任一项已选**」，不是「智能体已选」（P2.3 之前是后者）。
-      //    改这一处是有原因的：那条旧判据会把「只选了探究网页」显示成这一步没完成，
-      //    而服务端和提交逻辑都允许这么建 —— 进度条会说谎，教师会以为自己没弄完。
-      //
-      // 高级模式的口径不同：那里不是「任一项」而是「**每组每种材料都做过决定**」
-      //   （`configuredGroupCount` 的判据与提交校验一致）。所以「不指定」也算完成 ——
-      //   每个组都选了「不指定」是**合法**的配置，只要整间课堂还有别的材料。
-      label: '课堂内容',
-      complete: mode === 'advanced'
-        ? classGroups.length > 0 && configuredGroupCount === classGroups.length
-        : Boolean(selectedAgentId) || Boolean(selectedWebappId) || Boolean(selectedWorksheetId),
-    },
+    { label: '课堂信息', id: 'new-classroom-info', complete: Boolean(title.trim()) },
+    { label: '参与班级', id: 'new-classroom-classes', complete: Boolean(selectedClassId) },
+    { label: '课堂内容', id: 'new-classroom-content', complete: contentReady },
   ];
+  const firstIncomplete = steps.findIndex(step => !step.complete);
+  const summaryItems = [
+    ...(mode === 'advanced'
+      ? (classGroups.length ? [`${configuredGroupCount}/${classGroups.length} 个小组已决定`] : [])
+      : [
+          selectedWorksheet && `学习单：${selectedWorksheet.title}`,
+          selectedWebapp && `探究空间：${selectedWebapp.name}`,
+          selectedAgent && `智能学伴：${selectedAgent.name}`,
+        ]),
+    selectedPresentation && `教学课件：${selectedPresentation.name}`,
+  ].filter(Boolean);
 
   /**
    * 「学习单只拿到了一部分」的如实告知。
@@ -628,21 +651,13 @@ export default function NewClassroomPage() {
       <TeacherPageHeader title="创建新课堂" description="填写课堂信息、选择参与班级，至少添加一项课堂内容。" />
 
       <div className={styles.form}>
-        <div className="new-classroom-steps" aria-label="课堂创建进度">
-          {steps.map((step, index) => (
-            <div key={step.label} className={step.complete ? 'is-complete' : ''}>
-              <span>{step.complete ? (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12" /></svg>
-              ) : index + 1}</span>
-              <strong>{step.label}</strong>
-            </div>
-          ))}
-        </div>
-
+        <div className={styles.fields}>
         {/* 课堂标题 */}
-        <div className={styles.section}>
-          <label htmlFor="classroom-title" className={styles.sectionHeading}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></svg>
+        <section id="new-classroom-info" className={styles.section} aria-labelledby="new-classroom-info-heading">
+          <h2 id="new-classroom-info-heading" className={styles.majorHeading}>
+            <span className={styles.sectionIcon}><ParticipationIcon kind="standard" /></span>课堂信息
+          </h2>
+          <label htmlFor="classroom-title" className={styles.fieldLabel}>
             课堂标题
             <span className="required-field-mark">必填</span>
           </label>
@@ -655,52 +670,48 @@ export default function NewClassroomPage() {
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
             {fieldErrors.title}
           </div>}
-        </div>
 
-        {/* 选择参与模式 */}
-        <div className={styles.section}>
-          <div className={styles.sectionHeading}>
-            <ParticipationIcon kind="group" />
-            选择参与模式
-          </div>
-          <div className="new-classroom-mode-grid" role="group" aria-label="课堂参与模式">
-            {[
-              { id: 'standard' as CreateMode, label: '标准模式', desc: '选择姓名加入，独立学习与对话' },
-              { id: 'group' as CreateMode, label: '分组模式', desc: '按小组参与，共享学习与对话' },
-              { id: 'advanced' as CreateMode, label: '高级模式', desc: '按小组分别配置内容与学伴' },
-            ].map(m => (
-              <button key={m.id} type="button" onClick={() => handleModeChange(m.id)} aria-pressed={mode === m.id}
-                className={`new-classroom-mode-card ${styles.modeCard}`}>
-                <span className={styles.modeTop}>
-                  <span className={styles.modeIcon}><ParticipationIcon kind={m.id} /></span>
-                  <strong>{m.label}</strong>
-                  <span className={styles.selectionMark} aria-hidden="true">{mode === m.id && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="m5 12 4 4L19 6" /></svg>}</span>
-                </span>
-                <span className={styles.modeDescription}>{m.desc}</span>
-              </button>
-            ))}
-          </div>
-          {mode !== 'standard' && (
-            <div className={styles.loginRow}>
-              <span>学生登录方式</span>
-              <div role="group" aria-label="学生登录方式" className={styles.loginSwitch}>
-                <button type="button" aria-pressed={groupLoginMode === 'group'} onClick={() => setGroupLoginMode('group')}>小组登录</button>
-                <button type="button" aria-pressed={groupLoginMode === 'member'} onClick={() => setGroupLoginMode('member')}>组员登录</button>
-              </div>
+          {/* 选择参与模式 */}
+          <div className={styles.modeField}>
+            <div className={styles.fieldLabel}>
+              选择参与模式
             </div>
-          )}
-        </div>
-
-        {/* 选择班级 */}
-        <div ref={classSectionRef} className={styles.section}>
-          <div className={styles.sectionHeading}>
-            <ParticipationIcon kind="class" />
-            选择班级
-            <span className="required-field-mark">必填</span>
+            <div className="new-classroom-mode-grid" role="group" aria-label="课堂参与模式">
+              {[
+                { id: 'standard' as CreateMode, label: '标准模式', desc: '选择姓名加入，独立学习与对话' },
+                { id: 'group' as CreateMode, label: '分组模式', desc: '按小组参与，共享学习与对话' },
+                { id: 'advanced' as CreateMode, label: '高级模式', desc: '按小组分别配置内容与学伴' },
+              ].map(m => (
+                <button key={m.id} type="button" onClick={() => handleModeChange(m.id)} aria-pressed={mode === m.id}
+                  className={`new-classroom-mode-card ${styles.modeCard}`}>
+                  <span className={styles.modeTop}>
+                    <span className={styles.modeIcon}><ParticipationIcon kind={m.id} /></span>
+                    <strong>{m.label}</strong>
+                    <span className={styles.selectionMark} aria-hidden="true">{mode === m.id && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="m5 12 4 4L19 6" /></svg>}</span>
+                  </span>
+                  <span className={styles.modeDescription}>{m.desc}</span>
+                </button>
+              ))}
+            </div>
             {mode !== 'standard' && (
-              <span style={{ fontSize: "0.75rem", color: 'var(--text-muted)', fontWeight: 400, marginLeft: 4 }}>当前模式需选择已分组班级</span>
+              <div className={styles.loginRow}>
+                <span>学生登录方式</span>
+                <div role="group" aria-label="学生登录方式" className={styles.loginSwitch}>
+                  <button type="button" aria-pressed={groupLoginMode === 'group'} onClick={() => setGroupLoginMode('group')}>小组登录</button>
+                  <button type="button" aria-pressed={groupLoginMode === 'member'} onClick={() => setGroupLoginMode('member')}>组员登录</button>
+                </div>
+              </div>
             )}
           </div>
+        </section>
+
+        {/* 选择班级 */}
+        <section id="new-classroom-classes" ref={classSectionRef} className={styles.section} aria-labelledby="new-classroom-classes-heading">
+          <h2 id="new-classroom-classes-heading" className={styles.majorHeading}>
+            <span className={styles.sectionIcon}><ParticipationIcon kind="class" /></span>参与班级
+            <span className="required-field-mark">必填</span>
+          </h2>
+          {mode !== 'standard' && <p className={styles.sectionNote}>当前模式需选择已分组班级</p>}
           {loadingOptions ? (
             <div className="new-classroom-loading" role="status">正在加载班级与智能体...</div>
           ) : classes.length === 0 ? (
@@ -716,24 +727,14 @@ export default function NewClassroomPage() {
                 return (
                   <button type="button" key={c.id} onClick={() => selectClass(c.id)} disabled={isDisabled}
                     aria-pressed={isSelected}
-                    className={styles.classCard}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10,
-                      padding: '12px 14px', borderRadius: 10, userSelect: 'none',
-                      border: `1.5px solid ${fieldErrors.class ? '#a85d5d' : isSelected ? 'var(--primary)' : '#e2e8f0'}`,
-                      background: isSelected ? 'var(--primary-tint)' : 'white',
-                      cursor: isDisabled ? 'not-allowed' : 'pointer',
-                      opacity: isDisabled ? 0.5 : 1,
-                      fontSize: "0.875rem",
-                      transition: 'all 0.12s', textAlign: 'left', fontFamily: 'inherit',
-                    }}>
+                    className={styles.classCard} data-invalid={Boolean(fieldErrors.class) || undefined}>
                     <span className={styles.classIcon}>
                       {c.avatarId != null && classAvatars[c.avatarId]
-                        ? <SvgAvatar svg={classAvatars[c.avatarId]} size={38} fallback={c.name[0]} />
+                        ? <SvgAvatar svg={classAvatars[c.avatarId]} size={34} fallback={c.name[0]} />
                         : <ParticipationIcon kind="class" />}
                     </span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: "0.875rem", fontWeight: 600, color: '#0f172a' }}>{c.name}</div>
+                    <div className={styles.classDetails}>
+                      <div className={styles.className}>{c.name}</div>
                       <div className={styles.classMeta}>
                         <span>{c._count?.students || 0} 名学生</span>
                         {hasGroups && (
@@ -744,13 +745,8 @@ export default function NewClassroomPage() {
                         )}
                       </div>
                     </div>
-                    {isDisabled ? (
-                      <span style={{ fontSize: "0.75rem", padding: '1px 8px', borderRadius: 8, background: '#f5ecdd', color: '#b45309', fontWeight: 500, flexShrink: 0 }}>仅限标准模式</span>
-                    ) : hasGroups ? (
-                      <span style={{ fontSize: "0.75rem", padding: '1px 8px', borderRadius: 8, background: '#f5f3ff', color: '#7c3aed', fontWeight: 500, flexShrink: 0 }}>已分组</span>
-                    ) : (
-                      <span style={{ fontSize: "0.75rem", padding: '1px 8px', borderRadius: 8, background: '#f1f5f9', color: 'var(--text-muted)', fontWeight: 500, flexShrink: 0 }}>无分组</span>
-                    )}
+                    {isDisabled && <span className={styles.classRestriction}>仅限标准模式</span>}
+                    {isSelected && <IconCheck className={styles.classCheck} size={17} stroke={2} aria-hidden="true" />}
                   </button>
                 );
               })}
@@ -761,8 +757,15 @@ export default function NewClassroomPage() {
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
             {fieldErrors.class}
           </div>}
-        </div>
+        </section>
 
+        <section id="new-classroom-content" className={styles.content} aria-labelledby="new-classroom-content-heading">
+          <header className={styles.contentHeading}>
+            <h2 id="new-classroom-content-heading" className={styles.majorHeading}>
+              <span className={styles.sectionIcon}><IconPresentation size={19} stroke={1.7} aria-hidden="true" /></span>课堂内容
+            </h2>
+            <span>至少选一项</span>
+          </header>
         {/* 高级模式：每个小组各自选三件套（智能体 / 探究网页 / 学习单，每种材料各一格）。
             ⚠️ 这一块**替代了**下面那两块课堂级的「关联探究网页」「关联学习单」——
             高级模式下它们的权威来源是每组一份，见 `mode !== 'advanced'` 那个条件上的注释。 */}
@@ -908,6 +911,7 @@ export default function NewClassroomPage() {
           <div onClick={() => setOpenDropdownKey(null)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 40 }} />
         )}
 
+        <div className={styles.contentGrid}>
         {/* 关联学习单（可选）—— **课堂级**的学习单，只属于标准 / 分组模式。
             与「探究空间」逐条同构，包括 `mode !== 'advanced'` 那条：高级模式下
             学习单的权威来源是**每组一份**，服务端在那个分支里同样不写课堂级这一行
@@ -925,11 +929,10 @@ export default function NewClassroomPage() {
             而「先选了、又想改成不关联」（`worksheetIds: []`）这个表单本身支持的状态在界面上
             不可达。上面那两张卡片早就是「再点一次取消」，这一格是同一套语义的第三个载体。 */}
         {mode !== 'advanced' && (
-        <div className={styles.section}>
+        <div className={styles.materialField}>
           <div className={styles.sectionHeading}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="8" y1="13" x2="16" y2="13" /><line x1="8" y1="17" x2="13" y2="17" /></svg>
+            <WorksheetNavigationIcon size={18} />
             学习单
-            <span style={{ fontSize: "0.75rem", fontWeight: 500, color: 'var(--text-muted)' }}>选填 · 单选</span>
           </div>
           {/* ★ 2026-09-25：三句话收成一句 —— 教师说「整个页面高度有点大」，
               而「只关联一份」已经由**下拉是单选的**这件事本身说清楚了。 */}
@@ -955,6 +958,7 @@ export default function NewClassroomPage() {
                 value={selectedWorksheetId || undefined}
                 options={worksheets.map(w => ({ id: w.id, name: w.title }))}
                 emptyHint="还没有学习单，可以先在「学习单」里创建"
+                showLabel={false}
                 allowUnspecified={false}
                 // 再点一次已选中的那份 = 取消关联（`onPick(null)` ⇒ `''`）。见上面那段注释：
                 // 没有它，这一格没有任何清空路径。
@@ -990,11 +994,10 @@ export default function NewClassroomPage() {
             ⚠️ `webappSectionRef` 因此只在非高级模式下存在：高级模式下提交校验里那条
             滚动兜底会落到 `agentSectionRef`（那个模式里挂的是每组材料那一块）。 */}
         {mode !== 'advanced' && (
-        <div ref={webappSectionRef} className={styles.section}>
+        <div ref={webappSectionRef} className={styles.materialField}>
           <div className={styles.sectionHeading}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><line x1="3" y1="12" x2="21" y2="12" /><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z" /></svg>
+            <ExploreSpaceNavigationIcon size={18} />
             探究空间
-            <span style={{ fontSize: "0.75rem", fontWeight: 500, color: 'var(--text-muted)' }}>选填 · 单选</span>
           </div>
           <div style={{ fontSize: "0.75rem", color: 'var(--text-secondary)', marginBottom: 12 }}>
             选择一个网页，供学生在「探究空间」中使用。
@@ -1026,6 +1029,7 @@ export default function NewClassroomPage() {
               open={openDropdownKey === CLASSROOM_WEBAPP_KEY}
               onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_WEBAPP_KEY ? null : CLASSROOM_WEBAPP_KEY)}
               onPick={(id) => { setSelectedWebappId(id ?? ''); clearError('material'); }}
+              showLabel={false}
               allowUnspecified={false}
               clearOnReselect
             />
@@ -1040,13 +1044,12 @@ export default function NewClassroomPage() {
             ⇒ 三块现在是**同一个控件**（`GroupMaterialPicker`：扁平下拉 + 自绘箭头 +
               点已选中项取消），语义也一致（都是单选、都能取消）。 */}
         {mode !== 'advanced' && (
-          <div ref={agentSectionRef} className={styles.section}>
+          <div ref={agentSectionRef} className={styles.materialField}>
             <div className={styles.sectionHeading}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 12h6" /><path d="M12 9v6" /></svg>
+              <AgentNavigationIcon size={18} />
               智能学伴
               {/* 三件套（AI 智能体 / 探究网页 / 学习单）每一项都是选填，至少一项即可 ——
                   这里从前写的是「必填」，与实际规则不符：只挂一个探究网页也能建课堂。 */}
-              <span style={{ fontSize: "0.75rem", fontWeight: 500, color: 'var(--text-muted)' }}>选填 · 学习模块任选其一</span>
             </div>
             <GroupMaterialPicker
               label="对话智能体"
@@ -1066,6 +1069,7 @@ export default function NewClassroomPage() {
               }}
               // 与学习单那一格同款：**不给「不指定」项**（三件套任选其一，不该有第三个状态），
               // 但要保留「点已选中项取消」的能力，否则选错一次只能刷新整个页面。
+              showLabel={false}
               allowUnspecified={false}
               clearOnReselect
             />
@@ -1076,6 +1080,35 @@ export default function NewClassroomPage() {
             </div>}
           </div>
         )}
+
+        <div className={styles.materialField}>
+          <div className={styles.sectionHeading}>
+            <IconPresentation size={18} stroke={1.7} aria-hidden="true" />
+            教学课件
+          </div>
+          {presentationLoadError ? <FieldError message={presentationLoadError} />
+            : presentationsLoading ? <p className={styles.presentationHint} role="status">正在加载教学课件…</p>
+            : presentations.length > 0 ? <GroupMaterialPicker
+              label="放映课件"
+              placeholder="选择教学课件"
+              value={presentationId || undefined}
+              options={presentations}
+              emptyHint="还没有教学课件"
+              showLabel={false}
+              allowUnspecified={false}
+              clearOnReselect
+              open={openDropdownKey === CLASSROOM_PRESENTATION_KEY}
+              onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_PRESENTATION_KEY ? null : CLASSROOM_PRESENTATION_KEY)}
+              onPick={id => {
+                setPresentationId(id ?? '');
+                clearError('material');
+                setOpenDropdownKey(null);
+              }}
+            /> : <p className={styles.presentationHint}>还没有课件，<Link href="/teacher/presentations/">前往教学课件导入</Link>。</p>}
+        </div>
+
+        </div>
+        </section>
 
         {/* 三件套「至少一项」的横幅。
             它跨了「AI 智能体」「探究网页」「学习单」三块，所以不能挂在其中任何一块的错误位上
@@ -1095,50 +1128,55 @@ export default function NewClassroomPage() {
           {fieldErrors.submit}
         </div>}
 
-        {/* 操作按钮 */}
-        <div className="new-classroom-actions">
-          <div className="new-classroom-summary" aria-live="polite">
-            <strong>{title.trim() || '尚未填写课堂标题'}</strong>
-            <span>
-              {modeLabel} · {selectedClass?.name || '未选班级'} · {mode === 'advanced'
-                ? `${configuredGroupCount}/${classGroups.length} 个小组已决定`
-                : selectedAgent?.name || '未选智能学伴'}
-              {/* 高级模式的三件套都是**每组一份**，汇总在每行自己的三个下拉里（以及上面那句
-                  「N/M 个小组已决定」）。这里只报课堂级那两个 —— 否则摘要会把 `selectedWebapp`
-                  / `selectedWorksheet` 说成「这个课堂用的」，而它们在高级模式下**根本不生效**。
-                  文案用「已决定」而不是「已配置」：选了「不指定」也是决定，也是完成。
-                  ⚠️ 顺带记下一条**既有**的小别扭（本次不动它）：标准 / 分组模式下若只选了网页或
-                  学习单，前半句仍会显示「未选智能体」——它字面为真，且后面两截会把真实选择补齐，
-                  所以整句读完不会误导；改它属于改这一段既有文案，不在本任务范围内。 */}
-              {mode !== 'advanced' && selectedWebapp ? ` · 探究空间：${selectedWebapp.name}` : ''}
-              {mode !== 'advanced' && selectedWorksheet ? ` · 学习单：${selectedWorksheet.title}` : ''}
-            </span>
-          </div>
-          <div className="new-classroom-action-buttons">
-            <button className="btn btn-secondary" onClick={() => router.push('/teacher')}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" /></svg>
-              取消
-            </button>
-            <button className="btn btn-primary btn-lg" onClick={handleCreate}
-              disabled={saving || loadingOptions || (mode === 'advanced' && loadingGroups)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              {saving ? (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ animation: 'spin 1s linear infinite' }}>
-                    <line x1="12" y1="2" x2="12" y2="6" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="4.93" y1="4.93" x2="7.76" y2="7.76" /><line x1="16.24" y1="16.24" x2="19.07" y2="19.07" /><line x1="2" y1="12" x2="6" y2="12" /><line x1="18" y1="12" x2="22" y2="12" /><line x1="4.93" y1="19.07" x2="7.76" y2="16.24" /><line x1="16.24" y1="7.76" x2="19.07" y2="4.93" />
-                  </svg>
-                  创建中...
-                </>
-              ) : (
-                <>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polygon points="5 3 19 12 5 21 5 3" /></svg>
-                  发起课堂
-                </>
-              )}
-            </button>
-          </div>
         </div>
+
+        <aside className={styles.sidebar} aria-label="发起前确认">
+          <div className={styles.checklist}>
+            <h2>发起前确认</h2>
+            <nav aria-label="课堂创建进度">
+              {steps.map((step, index) => (
+                <a key={step.id} href={`#${step.id}`} data-complete={step.complete || undefined}
+                  aria-current={firstIncomplete === index ? 'step' : undefined}>
+                  <span aria-hidden="true">{step.complete ? <IconCheck size={14} stroke={2.4} /> : index + 1}</span>
+                  {step.label}
+                </a>
+              ))}
+            </nav>
+          </div>
+          <div className={`new-classroom-actions ${styles.actions}`}>
+            <div className="new-classroom-summary" aria-live="polite">
+              <strong>{title.trim() || '尚未填写课堂标题'}</strong>
+              <span>{modeLabel}{selectedClass ? ` · ${selectedClass.name}` : ' · 未选班级'}</span>
+              {summaryItems.length > 0 && <ul className={styles.summaryItems}>
+                {summaryItems.map(item => <li key={String(item)} title={String(item)}>{item}</li>)}
+              </ul>}
+            </div>
+            <div className="new-classroom-action-buttons">
+              <button className="btn btn-secondary" onClick={() => router.push('/teacher')}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <IconArrowLeft size={16} stroke={1.8} aria-hidden="true" />
+                取消
+              </button>
+              <button className="btn btn-primary btn-lg" onClick={handleCreate}
+                disabled={saving || loadingOptions || (mode === 'advanced' && loadingGroups)}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {saving ? (
+                  <>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ animation: 'spin 1s linear infinite' }}>
+                      <line x1="12" y1="2" x2="12" y2="6" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="4.93" y1="4.93" x2="7.76" y2="7.76" /><line x1="16.24" y1="16.24" x2="19.07" y2="19.07" /><line x1="2" y1="12" x2="6" y2="12" /><line x1="18" y1="12" x2="22" y2="12" /><line x1="4.93" y1="19.07" x2="7.76" y2="16.24" /><line x1="16.24" y1="7.76" x2="19.07" y2="4.93" />
+                    </svg>
+                    创建中...
+                  </>
+                ) : (
+                  <>
+                    <IconPlayerPlay size={17} stroke={1.8} aria-hidden="true" />
+                    发起课堂
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   );

@@ -485,6 +485,50 @@ test('保存设置：只有一条关联时不动它（阴性对照 —— 别把
   assert.deepEqual(links.map(link => link.webappId), [webapps[1].id], '唯一的那条关联必须原样留着');
 });
 
+test('保存设置：不选用可清空学伴和网页，固定学习单仍保留', async (t) => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const { cls, agent, webapps } = await seed(db.prisma, 2);
+  const [worksheet] = await seedWorksheets(db.prisma, 1);
+  const server = await startServer(t, db.prisma);
+  const classroom = await seedLegacyMultiWebappClassroom(db.prisma, cls.id, webapps.map(webapp => webapp.id));
+  const where = { classroomId: classroom.id };
+  await db.prisma.classroomAgent.create({ data: { ...where, agentId: agent.id } });
+  await db.prisma.classroomWorksheet.create({ data: { ...where, worksheetId: worksheet.id } });
+
+  const settings = `/api/classroom/${classroom.id}/settings`;
+  const invalid = await server.put(settings, { agentId: null, webappId: 'missing' });
+  assert.equal(invalid.status, 400);
+  assert.equal(await db.prisma.classroomAgent.count({ where }), 1);
+  const cleared = await server.put(settings, { agentId: null, webappId: null });
+  assert.equal(cleared.status, 200);
+  assert.equal(await db.prisma.classroomAgent.count({ where }), 0);
+  assert.equal(await db.prisma.classroomWebapp.count({ where }), 0);
+  assert.equal(await db.prisma.classroomWorksheet.count({ where }), 1);
+  assert.equal((await server.put(settings, { agentId: null, webappId: null })).status, 200);
+});
+
+test('高级课堂：仅清空指定组的学伴和网页，学伴附加项一起清空', async (t) => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const { agent, webapps } = await seed(db.prisma, 1);
+  const classroom = await db.prisma.classroom.create({ data: { mode: 'advanced' } });
+  const first = await db.prisma.classroomGroup.create({ data: { classroomId: classroom.id, name: '第一组' } });
+  const second = await db.prisma.classroomGroup.create({ data: { classroomId: classroom.id, name: '第二组' } });
+  await db.prisma.classroomGroupMaterial.createMany({ data: [
+    { groupId: first.id, kind: 'agent-2', targetId: agent.id },
+    { groupId: first.id, kind: 'webapp', targetId: webapps[0].id },
+    { groupId: second.id, kind: 'agent', targetId: agent.id },
+  ] });
+  const server = await startServer(t, db.prisma);
+  const cleared = await server.put(`/api/classroom/${classroom.id}/settings`, {
+    groups: [{ id: first.id, agentId: null, webappId: null }],
+  });
+  assert.equal(cleared.status, 200);
+  assert.equal(await db.prisma.classroomGroupMaterial.count({ where: { groupId: first.id } }), 0);
+  assert.equal(await db.prisma.classroomGroupMaterial.count({ where: { groupId: second.id } }), 1);
+});
+
 test('保存设置：冻结字段显式拒绝，名称和关联全部保留', async (t) => {
   const db = await openTempDb();
   t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });

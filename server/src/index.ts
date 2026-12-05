@@ -43,6 +43,7 @@ import { maintenanceGate, maintenanceBusy, trackDataTask } from './services/data
 import { recoverInterruptedMaintenance } from './services/full-backup.js';
 import { upgradeDatabase } from './services/database-upgrade.js';
 import { protectSvgAsset } from './services/svg-sanitizer.js';
+import { presentationRoutes } from './routes/presentations.js';
 import { worksheetAccessGate, worksheetRoutes } from './routes/worksheets.js';
 import { createCameraWebappHost, resolveWebappPort, startWebappHost, webappsRoot } from './services/webapp-host.js';
 
@@ -232,6 +233,7 @@ async function main() {
   app.use('/api/platform-tokens', requireTeacher, platformTokenRoutes);
   app.use('/api/speech', requireTeacher, speechRoutes);
   app.use('/api/classes', requireTeacher, classRoutes);
+  app.use('/api/presentations', requireTeacher, presentationRoutes(dataRoot));
   app.use('/api/classroom', classroomAccessGate, classroomRoutes);
   app.use('/api/export', requireTeacher, exportRoutes);
   app.use('/api/settings', settingsRoutes);

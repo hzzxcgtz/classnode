@@ -34,6 +34,8 @@ import { AnnotationClassroomContext } from './annotation-storage';
 import { ClassroomImagePreview } from './image-preview';
 import { ConversationSpeechPreview, ConversationReadButton } from './conversation-speech';
 import previewStyles from './fullscreen-preview.module.css';
+import { PresentationPlayer } from './presentation-player';
+import presentationStyles from './presentations.module.css';
 import { MatrixOverlay, type WorksheetWorkspaceEntry } from './matrix-overlay';
 import { WorksheetDrawer, type WorksheetDrawerEntry } from './worksheet-drawer';
 import { clearConfirmText, participantOverview } from './worksheet-drawer-state';
@@ -2585,15 +2587,15 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
           </div>
         </div>
           </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <a className="btn btn-secondary" href={`/teacher/settings/?tab=shield&section=records&classroomId=${encodeURIComponent(classroom.id)}`}>拦截记录</a>
+        <div className={presentationStyles.boardActions}>
+          {classroom.presentationId && <PresentationPlayer key={`${classroom.id}:${classroom.presentationId}`} classroomId={classroom.id} presentationId={classroom.presentationId} />}
           {classroom.status !== 'ended' && (
             <>
-              <button className="btn btn-primary btn-lg" onClick={() => {
+              <button type="button" className="btn btn-secondary" onClick={() => {
                 fetch(`${getApiBaseUrl()}/api/server-info`, { credentials: 'include' }).then(r => r.json()).then(d => {
                       setStudentUrl(d.studentUrl || '');
                 }).catch(() => {}).finally(() => setCodeScreenKey(k => k + 1));
-              }} style={{ fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: 6 }}>
+              }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" />
                 </svg>

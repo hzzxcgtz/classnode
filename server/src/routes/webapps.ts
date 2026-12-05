@@ -7,7 +7,7 @@ import path from 'path';
 import os from 'os';
 import fs from 'fs';
 import crypto from 'crypto';
-import { safeExtractZip } from '../services/upload-security.js';
+import { decodeUploadName, safeExtractZip } from '../services/upload-security.js';
 import { ArchiveError, archiveKindOf, safeExtractArchive } from '../services/archive-extract.js';
 import { scanExternalDeps, type WebappSourceFile } from '../services/webapp-external-deps.js';
 import { scanMissingLocalRefs } from '../services/webapp-local-refs.js';
@@ -385,17 +385,6 @@ function discardUploads(files: CollectedUploads): void {
     if (!file) continue;
     try { fs.unlinkSync(file.path); } catch {}
   }
-}
-
-/**
- * multipart 的 filename 默认按 latin1 解码，中文名会变成乱码。
- * 只在出现非 ASCII 字符时尝试按 UTF-8 重新解释，并用往返校验确认（含 U+FFFD 就放弃原值）。
- */
-function decodeUploadName(raw: string): string {
-  if (!/[^\x00-\x7F]/.test(raw)) return raw;
-  if ([...raw].some(ch => ch.charCodeAt(0) > 0xff)) return raw;
-  const reinterpreted = Buffer.from(raw, 'latin1').toString('utf8');
-  return reinterpreted.includes('�') ? raw : reinterpreted;
 }
 
 class UploadRejected extends Error {}

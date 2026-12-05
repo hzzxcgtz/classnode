@@ -1,5 +1,6 @@
 'use client';
 
+import { IconPresentation } from '@tabler/icons-react';
 import { SettingsNavigation, isSettingsPath } from './settings/settings-navigation';
 import { IconSettings } from '@tabler/icons-react';
 import { useRouter, usePathname } from 'next/navigation';
@@ -34,6 +35,7 @@ const navItems = [
   // 见 `webapps/page.tsx` 的副标题注释：这一页的两个词还没统一，别把它读成漏改。
   { path: '/teacher/webapps', label: '探究空间', icon: 'explore' },
   { path: '/teacher/agents', label: 'AI智能体', icon: 'bot' },
+  { path: '/teacher/presentations', label: '教学课件', icon: 'presentation' },
   { path: '/teacher/classes', label: '班级管理', icon: 'users' },
   { path: '/teacher', label: '课堂管理', icon: 'dashboard' },
   { path: '/teacher/history', label: '数据管理', icon: 'clock' },
@@ -551,6 +553,7 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
                     <rect x="14" y="14" width="7" height="7" rx="1" />
                   </svg>
                 )}
+                {item.icon === 'presentation' && <IconPresentation size={iconSize} stroke={1.5} />}
                 {item.icon === 'bot' && (
                   <AgentNavigationIcon size={iconSize} strokeWidth={1.5} />
                 )}

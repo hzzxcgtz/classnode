@@ -1,3 +1,4 @@
+import { findPresentation, legacyClassroomPresentation, presentationIdPattern, withPresentationMutation } from '../services/presentation-library.js';
 import { randomUUID } from 'node:crypto';
 import { withDataMaintenance } from '../services/data-maintenance.js';
 import { clearClassroomSocketData } from '../socket/index.js';
@@ -379,7 +380,7 @@ function classroomMaterialError(counts: ClassroomMaterialCounts): string | null 
   const kinds = Object.keys(CLASSROOM_MATERIAL_LABELS) as (keyof typeof CLASSROOM_MATERIAL_LABELS)[];
   const total = kinds.reduce((sum, kind) => sum + Math.max(0, counts[kind] || 0), 0);
   if (total > 0) return null;
-  return `课堂至少要有一项内容：${Object.values(CLASSROOM_MATERIAL_LABELS).join(' / ')}（三项都不是必填，选其中任意一项即可）`;
+  return `课堂至少要有一项内容：${Object.values(CLASSROOM_MATERIAL_LABELS).join(' / ')} / 教学课件`;
 }
 
 /**
@@ -465,10 +466,24 @@ async function validCompanionPool(prisma: PrismaClient, ids: string[]) {
 }
 
 // 创建课堂（标准模式）
+async function classroomPresentationId(classroom: { id: string; presentationId: string | null; presentationBindingSet: boolean }) {
+  if (classroom.presentationBindingSet || classroom.presentationId) return classroom.presentationId;
+  return legacyClassroomPresentation(classroom.id).catch(() => null);
+}
+
+async function withBoundPresentation<T>(id: string | null, create: () => Promise<T>): Promise<T | null> {
+  if (!id) return create();
+  return withPresentationMutation(id, async () => await findPresentation(id) ? create() : null);
+}
+
 router.post('/create', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
-    const { title, classIds, agentIds, mode = 'standard', webappIds, worksheetIds, groupLoginMode } = req.body;
+    const { title, classIds, agentIds, mode = 'standard', webappIds, worksheetIds, groupLoginMode, presentationId: requestedPresentationId } = req.body;
+    if (requestedPresentationId != null && (typeof requestedPresentationId !== 'string' || !presentationIdPattern.test(requestedPresentationId))) {
+      return res.status(400).json({ error: '所选教学课件无效' });
+    }
+    const presentationId: string | null = requestedPresentationId ?? null;
 
     // ① 参与班级 —— **不属于三件套**。它是学生名册的来源，仍然必填。
     //    与三件套**分开报错**：从前合在一句「请选择班级和智能体」里，只缺班级的教师
@@ -499,19 +514,21 @@ router.post('/create', async (req, res) => {
     //    🔴 学习单数的是**课堂级的那一份**（0 或 1）：这个模式下全班共用一套材料，
     //    权威来源就是 `ClassroomWorksheet`（规格 §4 / §5.2）。高级模式那处**数法不同**
     //    （数真的配了的组级学习单数），见 `/create-advanced`。两处不能互相抄。
-    const materialError = classroomMaterialError({
+    const materialError = presentationId ? null : classroomMaterialError({
       agent: uniqueAgentIds.length,
       webapp: webapp.id ? 1 : 0,
       worksheet: worksheet.id ? 1 : 0,
     });
     if (materialError) return res.status(400).json({ error: materialError });
 
-    const classroom = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const classroom = await withBoundPresentation(presentationId, () => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const code = await generateUniqueClassroomCode(tx);
       const created = await tx.classroom.create({
       data: {
         code,
         title: title || null,
+        presentationId,
+        presentationBindingSet: true,
         mode,
         groupLoginMode: mode === 'group' && groupLoginMode === 'member' ? 'member' : 'group',
         webappThumbnailWidth: DEFAULT_WEBAPP_CAPTURE.width,
@@ -589,7 +606,8 @@ router.post('/create', async (req, res) => {
       }
       if (created.groupLoginMode === 'member') await provisionGroupMembers(tx, created.id);
       return created;
-    });
+    }));
+    if (!classroom) return res.status(400).json({ error: '所选教学课件已不存在，请重新选择' });
 
     res.json(classroom);
   } catch (error) {
@@ -602,7 +620,11 @@ router.post('/create', async (req, res) => {
 router.post('/create-advanced', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
-    const { title, classId, groups, webappIds, worksheetIds, groupLoginMode } = req.body;
+    const { title, classId, groups, webappIds, worksheetIds, groupLoginMode, presentationId: requestedPresentationId } = req.body;
+    if (requestedPresentationId != null && (typeof requestedPresentationId !== 'string' || !presentationIdPattern.test(requestedPresentationId))) {
+      return res.status(400).json({ error: '所选教学课件无效' });
+    }
+    const presentationId: string | null = requestedPresentationId ?? null;
 
     if (!classId || !groups?.length) {
       return res.status(400).json({ error: '请选择班级和分组' });
@@ -697,18 +719,20 @@ router.post('/create-advanced', async (req, res) => {
     // 判据是「真的配了的材料数」，所以只数会落库的那些：**每组的**智能体 / 网页 / 学习单。
     // 🔴 `worksheet` 这一格**必须**是 `filter(...).length`，**不能用组的数量冒充** ——
     // 那正好会让上面那种「三件套全空」的课堂建出来（规格 §5.2）。
-    const materialError = classroomMaterialError({
+    const materialError = presentationId ? null : classroomMaterialError({
       agent: normalizedGroups.filter((group) => group.agentId).length,
       webapp: normalizedGroups.filter((group) => group.webappId).length,
       worksheet: normalizedGroups.filter((group) => group.worksheetId).length,
     });
     if (materialError) return res.status(400).json({ error: materialError });
 
-    const classroom = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const classroom = await withBoundPresentation(presentationId, () => prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const created = await tx.classroom.create({
         data: {
         code: await generateUniqueClassroomCode(tx),
         title: title || null,
+        presentationId,
+        presentationBindingSet: true,
         mode: 'advanced',
         groupLoginMode: groupLoginMode === 'member' ? 'member' : 'group',
         webappThumbnailWidth: DEFAULT_WEBAPP_CAPTURE.width,
@@ -777,7 +801,8 @@ router.post('/create-advanced', async (req, res) => {
         classes: { include: { class: { include: { students: true } } } },
       },
       });
-    });
+    }));
+    if (!classroom) return res.status(400).json({ error: '所选教学课件已不存在，请重新选择' });
 
     res.json(classroom);
   } catch (error) {
@@ -845,6 +870,7 @@ router.get('/active', async (req, res) => {
     // 得不偿失 —— 口径分叉（比如排序不同）会让「管理页显示的那个」与「学生打开的那个」不是同一个。
     res.json(await Promise.all(classrooms.map(async classroom => ({
       ...classroom,
+      presentationId: await classroomPresentationId(classroom),
       groups: classroom.groups.map(({ materials: _materials, ...group }) => ({
         ...group,
         ...(groupMaterialViews.get(group.id) ?? EMPTY_GROUP_MATERIAL_VIEW),
@@ -1068,6 +1094,7 @@ router.get('/:id', async (req, res) => {
     const groupMaterialViews = await resolveGroupMaterialViews(prisma, classroom.groups);
     res.json({
       ...classroom,
+      presentationId: await classroomPresentationId(classroom),
       groups: classroom.groups.map(({ materials: _materials, ...group }) => ({
         ...group,
         ...(groupMaterialViews.get(group.id) ?? EMPTY_GROUP_MATERIAL_VIEW),
@@ -1423,11 +1450,16 @@ router.put('/:id/settings', async (req, res) => {
   try {
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SettingsError('课堂设置参数无效');
-    const allowed = new Set(['title', 'agentId', 'webappId', 'groups']);
+    const allowed = new Set(['title', 'agentId', 'webappId', 'groups', 'presentationId']);
     if (Object.keys(body).some(key => !allowed.has(key))) throw new SettingsError('学习单、班级和课堂模式创建后不可更改');
     if (body.title !== undefined && typeof body.title !== 'string') throw new SettingsError('课堂名称参数无效');
+    const presentationId: unknown = body.presentationId;
+    if (presentationId !== undefined && presentationId !== null &&
+        (typeof presentationId !== 'string' || !presentationIdPattern.test(presentationId))) {
+      throw new SettingsError('请选择有效的教学课件');
+    }
     const prisma: PrismaClient = req.app.get('prisma');
-    const changed = await prisma.$transaction(async (tx) => {
+    const changed = await withBoundPresentation(presentationId ?? null, () => prisma.$transaction(async (tx) => {
       const classroom = await tx.classroom.findUnique({
         where: { id }, include: {
           classroomAgents: true,
@@ -1437,11 +1469,11 @@ router.put('/:id/settings', async (req, res) => {
       });
       if (!classroom) throw new SettingsError('课堂不存在', 404);
       if (!['active', 'paused'].includes(classroom.status)) throw new SettingsError('已结束的课堂不能更换内容', 409);
-      const patches: Array<{ scope: string; groupId?: string; kind: 'agent' | 'webapp'; targetId: string }> = [];
+      const patches: Array<{ scope: string; groupId?: string; kind: 'agent' | 'webapp'; targetId: string | null }> = [];
       const addPatch = (scope: string, kind: 'agent' | 'webapp', raw: unknown, current: string | undefined, groupId?: string) => {
         if (raw === undefined) return;
-        if (typeof raw !== 'string' || !raw.trim()) throw new SettingsError('请选择有效的智能学伴或探究网页');
-        if (raw !== current) patches.push({ scope, kind, targetId: raw, groupId });
+        if (raw !== null && (typeof raw !== 'string' || !raw.trim())) throw new SettingsError('请选择有效的智能学伴或探究网页');
+        if (raw !== (current ?? null)) patches.push({ scope, kind, targetId: raw, groupId });
       };
       if (classroom.mode === 'advanced') {
         if (body.agentId !== undefined || body.webappId !== undefined) throw new SettingsError('高级模式请按小组更换内容');
@@ -1456,7 +1488,10 @@ router.put('/:id/settings', async (req, res) => {
             if (!group || seen.has(input.id)) throw new SettingsError('小组不属于本课堂或重复提交');
             seen.add(input.id);
             for (const kind of ['agent', 'webapp'] as const) {
-              addPatch(group.id, kind, input[`${kind}Id`], group.materials.find(m => m.kind === kind)?.targetId, group.id);
+              const value = input[`${kind}Id`];
+              const existing = group.materials.find(m => m.kind === kind)
+                ?? (value === null && kind === 'agent' ? group.materials.find(m => ['agent-2', 'agent-3'].includes(m.kind)) : undefined);
+              addPatch(group.id, kind, value, existing?.targetId, group.id);
             }
           }
         }
@@ -1470,6 +1505,7 @@ router.put('/:id/settings', async (req, res) => {
       }
       // 全部验证通过才写入，任何失败都回滚名称与关联修改。
       for (const patch of patches) {
+        if (patch.targetId === null) continue;
         if (patch.kind === 'agent') {
           const agent = await tx.agent.findUnique({ where: { id: patch.targetId } });
           if (!agent || !agent.enabled || agent.purpose === 'analysis') throw new SettingsError('所选智能学伴不存在、已停用或属于分析型');
@@ -1484,28 +1520,33 @@ router.put('/:id/settings', async (req, res) => {
           if (patch.kind === 'agent') await tx.classroomGroupMaterial.deleteMany({
             where: { groupId: patch.groupId, kind: { in: ['agent-2', 'agent-3'] } },
           });
-          await tx.classroomGroupMaterial.upsert({
+          if (patch.targetId === null) await tx.classroomGroupMaterial.deleteMany({
+            where: { groupId: patch.groupId, kind: patch.kind },
+          });
+          else await tx.classroomGroupMaterial.upsert({
             where: { groupId_kind: { groupId: patch.groupId, kind: patch.kind } },
             create: { groupId: patch.groupId, kind: patch.kind, targetId: patch.targetId },
             update: { targetId: patch.targetId },
           });
         } else if (patch.kind === 'agent') {
           await tx.classroomAgent.deleteMany({ where: { classroomId: id } });
-          await tx.classroomAgent.create({ data: { classroomId: id, agentId: patch.targetId } });
+          if (patch.targetId !== null) await tx.classroomAgent.create({ data: { classroomId: id, agentId: patch.targetId } });
         } else {
           await tx.classroomWebapp.deleteMany({ where: { classroomId: id } });
-          await tx.classroomWebapp.create({ data: { classroomId: id, webappId: patch.targetId } });
+          if (patch.targetId !== null) await tx.classroomWebapp.create({ data: { classroomId: id, webappId: patch.targetId } });
         }
         if (patch.kind === 'agent') starts[patch.scope] = new Date().toISOString();
       }
       const updated = await tx.classroom.update({ where: { id }, data: {
         materialsRevision: { increment: 1 },
+        ...(presentationId !== undefined ? { presentationId, presentationBindingSet: true } : {}),
         ...(body.title !== undefined ? { title: body.title || null } : {}),
         ...(patches.some(p => p.kind === 'agent') ? { agentContextStarts: starts } : {}),
       } });
       const dropped = await trimExtraClassroomWebapps(tx, id);
       return { materialsChanged: patches.length > 0, revision: updated.materialsRevision, dropped };
-    });
+    }));
+    if (!changed) throw new SettingsError('所选教学课件已不存在，请重新选择');
     if (changed.dropped.length > 0) console.warn(`[Classroom] 课堂 ${id} 裁剪多余网页关联：${changed.dropped.map(link => link.webappId).join(', ')}`);
     const io = req.app.get('io');
     io.to(`classroom:${id}`).emit('classroom-materials-changed', { classroomId: id, revision: changed.revision });

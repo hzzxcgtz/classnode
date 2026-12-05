@@ -10966,49 +10966,6 @@ tr:hover td {
   .worksheet-editor-score-settings .worksheet-editor-points { gap: 8px; }
 }
 
-/* 课堂设置：三类学习模块使用一致的控件尺寸，只读内容允许自然换行。 */
-.classroom-settings-dialog {
-  display: flex;
-  flex-direction: column;
-}
-.classroom-settings-body {
-  padding: 20px 28px;
-  overflow-y: auto;
-  min-height: 0;
-}
-.classroom-settings-name { margin-bottom: 22px; }
-.classroom-settings-modules-title {
-  margin-bottom: 10px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #475569;
-}
-.classroom-settings-module {
-  padding: 14px;
-  border: 1px solid var(--card-border);
-  border-radius: 12px;
-  background: #fafbfc;
-}
-.classroom-settings-module + .classroom-settings-module { margin-top: 10px; }
-.classroom-settings-module-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #334155;
-}
-.classroom-settings-module-status {
-  padding: 2px 8px;
-  border-radius: 5px;
-  background: var(--primary-tint);
-  color: var(--primary);
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
-.classroom-settings-module-status.is-fixed { color: #64748b; background: #edf0f4; }
 .teacher-layout .classroom-settings-control {
   display: block;
   width: 100%;
@@ -11047,19 +11004,6 @@ tr:hover td {
   color: #475569;
   overflow-wrap: anywhere;
 }
-.classroom-settings-note {
-  margin: 8px 0 0;
-  font-size: 0.75rem;
-  line-height: 1.6;
-  color: var(--text-muted);
-}
-@media (max-width: 640px) {
-  .classroom-settings-body { padding: 16px; }
-  .classroom-settings-module { padding: 12px; }
-}
-.classroom-settings-dialog > div:first-child,
-.classroom-settings-dialog > div:last-child { flex-shrink: 0; }
-
 /* 图片操作贴在缩略图内，选项拖入提示只覆盖文字输入框。 */
 .worksheet-editor-option-image-preview {
   position: relative;

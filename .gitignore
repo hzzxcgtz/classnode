@@ -61,6 +61,7 @@ server/uploads/
 # 桌面端走 CLASSNODE_DATA_DIR，不会落到这里。与 uploads 同样绝不能进版本库 ——
 # 里面是教师上传的内容，可能含学生信息。
 server/webapps/
+server/presentations/
 
 # server-side stats files (not part of app distribution)
 server/ping-server.py

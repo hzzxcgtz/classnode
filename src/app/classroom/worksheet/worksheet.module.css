@@ -144,22 +144,28 @@
 .scroller[data-has-background='1'] {
   background-image:
     linear-gradient(rgba(247, 250, 255, .22), rgba(247, 250, 255, .22)),
-    var(--worksheet-background-landscape);
+    var(--worksheet-background-image, var(--worksheet-background-landscape));
   background-position: center top, center top;
-  background-size: 100% 100%, cover;
+  background-size: 100% 100%, var(--worksheet-background-fit, cover);
   background-repeat: no-repeat, no-repeat;
 }
 
-@media (orientation: portrait) and (max-width: 900px) {
-  .scroller[data-has-background='1'][data-has-portrait='1'] {
-    background-image:
-      linear-gradient(rgba(247, 250, 255, .22), rgba(247, 250, 255, .22)),
-      var(--worksheet-background-portrait);
+.scroller[data-preview-orientation='portrait'][data-has-portrait='1'] {
+  --worksheet-background-image: var(--worksheet-background-portrait);
+}
+
+.scroller[data-preview-orientation='portrait'][data-has-portrait='0'] {
+  --worksheet-background-fit: 100% auto;
+}
+
+@media (orientation: portrait) {
+  .scroller:not([data-preview-orientation])[data-has-portrait='1'] {
+    --worksheet-background-image: var(--worksheet-background-portrait);
   }
 
   /* 自定义背景没有另传竖图时完整显示横图，不再用 cover 裁掉左右。 */
-  .scroller[data-has-background='1'][data-has-portrait='0'] {
-    background-size: 100% 100%, 100% auto;
+  .scroller:not([data-preview-orientation])[data-has-portrait='0'] {
+    --worksheet-background-fit: 100% auto;
   }
 }
 
@@ -767,9 +773,8 @@
 .dragActive { border-color: var(--ws-accent); box-shadow: inset 0 0 0 1px var(--ws-accent); transform: none; }
 
 .orderRow { display: flex; align-items: center; gap: 8px; max-width: 600px; }
-.orderItem { flex: 1 1 auto; min-height: 40px; border-radius: 6px; }
+.orderItem { flex: 1 1 auto; border-radius: 6px; }
 .orderItemDragging { box-shadow: inset 0 0 0 1px var(--ws-accent); }
-.orderButton { width: 44px; height: 44px; border-radius: 5px; }
 
 .matchGrid { gap: 84px; }
 .matchSide, .matchBadge, .matchChip, .matchUnlink { display: none; }
@@ -1261,42 +1266,6 @@
   color: #94a3b8;
   font-size: .78rem;
   letter-spacing: -3px;
-}
-
-/* ★ 2026-09-30（教师）：「间隔距离太大」——指的是 ▲ 与 ▼ 两个**看得见的**方框之间
-   那一大段空白。它来自两处叠加：`.orderButton` 是 44×44 的命中区（触屏下限，不许改小，
-   见下面那一大段注释），而里面那个方框只有 32×32 ⇒ 每个按钮自带 6px 的「看不见的边」，
-   再加这里 6px 的 gap，两个方框之间就有 6+6+6=18px 空当。
-   ⇒ gap 收成 0、方框放到 36px：可见间隔 4+0+4=8px，与 `.orderRow` 自己的 gap 同宽。
-   ⚠️ **不许动 `.orderButton` 的 44px**：那是命中区，`worksheet-tap-targets.test.ts` 钉着它。 */
-.orderButtons {
-  flex: 0 0 auto;
-  display: flex;
-  gap: 0;
-}
-
-.orderButton {
-  /* ★ 独立审查 2026-09-25 补：这两个 ▲/▼ 是**点按**目标（<button aria-label="上移"/"下移">），
-     原先是 40×40。M6b/15 的现状枚举只 `grep` 了 `min-height`，而这一个是用 `width/height`
-     写的 ⇒ **它一次都没被扫到**，于是「补到 44px」这条修法把它漏在了原地 ——
-     排序题在老 iPad 上仍是 40×40。现补到 44px，并由
-     `worksheet-tap-targets.test.ts` 从 TSX 反查所有 `<button>` 守住。
-     ⚠️ 别与 `.poolItem`（分类题的**拖拽源**，40px 刻意不动）混为一谈。 */
-  width: 44px;
-  height: 44px;
-  border: 1px solid #cbd5e1;
-  border-radius: 9px;
-  background: #fff;
-  color: #334155;
-  font-size: .8rem;
-  line-height: 1;
-  cursor: pointer;
-  font-family: inherit;
-}
-
-.orderButton:disabled {
-  opacity: .4;
-  cursor: default;
 }
 
 /* ───────────────────────── 连线题 ─────────────────────────────────────── */
@@ -2018,32 +1987,8 @@
 .submitButton:not(:disabled):hover { background: #466384; border-color: #466384; color: #fff; }
 .dragActive { border-color: var(--ws-accent); box-shadow: inset 0 0 0 1px var(--ws-accent); transform: none; }
 .orderRow { display: flex; align-items: center; gap: 8px; max-width: 600px; }
-.orderItem { flex: 1 1 auto; min-height: 40px; border-radius: 6px; }
+.orderItem { flex: 1 1 auto; border-radius: 6px; }
 .orderItemDragging { box-shadow: inset 0 0 0 1px var(--ws-accent); }
-.orderButton { border-radius: 5px; }
-.orderButton {
-  border: 0;
-  background: transparent;
-  font-size: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.orderButton::before {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* ★ 2026-09-30：32 → 36px（教师：「间隔距离太大」，理由见 `.orderButtons` 那条）。 */
-  width: 36px;
-  height: 36px;
-  border: 1px solid #cbd5e1;
-  border-radius: 5px;
-  background: #fff;
-  color: #334155;
-  font-size: .72rem;
-}
-.orderButton:first-child::before { content: '▲'; }
-.orderButton:last-child::before { content: '▼'; }
 .matchGrid { gap: 84px; }
 .matchSide, .matchBadge, .matchChip, .matchUnlink { display: none; }
 .matchLineGroup { pointer-events: none; }
@@ -2103,6 +2048,7 @@
   gap: 6px;
   padding: 6px 12px;
   font-size: 0.813rem;
+  line-height: 1.125rem;
   font-weight: 600;
   color: #475569;
   white-space: nowrap;
@@ -3562,3 +3508,385 @@
 /* Keep the directory within the worksheet viewport, independently of its scroller. */
 .workspace { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
 .workspace > .scroller { min-width: 0; }
+
+/* One worksheet surface per topic, with distinct answer layouts inside it. */
+.questions .group,
+.questions .group[data-container='1'] {
+  gap: 0;
+  padding: 10px clamp(15px, 4vw, 32px);
+  border: 1px solid #e2e2dc;
+  border-radius: 19px;
+  background: rgba(255, 253, 249, var(--ws-surface-alpha, .9));
+}
+.questions .groupTitle {
+  padding: 12px 0 10px;
+  text-align: start;
+  font-size: 1.24rem;
+  text-decoration: underline;
+  text-decoration-color: #d0b489;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 5px;
+}
+.questions .groupDescription {
+  margin: 0 0 6px;
+  padding: 6px 0 10px;
+  border: 0;
+  background: transparent;
+}
+.questions .groupDescription > p { text-indent: 0; }
+
+.question[data-question-type] {
+  --question-accent: #3b587a;
+  --question-tint: #eaf0f6;
+  --answer-rule: #dde3e9;
+  --answer-focus: #4a637d;
+  --selection-ink: #3b587a;
+  --selection-fill: #e9eff6;
+}
+.questions .question[data-question-type] {
+  min-width: 0;
+  padding: 20px 0 23px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+  background: transparent;
+}
+.questions .question[data-question-type] + .question[data-question-type] { border-top: 1px solid #e2e6eb; }
+.question[data-question-type]:is([data-question-type='true-false'], [data-question-type='fill-blank'], [data-question-type='choice-blank'], [data-question-type='categorize']) {
+  --question-accent: #3f635a;
+  --question-tint: #e9f2ed;
+}
+.question[data-question-type='order'] {
+  --question-accent: #735735;
+  --question-tint: #f4ebdb;
+}
+.question[data-question-type]:is([data-question-type='match'], [data-question-type='short-answer'], [data-question-type='open-ended'], [data-question-type='drawing'], [data-question-type='image-canvas'], [data-question-type='rating']) {
+  --question-accent: #645575;
+  --question-tint: #f0ebf4;
+}
+.question[data-question-type] .questionLead {
+  /* Reserve the status badge's height before the student starts answering. */
+  min-height: max(32px, calc(1.125rem + 14px));
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.question[data-question-type] .questionLead > .questionIcon { transform: none; }
+.question[data-question-type] .questionIcon svg {
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  color: var(--question-accent);
+  border-radius: 9px;
+  background: var(--question-tint);
+}
+.question[data-question-type] .typeNickname { color: var(--question-accent); font-weight: 700; }
+.question[data-question-type] .prompt:not(.ratingPrompt) { font-size: 1.065rem; }
+.question[data-question-type] .multiHint { background: #f4ebdb; color: #705331; }
+
+/* Choices read as an answer list; the native radio/checkbox still owns input and focus. */
+.question[data-question-type] .options { gap: 0 20px; margin-top: 8px; }
+.question[data-question-type] .option {
+  min-width: 0;
+  min-height: 46px;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--answer-rule);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.question[data-question-type] .optionKey {
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
+  padding: 0 2px;
+  background: none;
+  color: #46576a;
+}
+.question[data-question-type] .optionText { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.optionIndicator {
+  order: -1;
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 1px solid #798ba0;
+  border-radius: 50%;
+  color: white;
+}
+.options[data-multiple] .optionIndicator { border-radius: 4px; }
+.question[data-question-type] .optionSelected { background: var(--selection-fill); }
+.optionSelected .optionIndicator { border-color: var(--selection-ink); background: var(--selection-ink); }
+.question[data-question-type] .option[data-wrong] { border-bottom-color: #c98d89; background: #fff4f2; }
+.option[data-wrong] .optionIndicator { border-color: #a34640; background: #a34640; }
+.question[data-question-type] .option:focus-within { outline: 2px solid var(--answer-focus); outline-offset: -2px; }
+@media (hover: hover) {
+  .question[data-question-type] .option:hover:not(.optionSelected) { background: #f0f3f6; }
+}
+
+/* Two short decisions share a single, compact control. */
+.question[data-question-type='true-false'] .options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 260px);
+  margin-inline: auto;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 24px;
+  background: #edf1ee;
+}
+.question[data-question-type='true-false'] .option {
+  min-height: 44px;
+  justify-content: center;
+  border: 0;
+  border-radius: 22px;
+}
+.question[data-question-type='true-false'] .optionText { flex: 0 1 auto; }
+.question[data-question-type='true-false'] .optionIndicator { display: none; }
+.question[data-question-type='true-false'] .optionSelected {
+  background: #3a6159;
+  color: white;
+  box-shadow: 0 2px 4px rgb(37 65 56 / 18%);
+  font-weight: 700;
+}
+.question[data-question-type='true-false'] .optionSelected .optionKey { color: currentColor; }
+.question[data-question-type='true-false'] .optionSelected:focus-within { outline-color: white; }
+.question[data-question-type='true-false'] .option[data-wrong] { background: #fff4f2; color: #8f3a34; }
+.question[data-question-type='true-false'] .option[data-wrong]:focus-within { outline-color: #8f3a34; }
+
+.question[data-question-type] .options[data-illustrated] {
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 12px;
+}
+.question[data-question-type] .options[data-illustrated] .option {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  column-gap: 5px;
+  row-gap: 7px;
+  padding: 7px;
+  border-radius: 11px 11px 0 0;
+  border-bottom-width: 3px;
+}
+.illustratedOptionImage {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: clamp(88px, 17vw, 152px);
+  object-fit: contain;
+}
+.options[data-illustrated] .optionIndicator { grid-column: 1; grid-row: 2; order: 0; }
+.options[data-illustrated] .optionKey { grid-row: 2; }
+.options[data-illustrated] .optionText { grid-row: 2; }
+.question[data-question-type] .options[data-illustrated] .optionSelected { border-bottom-color: var(--selection-ink); }
+.question[data-question-type] .options[data-illustrated] .option[data-wrong] { border-bottom-color: #a34640; }
+
+/* The whole step is a drag target and a keyboard-accessible button. */
+.question[data-question-type='order'] .orderList {
+  --order-track: 9px;
+  position: relative;
+  gap: 7px;
+  padding-inline-start: 24px;
+  box-sizing: border-box;
+}
+.question[data-question-type='order'] .orderList::before {
+  content: '';
+  position: absolute;
+  inset-block: 18px;
+  inset-inline-start: var(--order-track);
+  border-inline-start: 2px dotted #af9070;
+}
+.question[data-question-type='order'] .orderRow { position: relative; gap: 3px; }
+.question[data-question-type='order'] .orderRow::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -18px;
+  top: calc(50% - 4px);
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 2px solid #826548;
+  border-radius: 50%;
+  background: #f8f1e6;
+  pointer-events: none;
+}
+.question[data-question-type='order'] .orderItem {
+  min-width: 0;
+  border: 0;
+  border-radius: 5px 11px 11px 5px;
+  background: #f7f0e5;
+  box-shadow: 0 2px 0 #e2d4c1;
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
+.question[data-question-type='order'] .orderItem:focus-visible { outline: 2px solid var(--answer-focus); outline-offset: 2px; }
+.question[data-question-type='order'] .orderText::before { color: #826548; }
+.question[data-question-type='order'] :is(.orderItemSelected, .orderItemDragging) { background: #ead9b7; }
+
+/* Connecting sockets and destination trays are the visible affordances. */
+.question[data-question-type] .dragHint { padding: 0; background: transparent; }
+.question[data-question-type] .dragHint::before { content: none; }
+.question[data-question-type] .matchItem {
+  border: 1px solid transparent;
+  border-bottom-color: var(--answer-rule);
+  border-radius: 0;
+  background: transparent;
+}
+.question[data-question-type] .matchItem .matchHandle,
+.question[data-question-type] .matchItem .matchHandle::before { border-color: var(--answer-rule); }
+.question[data-question-type] .matchItemSelected {
+  --match-fill: #eeeaf2;
+  border-bottom-color: #766388;
+  background: var(--match-fill);
+}
+.question[data-question-type] .matchLine { stroke: #665582; stroke-width: 2.6; }
+.question[data-question-type] .matchItemSelected .matchHandle::after,
+.question[data-question-type] .matchItemLinked .matchHandle::after { background: #665582; }
+.question[data-question-type] .choicePoolArea { justify-items: start; border-top-style: dashed; }
+.question[data-question-type] .choicePoolHint { text-align: start; }
+.question[data-question-type] .choicePool { justify-content: flex-start; }
+.question[data-question-type] .choiceWord > span {
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 7px;
+  background: #e7f0ec;
+  box-shadow: 0 2px 0 #c6d8cf;
+  color: #3b625a;
+  font-weight: 650;
+}
+.question[data-question-type] :is(.choiceWordPicked, .choiceWord.dragActive) > span {
+  background: #eeddbb;
+  box-shadow: 0 2px 0 #b49a70;
+  color: #665032;
+}
+.question[data-question-type] .choiceWord:disabled > span { box-shadow: none; }
+.question[data-question-type] .fillPrompt :global(.worksheet-blank-input:not(:disabled)) {
+  border-bottom-width: 2px;
+  border-bottom-color: #62877b;
+  background: #edf4f0;
+  border-radius: 5px 5px 0 0;
+}
+.question[data-question-type] .fillPrompt :global(.worksheet-blank-input:focus) {
+  border-bottom-color: #416c61;
+  background: #e3eee8;
+}
+.question[data-question-type] .pool {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.question[data-question-type] .poolItem { border-radius: 18px; }
+.question[data-question-type] .zone {
+  border: 0;
+  border-top: 3px solid var(--zone-tint, var(--answer-rule));
+  border-radius: 4px 4px 15px 15px;
+  min-height: 88px;
+  background: #f8f8f5;
+  box-shadow: inset 0 -3px var(--zone-tint, var(--answer-rule));
+}
+.question[data-question-type] :is(.zone, .pool, .matchItem).dropActive { background: #f4ecdd; box-shadow: inset 0 0 0 2px #896a43; }
+.question[data-question-type] .zoneHead {
+  padding: 4px 8px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: var(--zone-tint, #e7efeb);
+  color: #35485a;
+}
+
+/* Handwritten and drawing tools keep their own surfaces; text uses ruled paper. */
+.question[data-question-type] .textarea {
+  box-sizing: border-box;
+  border: 0;
+  border-left: 2px solid var(--answer-rule);
+  border-radius: 0;
+  padding: 0 10px;
+  line-height: 1.85rem;
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(1.85rem - 1px), var(--answer-rule) calc(1.85rem - 1px), var(--answer-rule) 1.85rem);
+  background-attachment: local;
+}
+.question[data-question-type] .textarea:focus { outline: 2px solid var(--answer-focus); outline-offset: 2px; }
+
+.question[data-question-type='drawing'] .inkFrame[data-inline='false'][data-has-background='false'] .inkCanvas {
+  background: radial-gradient(#c9ced8 1px, transparent 1px) 0 0 / 15px 15px #fff;
+}
+
+@media (max-width: 540px) {
+  .question[data-question-type]:not([data-question-type='true-false']) .options:not([data-illustrated]) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Notebook details live inside a question, without changing the worksheet shell. */
+.question[data-question-type] .questionLead .questionIcon svg {
+  border-radius: 7px 7px 7px 2px;
+}
+.question[data-question-type] .prompt:not(.ratingPrompt) {
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--question-tint);
+  font-weight: 550;
+}
+.question[data-question-type] :is(.promptImage, .illustratedOptionImage) {
+  border-radius: 4px;
+}
+.fillComposition[data-side-tray] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: start;
+}
+.fillComposition[data-side-tray] > .fillPrompt { flex: 2 1 16rem; min-width: 0; }
+.fillComposition[data-side-tray] > .choicePoolArea {
+  flex: 1 1 12rem;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 0 0;
+}
+.question[data-question-type] .choiceWord > span {
+  border-radius: 4px 5px 6px 3px;
+  background: #e7efdf;
+  color: #445b44;
+  box-shadow: 0 2px #ccd8bf;
+}
+.question[data-question-type] .choicePool > .choiceWord:nth-child(3n + 2) > span {
+  background: #f1e7d6;
+  color: #654f33;
+  box-shadow: 0 2px #dfcfb8;
+}
+.question[data-question-type] .choicePool > .choiceWord:nth-child(3n) > span {
+  background: #ece5ee;
+  color: #5e4967;
+  box-shadow: 0 2px #d8cadc;
+}
+.question[data-question-type] .choicePool > :is(.choiceWordPicked, .choiceWord.dragActive) > span {
+  background: #eeddbb;
+  color: #543f25;
+  box-shadow: 0 2px #a68b63;
+  outline: 1px solid #987d56;
+}
+.question[data-question-type='order'] .orderItem {
+  border-radius: 4px 9px 9px 4px;
+  background: linear-gradient(100deg, #f1e5d2, #f8f0e4 65%);
+  box-shadow: 0 2px #d8c5a8;
+}
+.question[data-question-type='order'] :is(.orderItemSelected, .orderItemDragging) {
+  background: #eedcba;
+  box-shadow: 0 3px 8px rgb(102 76 46 / 18%);
+}
+.question[data-question-type='match'] .matchItem {
+  background: linear-gradient(to top, #f1eaf34c, transparent 60%);
+}
+.question[data-question-type='match'] :is(.matchItemSelected, .matchItem.dropActive) {
+  background: var(--match-fill, #eeeaf2);
+}
+.question[data-question-type='categorize'] .zone {
+  border-top-width: 4px;
+  border-radius: 6px 6px 14px 14px;
+}
+.question[data-question-type] .textarea { border-left-color: #c4ad88; }

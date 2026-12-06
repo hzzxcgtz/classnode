@@ -101,6 +101,37 @@
   scroll-margin-block: 16px 110px;
 }
 
+.presentationField {
+  display: grid;
+  grid-template-columns: minmax(max-content, 28%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.presentationField .sectionHeading { margin: 0; }
+.presentationInput { min-width: 0; }
+.picker { position: relative; min-width: 0; }
+.picker[data-open] { z-index: 21; }
+.picker .noMaterialOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--cn-border);
+  background: var(--cn-surface);
+  color: var(--cn-text-muted);
+  font: inherit;
+  font-size: .875rem;
+  text-align: start;
+  cursor: pointer;
+}
+.picker .noMaterialOption[aria-pressed='true'],
+.picker .noMaterialOption:hover { background: var(--primary-tint); color: var(--cn-primary); }
+.optionCheck { flex: none; margin-inline-start: auto; color: var(--cn-primary); }
+
 .sidebar {
   position: sticky;
   top: 12px;
@@ -150,12 +181,49 @@
   background: var(--cn-surface-subtle);
 }
 
-.actions :global(.new-classroom-summary strong) { white-space: normal; overflow-wrap: anywhere; }
 .actions :global(.new-classroom-action-buttons) { gap: 7px; }
 .actions :global(.new-classroom-action-buttons .btn) { min-height: 40px; padding: 7px 10px; white-space: nowrap; }
 .actions :global(.new-classroom-action-buttons .btn-primary) { flex: 1; justify-content: center; }
-.summaryItems { margin: 4px 0 0; padding: 0; list-style: none; font-size: .75rem; color: var(--cn-text-muted); }
-.summaryItems li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary { min-width: 0; }
+.summaryTitle {
+  display: block;
+  color: var(--cn-text);
+  font-size: .9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.summaryMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 6px;
+  color: var(--cn-text-muted);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+.summaryMode {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--primary-tint);
+  color: var(--cn-primary);
+}
+.summaryItems {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--cn-border);
+  font-size: .75rem;
+  line-height: 1.45;
+}
+.summaryItems > div {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  gap: 8px;
+}
+.summaryItems dt { color: var(--cn-text-muted); }
+.summaryItems dd { margin: 0; color: var(--cn-text); overflow-wrap: anywhere; }
 
 .presentationHint { margin: 0; padding: 12px 14px; background: var(--cn-surface-subtle); border-radius: 8px; font-size: 13px; color: var(--text-muted); }
 .presentationHint a { color: var(--primary); }
@@ -228,17 +296,12 @@
   .modeCard { min-height: 0; gap: 3px; padding: 8px 10px; }
   .modeDescription { margin-left: 25px; }
   .loginRow { flex-wrap: wrap; }
+  .presentationField { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .section :global(.input) { font-size: 16px; }
-  .sidebar .actions { display: grid; gap: 7px; }
+  .sidebar { position: static; }
+  .sidebar .actions { display: grid; gap: 12px; }
   .actions :global(.new-classroom-action-buttons) { width: 100%; }
-  .actions :global(.new-classroom-summary span) {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
   .actions :global(.new-classroom-action-buttons .btn) { min-height: 44px; }
-  .actions :global(.new-classroom-summary strong) { white-space: nowrap; }
-  .summaryItems { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) { .modeCard, .classCard { transition: none; } }

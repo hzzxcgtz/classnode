@@ -622,6 +622,16 @@ export const api = {
     });
   },
 
+  exportWorksheetPackage: (id: string) =>
+    fetch(`${getApiBaseUrl()}/api/worksheets/${encodeURIComponent(id)}/package`, { credentials: 'include' }),
+  importWorksheetPackage: (file: File) => {
+    const data = new FormData();
+    data.append('file', file);
+    return formRequest<WorksheetDetail>('/api/worksheets/import', 'POST', data, {
+      timeoutMs: 120_000, timeoutMessage: '导入等待超时，请先刷新学习单列表确认结果',
+    });
+  },
+
   // 删除守卫的三样引用（课堂级 / 组级 / 历史作答）。`used` 由服务端算好，
   // 前端不要自己重新拼这个判据 —— 拼错了就会给出一个与 DELETE 不一致的结论。
   getWorksheetUsage: (id: string) =>

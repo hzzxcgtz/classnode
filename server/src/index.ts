@@ -126,6 +126,7 @@ async function main() {
   const uploadsDir = process.env.CLASSNODE_DATA_DIR
     ? path.join(process.env.CLASSNODE_DATA_DIR, 'uploads')
     : path.join(__dirname, '../uploads');
+  app.set('uploadsDir', uploadsDir);
   app.use('/uploads', express.static(uploadsDir, {
     index: false,
     redirect: false,

@@ -167,11 +167,12 @@ export function WorksheetPreviewModal({ title, content, settings, onClose }: {
         {activeSlide ? <WorksheetPageGallery slides={slides} activeIndex={activeIndex} onSelect={setSelectedIndex}
           pageWidth={(orientation === 'portrait' ? STUDENT_STAGE_WIDTH : STUDENT_LANDSCAPE_WIDTH) + 24}
           surfaceStyle={{...stageStyle, width:undefined, minHeight:undefined}}
-          hasBackground={hasBackground} hasPortrait={Boolean(backgrounds.portrait)}
+          hasBackground={hasBackground} hasPortrait={Boolean(backgrounds.portrait)} orientation={orientation}
           renderPage={index => renderQuestions([slides[index]])} /> : <div className="worksheet-editor-preview-scroll" ref={scrollRef}>
           <div className="worksheet-editor-preview-stage" style={stageStyle}
             data-has-background={hasBackground ? '1' : '0'} data-has-portrait={backgrounds.portrait ? '1' : '0'}
             data-preview-orientation={orientation}>
+            {hasBackground && <div className="worksheet-editor-preview-background" aria-hidden="true" />}
             <div className="worksheet-editor-preview-title">{title || '未命名学习单'}</div>
             {renderQuestions(groups)}
           </div>

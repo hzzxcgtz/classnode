@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { preparedOpinionKey } from '../services/prepared-opinion-cloud.js';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -74,6 +75,7 @@ interface TestServer {
   put: (pathname: string, body: unknown, headers?: Record<string, string>) => Promise<Response>;
   delete: (pathname: string, headers?: Record<string, string>) => Promise<Response>;
   cookie: string;
+  importPackage: (bytes: ArrayBuffer, headers?: Record<string, string>) => Promise<Response>;
 }
 
 /**
@@ -83,10 +85,11 @@ interface TestServer {
  * 抄一遍的话，测试证明的只是「我抄的这一份能拦」，而 `index.ts` 挂的是哪一份无人过问 ——
  * 那正是本任务最该防的那种假绿。`index.ts` 的挂载本身由下面那条源码断言兜底。
  */
-async function startServer(t: { after: (fn: () => void) => void }, prisma: PrismaClient): Promise<TestServer> {
+async function startServer(t: { after: (fn: () => void) => void }, prisma: PrismaClient, uploadsDir?: string): Promise<TestServer> {
   const app = express();
   app.use(express.json());
   app.set('prisma', prisma);
+  app.set('uploadsDir', uploadsDir);
   app.use('/api/worksheets', worksheetAccessGate, worksheetRoutes);
   // 兜底 404 一律回 JSON：express 默认回的是 HTML，断言失败时 `await res.json()` 会抛
   // `Unexpected token '<'`，把「状态码不对」这个真正的原因盖成一句解析错误。
@@ -109,6 +112,13 @@ async function startServer(t: { after: (fn: () => void) => void }, prisma: Prism
     put: (pathname, body, headers) => call('PUT')(pathname, body, headers),
     delete: (pathname, headers) => call('DELETE')(pathname, undefined, headers),
     cookie,
+    importPackage: (bytes, headers) => {
+      const body = new FormData();
+      body.append('file', new Blob([bytes]), '迁移学习单.classworksheet');
+      return fetch(`http://127.0.0.1:${port}/api/worksheets/import`, {
+        method: 'POST', headers: { Cookie: cookie, ...headers }, body,
+      });
+    },
   };
 }
 
@@ -1146,4 +1156,67 @@ test('M5a：解锁之后保存恢复（同一个 PUT 从 409 变 200）', async 
     select: { value: true },
   });
   assert.deepEqual(row.value, { format: 'choice/v1', selected: ['A'] }, '解锁后这次保存必须真的落库');
+});
+
+test('学习单包跨库迁移保存题面、标准答案、图片和课前样本，导入生成新记录', async t => {
+  const source = await openTempDb();
+  const target = await openTempDb();
+  t.after(async () => {
+    for (const db of [source, target]) {
+      await db.prisma.$disconnect();
+      fs.rmSync(path.dirname(db.file), { recursive: true, force: true });
+    }
+  });
+  const sourceUploads = path.join(path.dirname(source.file), 'uploads');
+  const targetUploads = path.join(path.dirname(target.file), 'uploads');
+  const originalUrl = '/uploads/chat/chat-550e8400-e29b-41d4-a716-446655440000.png';
+  const examplePath = '/uploads/chat/chat-550e8400-e29b-41d4-a716-446655440001.png';
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/axpU0sAAAAASUVORK5CYII=', 'base64');
+  fs.mkdirSync(path.join(sourceUploads, 'chat'), { recursive: true });
+  fs.writeFileSync(path.join(sourceUploads, 'chat', path.basename(originalUrl)), image);
+  const writer = await startServer(t, source.prisma, sourceUploads);
+  const reader = await startServer(t, target.prisma, targetUploads);
+  const draft = structuredClone(SAMPLE_CONTENT);
+  const creation = await writer.post('/api/worksheets', {
+    title: '迁移学习单', description: '第一课时',
+    content: { ...draft, nodes: draft.nodes.map(node => node.id === 'q_1'
+      ? { ...node, prompt: examplePath, data: { ...node.data, promptImageUrl: originalUrl } }
+      : node.id === 'q_3' ? { ...node, prompt: originalUrl }
+      : node) },
+    settings: { backgroundTheme: 'custom', backgroundImageUrl: originalUrl, analysisAgentId: 'source-only' },
+  });
+  assert.equal(creation.status, 200);
+  const original = await creation.json();
+  const samples = {
+    enabled: true, samples: ['样本内容'], phrases: [{ phrase: '观察到了变化', studentIds: ['1'] }],
+    analyzedAt: '2026-12-05T00:00:00.000Z',
+  };
+  await source.prisma.setting.create({ data: { key: preparedOpinionKey(original.id, 'q_3'), value: JSON.stringify(samples) } });
+  const exported = await writer.get(`/api/worksheets/${original.id}/package`);
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get('content-disposition') ?? '', /\.classworksheet/);
+  const bytes = await exported.arrayBuffer();
+
+  const imported = await reader.importPackage(bytes);
+  assert.equal(imported.status, 201, await imported.clone().text());
+  const copy = await imported.json();
+  assert.notEqual(copy.id, original.id);
+  assert.equal(copy.title, original.title);
+  assert.equal(copy.description, original.description);
+  assert.deepEqual(copy.content.nodes[0].data.correctKeys, ['B']);
+  assert.equal(copy.content.nodes[0].prompt, examplePath);
+  assert.equal(copy.content.nodes.find((node: { id: string }) => node.id === 'q_3').prompt, originalUrl);
+  assert.notEqual(copy.settings.backgroundImageUrl, originalUrl);
+  assert.equal(copy.content.nodes[0].data.promptImageUrl, copy.settings.backgroundImageUrl);
+  assert.equal(copy.settings.analysisAgentId, null);
+  assert.deepEqual(fs.readFileSync(path.join(targetUploads, 'chat', path.basename(copy.settings.backgroundImageUrl))), image);
+  assert.deepEqual(await (await reader.get(`/api/worksheets/${copy.id}/prepared-opinions/q_3`)).json(), samples);
+  assert.equal(await target.prisma.worksheetResponse.count(), 0);
+  assert.equal(await target.prisma.classroomWorksheet.count(), 0);
+
+  const corrupted = bytes.slice(0, 10);
+  assert.equal((await reader.importPackage(corrupted)).status, 400);
+  assert.equal((await reader.importPackage(bytes, { Cookie: '' })).status, 401);
+  assert.equal(await target.prisma.worksheet.count(), 1);
+  assert.equal(fs.readdirSync(path.join(targetUploads, 'chat')).length, 1);
 });

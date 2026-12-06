@@ -1,3 +1,5 @@
+import multer from 'multer';
+import { exportWorksheetPackage, readWorksheetPackage, withWorksheetPackageAttachments, WorksheetPackageError, worksheetPackageLimit } from '../services/worksheet-package.js';
 import { preparedOpinionKey } from '../services/prepared-opinion-cloud.js';
 import { analysisSections, analyzeAnswerSections, runSectionAnalysis, type SectionReport } from '../services/worksheet-section-analysis.js';
 import { cozeTokenLoad, runCozeFileRequest, runFileRequest, trackCozeRequest } from '../services/ai-file-queue.js';
@@ -793,6 +795,102 @@ router.get('/:id', async (req, res) => {
   } catch (error) {
     console.error('[worksheets] 获取学习单失败:', error);
     res.status(500).json({ error: '获取学习单失败' });
+  }
+});
+
+// Portable packages contain the design and teacher-authored samples, with fresh IDs for the worksheet and its local files.
+const receiveWorksheetPackage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: worksheetPackageLimit, files: 1, fields: 0, parts: 2 },
+}).single('file');
+
+function portableSettings(settings: unknown): Record<string, unknown> {
+  const copy = { ...(settings as Record<string, unknown> | null) };
+  delete copy.analysisAgentId;
+  delete copy.additionalReviewAgentIds;
+  return copy;
+}
+
+function portableOpinions(raw: unknown) {
+  if (!raw || typeof raw !== 'object') throw new WorksheetPackageError('课前观点云数据无效');
+  const { enabled, samples, phrases, analyzedAt } = raw as Record<string, unknown>;
+  if (typeof enabled !== 'boolean' || !Array.isArray(samples) || samples.length > 100 ||
+    (enabled && !samples.length) || samples.some(sample => typeof sample !== 'string' || !sample.trim() || /[\r\n]/.test(sample)) ||
+    samples.join('\n').length > 18_000) throw new WorksheetPackageError('课前观点云样本无效');
+  const ids = samples.map((_, index) => String(index + 1));
+  const wordCloud = readAnalysisFeedback({ analysisFeedback: { version: 1, wordCloud: phrases } }, ids)?.wordCloud ?? [];
+  return { enabled, samples, phrases: wordCloud, analyzedAt: typeof analyzedAt === 'string' ? analyzedAt : null };
+}
+
+router.get('/:id/package', async (req, res, next) => {
+  try {
+    const prisma: PrismaClient = req.app.get('prisma');
+    const worksheet = await prisma.worksheet.findUnique({ where: { id: req.params.id } });
+    if (!worksheet) return res.status(404).json({ error: '学习单不存在' });
+    const prefix = preparedOpinionKey(worksheet.id);
+    const opinions = await prisma.setting.findMany({ where: { key: { startsWith: prefix } } });
+    const preparedOpinions = opinions.flatMap(({ key, value }) => {
+      const questionId = key.slice(prefix.length);
+      if (!supportsPreparedOpinions(findQuestion(worksheet.content, questionId))) return [];
+      return [{ questionId, ...portableOpinions(JSON.parse(value)) }];
+    });
+    const bytes = await exportWorksheetPackage({
+      title: worksheet.title, description: worksheet.description, content: worksheet.content,
+      settings: portableSettings(worksheet.settings), preparedOpinions,
+    }, req.app.get('uploadsDir'));
+    res.attachment(`${worksheet.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')}.classworksheet`);
+    return res.type('application/zip').send(bytes);
+  } catch (error) {
+    if (error instanceof WorksheetPackageError) return res.status(422).json({ error: error.message });
+    return next(error);
+  }
+});
+
+router.post('/import', (req, res, next) => {
+  receiveWorksheetPackage(req, res, error => {
+    if (error) {
+      const tooLarge = (error as multer.MulterError).code === 'LIMIT_FILE_SIZE';
+      res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? '学习单包超过导入容量限制' : '请选择一个学习单包' });
+      return;
+    }
+    next();
+  });
+}, async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: '请选择一个 .classworksheet 文件' });
+    const design = readWorksheetPackage(req.file.buffer);
+    const title = readTitle(design.title);
+    const parsed = parseContent(design.content);
+    const curriculumError = worksheetCurriculumError(design.settings, false);
+    if (!title || !parsed.ok || curriculumError) {
+      return res.status(400).json({ error: !title ? '学习单标题不能为空' : !parsed.ok ? parsed.error : curriculumError });
+    }
+    const questions = new Set(flattenQuestions(parsed.content).filter(supportsPreparedOpinions).map(node => node.id));
+    const reports = new Map<string, ReturnType<typeof portableOpinions>>();
+    for (const raw of design.preparedOpinions) {
+      const questionId = (raw as { questionId?: unknown } | null)?.questionId;
+      if (typeof questionId !== 'string' || !questions.has(questionId) || reports.has(questionId)) {
+        throw new WorksheetPackageError('课前观点云引用了无效题目');
+      }
+      reports.set(questionId, portableOpinions(raw));
+    }
+    const prisma: PrismaClient = req.app.get('prisma');
+    const worksheet = await withWorksheetPackageAttachments(req.app.get('uploadsDir'), design.attachments,
+      () => prisma.$transaction(async tx => {
+        const imported = await tx.worksheet.create({ data: {
+          title, description: readDescription(design.description) ?? null, schemaVersion: parsed.content.schemaVersion,
+          content: parsed.content as unknown as Prisma.InputJsonValue,
+          settings: normalizeSettings(portableSettings(design.settings)),
+        } });
+        if (reports.size) await tx.setting.createMany({ data: [...reports].map(([questionId, report]) => ({
+          key: preparedOpinionKey(imported.id, questionId), value: JSON.stringify(report),
+        })) });
+        return imported;
+      }));
+    return res.status(201).json(worksheet);
+  } catch (error) {
+    if (error instanceof WorksheetPackageError) return res.status(400).json({ error: error.message });
+    return next(error);
   }
 });
 

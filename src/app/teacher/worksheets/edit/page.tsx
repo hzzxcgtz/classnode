@@ -22,7 +22,6 @@ import {
 } from '@/lib/worksheet-reward';
 import { QuestionCard } from './question-card';
 import { TaskCard } from './task-card';
-import { TrashIcon } from './editor-icons';
 import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
 import { TASK_TYPE } from '@/lib/worksheet-questions';
 import { WorksheetPreviewModal } from './preview-modal';
@@ -463,14 +462,6 @@ function WorksheetEditorBody() {
 
   const activeQuestion = activeBlock?.questions.find(row => row.node.id === openId) ?? null;
   const questionProgress = activeQuestion ? `${activeQuestion.label} / ${totals.questions}` : undefined;
-  const renderOutlineRemove = (node: WorksheetQuestionNode, heading: string) => {
-    const label = node.type === TASK_TYPE ? `删除主题「${heading}」` : `删除第 ${heading} 项任务`;
-    return <button type="button" className="worksheet-editor-icon-button is-danger worksheet-editor-outline-remove"
-      aria-label={label} title={label} onClick={() => void requestRemove(node, heading)}>
-      <TrashIcon />
-    </button>;
-  };
-
   const renderQuestionCard = (row: EditorBlock['questions'][number]) => (
     <QuestionCard
       key={row.node.id}
@@ -480,6 +471,7 @@ function WorksheetEditorBody() {
       label={row.label}
       expanded
       focusedMode
+      onRemove={() => void requestRemove(row.node, row.label)}
       onToggle={() => selectQuestion(row.node.id, row.taskId)}
       taskId={row.taskId}
       onDragStart={event => startDrag(event, row.node.id)}
@@ -585,7 +577,6 @@ function WorksheetEditorBody() {
                           <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
                         </span>
                       </button>
-                      {renderOutlineRemove(row.node, row.label)}
                     </div>
                   </div>
                 ));
@@ -622,7 +613,6 @@ function WorksheetEditorBody() {
                           <em>{taskTotals.questions} 项任务 · 满分 {taskTotals.maxScore}</em>
                         </span>
                       </button>
-                      {renderOutlineRemove(task.node, taskTitle)}
                       <button
                         type="button"
                         className="worksheet-editor-drag-handle"
@@ -644,7 +634,6 @@ function WorksheetEditorBody() {
                                   <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
                                 </span>
                               </button>
-                              {renderOutlineRemove(row.node, row.label)}
                               <button
                                 type="button"
                                 className="worksheet-editor-outline-drag"
@@ -684,6 +673,7 @@ function WorksheetEditorBody() {
             <TaskCard
               index={activeBlock.task.index}
               node={activeBlock.task.node}
+              onRemove={() => void requestRemove(activeBlock.task!.node, activeBlock.task!.node.prompt)}
               onTitleChange={prompt => editor.updatePrompt(activeBlock.task!.node.id, prompt)}
               onTitleVisibilityChange={showTitle => editor.updateData(activeBlock.task!.node.id, { showTitle })}
               onDescriptionChange={description => editor.updateData(activeBlock.task!.node.id, { description })}

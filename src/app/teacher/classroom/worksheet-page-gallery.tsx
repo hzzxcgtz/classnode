@@ -8,10 +8,10 @@ import { WorksheetTaskNavigation } from './worksheet-task-navigation';
 import styles from './student-worksheet-viewer.module.css';
 
 /** Editor preview uses the final viewer's page surfaces, snap scrolling and navigation. */
-export function WorksheetPageGallery({ slides, activeIndex, onSelect, renderPage, surfaceStyle, hasBackground, hasPortrait, pageWidth = 792 }: {
+export function WorksheetPageGallery({ slides, activeIndex, onSelect, renderPage, surfaceStyle, hasBackground, hasPortrait, orientation, pageWidth = 792 }: {
   slides: AnswerableGroup[]; activeIndex: number; onSelect: (index: number) => void;
   renderPage: (index: number) => ReactNode; surfaceStyle: CSSProperties;
-  hasBackground: boolean; hasPortrait: boolean; pageWidth?: number;
+  hasBackground: boolean; hasPortrait: boolean; orientation: 'portrait' | 'landscape'; pageWidth?: number;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const current = useRef(activeIndex); current.current = activeIndex;
@@ -44,6 +44,7 @@ export function WorksheetPageGallery({ slides, activeIndex, onSelect, renderPage
       {slides.map((slide,index) => <div key={slide.items[0].node.id} className={styles.slideSlot} data-active={index===activeIndex}>
         <section className={`${worksheetStyles.scroller} ${styles.slide}`} style={surfaceStyle}
           data-has-background={hasBackground?'1':'0'} data-has-portrait={hasPortrait?'1':'0'}
+          data-preview-orientation={orientation}
           aria-label={`第 ${index+1} 项 · ${questionTypeLabel(slide.items[0].node.type)}`} aria-hidden={index!==activeIndex} inert={index!==activeIndex}
           onScroll={event => {if(event.target===event.currentTarget && index===activeIndex) positions.current.set(slide.items[0].node.id,event.currentTarget.scrollTop);}}>
           {Math.abs(index-activeIndex)<=1 && renderPage(index)}

@@ -180,7 +180,7 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
           const inside = items.filter((entry) => assignment[entry.id] === zone.id);
           const className = `${styles.zone}${drag.hoverTargetId === zone.id ? ` ${styles.dropActive}` : ''}`;
           return (
-            <div className={className} key={zone.id} {...drag.targetProps(zone.id)}>
+            <div className={className} key={zone.id} style={{ '--zone-tint': zoneTint(zoneIndex) } as CSSProperties} {...drag.targetProps(zone.id)}>
               <div className={styles.zoneHead}>
                 {/* ★ 2026-09-30：框名走 `PromptText`。 */}
                 {zone.text

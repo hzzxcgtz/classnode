@@ -80,7 +80,7 @@ import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 // 作图工具选择器（`bodies/drawing-settings.tsx`）与学生端画布读的是同一个函数。
 import { readDrawingTool } from '@/lib/worksheet-drawing';
 import { IconChevronDown, IconChevronUp, IconMicrophone } from '@tabler/icons-react';
-import { EditorIcon } from './editor-icons';
+import { EditorIcon, TrashIcon } from './editor-icons';
 
 /**
  * 作答体那一块的标题 / 说明（**只服务 `answerBlock` 的兜底那一支**）。
@@ -178,7 +178,7 @@ function HeadSwitch({ checked, onChange, label, title, text }: {
  * 保存失败时会把逐题的原因原样带回来。这里重复一遍是为了**不必先保存一次才知道**，
  * 但它们可能与服务端漂移 —— 漂移的后果只是提示早晚，不是放行。
  */
-export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, taskId, onDragStart, node, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
+export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, taskId, onDragStart, node, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
   /**
    * ★ 2026-09-25（第二轮终审 F3）：卡片上显示的**两级题号**（`任务一 · 2`）——
    * 与看板列头 / 抽屉 / 导出 / **保存失败的报错**同一份，由 `editorRenderRows` 给出。
@@ -201,6 +201,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   /** 工作台聚焦模式下当前题始终展开，摘要行只承担题号与题型说明。 */
   focusedMode?: boolean;
   onToggle: () => void;
+  onRemove?: () => void;
   /** ★ 2026-09-26（spec 第 5 步）：它所在的那一层 —— 任务 id，顶层散题是 `null`。 */
   taskId: string | null;
   /** ★ 2026-09-26：指针落在把手上 ⇒ 开始拖（拖动中不该顺手把卡片展开）。 */
@@ -430,6 +431,9 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
 
 
   const gradingStatusAmount = gradingStatus.match(/^(.*最高) (\d+)$/);
+  const gradeSummary = gradingStatus && <span className={`worksheet-editor-grade-status${gradedOn ? ' is-on' : ' is-manual'}`}>
+    {gradingStatusAmount ? <>{gradingStatusAmount[1]} <EditorRewardAmount style={rewardStyle} unit={pointsUnit} amount={Number(gradingStatusAmount[2])} /></> : gradingStatus}
+  </span>;
 
   const structuredQuestionForm = focusedMode && expanded && !canvasType;
   const questionHeader = (
@@ -441,12 +445,27 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           ⚠️ 分值用的是 `displayPoints`（核心里、有用例），不是 `effectiveHalfStep`
           —— 后者半填时回 `null`（给警告条用的判据），而这一行**必须**有个数。
         */}
-        <button
+        {focusedMode ? <>
+          <div className="worksheet-editor-question-summary">
+            <span className="worksheet-editor-question-index">{badgeLabel}</span>
+            <span className="worksheet-editor-question-heading-copy">
+              <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(node.type)}</span>{typeLabel}</strong>
+            </span>
+          </div>
+          <div className="worksheet-editor-question-actions">
+            {onRemove && <button type="button"
+              className="worksheet-editor-icon-button worksheet-editor-question-remove is-danger"
+              aria-label={`删除第 ${label} 项任务`} title="删除任务" onClick={onRemove}>
+              <TrashIcon />
+            </button>}
+            {gradeSummary}
+          </div>
+        </> : <button
           type="button"
           className="worksheet-editor-question-summary"
-          onClick={focusedMode ? undefined : onToggle}
+          onClick={onToggle}
           aria-expanded={expanded}
-          title={focusedMode ? undefined : (expanded ? '收起这项任务' : '展开这项任务')}
+          title={expanded ? '收起这项任务' : '展开这项任务'}
         >
           {/*
             ★ 2026-09-26（教师）：「这个为什么会重复？」—— 摘要行原来也印了一遍题干，
@@ -455,17 +474,9 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             ⚠️ 别再把题干挪回来：重复一次不会报错，只会让人以为有两道一样的题。
           */}
           <span className="worksheet-editor-question-index">{badgeLabel}</span>
-          {focusedMode ? (
-            <span className="worksheet-editor-question-heading-copy">
-              <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(node.type)}</span>{typeLabel}</strong>
-            </span>
-          ) : (
-            <span className="worksheet-editor-question-type"><span className="worksheet-editor-type-glyph">{questionTypeIcon(node.type)}</span>{typeLabel}</span>
-          )}
-          {gradingStatus && <span className={`worksheet-editor-grade-status${gradedOn ? ' is-on' : ' is-manual'}`}>
-            {gradingStatusAmount ? <>{gradingStatusAmount[1]} <EditorRewardAmount style={rewardStyle} unit={pointsUnit} amount={Number(gradingStatusAmount[2])} /></> : gradingStatus}
-          </span>}
-        </button>
+          <span className="worksheet-editor-question-type"><span className="worksheet-editor-type-glyph">{questionTypeIcon(node.type)}</span>{typeLabel}</span>
+          {gradeSummary}
+        </button>}
         {/* ⚠️ `stopPropagation`：这一块在折叠时也挂在可点的 `<section>` 里，
             不拦住的话按一下把手会顺带把整张卡展开（而教师只想挪一位）。 */}
         <div className="worksheet-editor-question-tools" onClick={event => event.stopPropagation()}>

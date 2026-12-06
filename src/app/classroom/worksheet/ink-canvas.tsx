@@ -775,7 +775,7 @@ export function InkCanvas({ box, strokes, texts, textSize, hint, inlineLabel, on
   const limitReason = inkLimitReason(strokes) ?? blockedReason;
 
   return (
-    <div className={styles.inkFrame} data-inline={Boolean(inlineLabel)}>
+    <div className={styles.inkFrame} data-inline={Boolean(inlineLabel)} data-has-background={Boolean(backgroundUrl)}>
       {backgroundUrl ? (
         <div
           className={styles.inkBackdrop}
@@ -822,7 +822,7 @@ export function InkCanvas({ box, strokes, texts, textSize, hint, inlineLabel, on
         aria-label={inlineLabel}
         // 高 = `box.h`（`defaultInkBox` 那两个数是**界面上看得见的**），宽由 CSS 给 100%。
         style={{
-          background: backgroundUrl || inlineLabel ? 'transparent' : '#fff',
+          background: backgroundUrl || inlineLabel ? 'transparent' : undefined,
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

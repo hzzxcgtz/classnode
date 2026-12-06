@@ -1,9 +1,9 @@
 .body { display: grid; gap: 22px; }
-.tableFrame { border: 1px solid #d6e0eb; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.8); }
+.tableFrame { overflow: hidden; border-top: 2px solid #dfccac; }
 .table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; font-size: var(--task-text-size, .9375rem); }
 .ratingColumn { width: var(--rating-scale-width); }
 .table thead th:last-child { text-align: center; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
-.table thead { background: #f2f6fa; color: #52667d; font-size: .8125rem; }
+.table thead { background: #f6efe2; color: #6e5636; font-size: .8125rem; }
 .table th, .table td { padding: 10px; border: 0; }
 .table thead tr { border-bottom: 1px solid #d6e0eb; }
 .table thead th { text-align: center; font-weight: 500; padding-top: 10px; padding-bottom: 10px; }

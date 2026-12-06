@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { preparedOpinionPrefix } from '../services/prepared-opinion-cloud.js';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { externalDeviceOriginsKey } from '../services/external-webapp-policy.js';
+import type { LanHttps } from '../services/lan-https.js';
 import { hashPassword, isAcceptablePassword, SCRYPT_PREFIX, verifyPassword } from '../services/password-security.js';
 import {
   createTeacherSession,
@@ -178,7 +179,8 @@ router.get('/desktop-info', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
     const bindIp = await prisma.setting.findUnique({ where: { key: 'bind-ip' } });
-    res.json({ selectedIp: bindIp?.value || '', lanEnabled: true });
+    const secure = (req.app.get('lanHttps') as LanHttps | undefined)?.status();
+    res.json({ selectedIp: bindIp?.value || '', lanEnabled: true, httpsPort: secure?.running ? secure.port : null });
   } catch { res.status(500).json({ error: '获取本机网络配置失败' }); }
 });
 router.put('/desktop-network', async (req, res) => {

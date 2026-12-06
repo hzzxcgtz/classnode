@@ -53,3 +53,26 @@ test('desktop reset accepts a chosen password, rejects empty input, revokes sess
     await prisma.$disconnect(); fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('desktop info exposes the active HTTPS port only while the service is running', async t => {
+  const app = express();
+  app.set('prisma', { setting: { findUnique: async () => ({ value: '192.168.6.130' }) } });
+  let running = false;
+  app.set('lanHttps', { status: () => ({ enabled: true, running, port: 3443 }) });
+  app.use('/api/settings', settings);
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const { port } = server.address() as { port: number };
+  const info = async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/api/settings/desktop-info`);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+
+  assert.equal((await info()).httpsPort, null);
+  running = true;
+  assert.deepEqual(await info(), { selectedIp: '192.168.6.130', lanEnabled: true, httpsPort: 3443 });
+  running = false;
+  assert.equal((await info()).httpsPort, null);
+});

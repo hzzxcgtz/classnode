@@ -336,13 +336,11 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
             返回的是这条路线上最上面那个元素）。 */}
         <svg className={styles.matchLines} aria-label="已连接的配对">
           {lines.map((line) => {
-            // 删除叉沿线段方向离开左端 22px，而不是只改 x 坐标。
-            // 斜线若仍使用 y1，叉会浮在线上方，看起来像贴在选项框边缘。
-            const dx = line.x2 - line.x1;
-            const dy = line.y2 - line.y1;
-            const length = Math.max(Math.hypot(dx, dy), 1);
-            const deleteX = line.x1 + (dx / length) * 22;
-            const deleteY = line.y1 + (dy / length) * 22;
+            const middle = (line.x1 + line.x2) / 2;
+            const path = `M ${line.x1} ${line.y1} C ${middle} ${line.y1}, ${middle} ${line.y2}, ${line.x2} ${line.y2}`;
+            const t = .22;
+            const deleteX = (1 - t) ** 3 * line.x1 + 3 * (1 - t) * t * middle + t ** 3 * line.x2;
+            const deleteY = line.y1 + (line.y2 - line.y1) * t * t * (3 - 2 * t);
             return (
               <g
                 className={styles.matchLineGroup}
@@ -360,8 +358,8 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
                   onChange({ kind: 'match', links: links.filter(item => item.leftId !== line.leftId || item.rightId !== line.rightId) });
                 }}
               >
-                <line className={styles.matchLineHit} x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} />
-                <line className={styles.matchLine} x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} />
+                <path className={styles.matchLineHit} d={path} fill="none" />
+                <path className={styles.matchLine} d={path} fill="none" />
                 <text className={styles.matchLineDelete} x={deleteX} y={deleteY}>×</text>
               </g>
             );

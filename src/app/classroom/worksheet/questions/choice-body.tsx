@@ -1,5 +1,6 @@
 'use client';
 
+import { IconCheck } from '@tabler/icons-react';
 import { WRONG_ANSWER_STYLE } from '@/lib/worksheet-prompt-marks';
 // ★ 2026-09-30：选项里的数学公式（`$x=5$`）。走题干那**同一个**渲染器 —— 两份就是分叉。
 import { PromptText } from '@/lib/worksheet-prompt-text';
@@ -44,6 +45,7 @@ export interface ChoiceBodyProps {
 export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: ChoiceBodyProps) {
   const options = node.type === 'true-false' ? TRUE_FALSE_OPTIONS : readOptions(node);
   const multiple = node.type === 'multi-choice' || node.data.choiceMode === 'multiple';
+  const illustrated = !multiple && options.length > 1 && options.every(option => Boolean(option.imageUrl));
   // ⚠️ 判据在 `@/lib/worksheet-questions`（有用例）：`correctKeys` 为空 ⇒ 一个叉都不打。
   //    在这里现写 `draft.selected.filter(k => !correctKeys.includes(k))` 会在**未判分**的题上
   //    把学生勾过的每一个选项都打上叉 —— 而那正是「界面在说假话」。
@@ -73,13 +75,14 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
 
   return (
     <>
-    <div className={styles.options}>
+    <div className={styles.options} data-multiple={multiple || undefined} data-illustrated={illustrated || undefined}>
       {options.map((option) => {
         const checked = draft.selected.includes(option.key);
         const wrong = wrongKeys.includes(option.key);
         return (
           <label
             className={`${styles.option}${checked ? ` ${styles.optionSelected}` : ''}`}
+            data-wrong={wrong || undefined}
             key={option.key}
           >
             <input
@@ -99,7 +102,11 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
                 🔴 变的是**画出来的记号**，`value`/`key` 仍是 `T` / `F`（那是判分协议，
                    见 `optionBadge`）—— 所以这里**不能**写成 `option.key`。
                 ⚠️ 判据在 `src/lib/worksheet-questions.ts` 里（`node --test` 有用例）。 */}
-            <span className={styles.optionKey}>{optionBadge(node.type, option.key)}</span>
+            {illustrated && option.imageUrl && (
+              <img className={styles.illustratedOptionImage} src={worksheetAssetUrl(option.imageUrl)}
+                alt={option.text.trim() ? '' : `选项 ${option.key} 配图`} />
+            )}
+            <span className={styles.optionKey} aria-hidden={node.type === 'true-false' || undefined}>{optionBadge(node.type, option.key)}</span>
             {/* ★ 2026-09-29（教师）：「选择题那个红叉也改掉吧」⇒ 与填空**同一条规则**：
                 他选中而答错的那一项，**文字**改成暗红 + 删除线，不再在旁边画一枚红叉。
                 🔴 样式只有一份（`WRONG_ANSWER_STYLE`，在 `@/lib/worksheet-prompt-marks`）——
@@ -119,7 +126,10 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
                 // ★ 2026-09-30：选项原文走 `PromptText`（不传 `runs` —— 选项是纯文本）。
                 ? <PromptText text={option.text} placeholder="" />
                 : !option.imageUrl && <span className={styles.placeholder}>（选项 {option.key} 还没写）</span>}
-              {option.imageUrl && <img className={styles.optionImage} src={worksheetAssetUrl(option.imageUrl)} alt={`选项 ${option.key} 配图`} />}
+              {!illustrated && option.imageUrl && <img className={styles.optionImage} src={worksheetAssetUrl(option.imageUrl)} alt={`选项 ${option.key} 配图`} />}
+            </span>
+            <span className={styles.optionIndicator} aria-hidden="true">
+              {checked && <IconCheck size={13} stroke={2.5} />}
             </span>
           </label>
         );

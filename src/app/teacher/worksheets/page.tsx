@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { IconUpload } from '@tabler/icons-react';
 import { Pagination, TeacherEmptyState, TeacherLoadingState, TeacherPageHeader, Toast } from '@/lib/components';
 import type { WorksheetSummary, WorksheetUsage } from '@/lib/types';
 import { WorksheetCard } from './worksheet-card';
@@ -44,6 +45,7 @@ export default function WorksheetsPage() {
   const router = useRouter();
   const [toast, setToast] = useState<{ show: boolean; msg: string; type: 'success' | 'error' }>({ show: false, msg: '', type: 'success' });
   const [deleteBlocked, setDeleteBlocked] = useState<{ worksheet: WorksheetSummary; usage: WorksheetUsage } | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const notify = (message: string, type: 'success' | 'error') => {
@@ -56,7 +58,7 @@ export default function WorksheetsPage() {
     worksheets, total, loading, loadError,
     page, pageSize, search, setSearch, setPage, setPageSize,
     busyOperation, retry,
-    deleteWorksheet, duplicateWorksheet, exportWorksheet,
+    deleteWorksheet, duplicateWorksheet, exportWorksheet, importWorksheet,
     usageDialog, openUsageDialog, closeUsageDialog, confirmationDialog,
   } = useWorksheetList({
     onNotice: notice => notify(notice.message, notice.type),
@@ -75,12 +77,22 @@ export default function WorksheetsPage() {
 
   return (
     <div>
-      <TeacherPageHeader title="学习单" description="学生课上作答、当堂提交，作答进度会实时汇总到课堂看板。" actions={
+      <TeacherPageHeader title="学习单" description="学生课上作答、当堂提交，作答进度会实时汇总到课堂看板。" actions={<>
+        <input ref={importInputRef} type="file" accept=".classworksheet" hidden onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void importWorksheet(file);
+        }} />
+        <button type="button" className="btn btn-secondary" disabled={busyOperation !== null}
+          onClick={() => importInputRef.current?.click()} title="导入支点课堂导出的 .classworksheet 文件">
+          <IconUpload size={16} aria-hidden="true" />
+          {busyOperation === 'import' ? '导入中…' : '导入学习单'}
+        </button>
         <button className="btn btn-primary" onClick={() => router.push(editorHref())}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
           新建学习单
         </button>
-      } />
+      </>} />
 
       {/* 搜索框在「有学习单」或「正在搜」时都要在：搜出 0 条时若把输入框一起收走，
           教师就只能靠空态里那个按钮才能改关键词 —— 而它就在光标刚离开的地方。 */}
@@ -130,10 +142,8 @@ export default function WorksheetsPage() {
               key={worksheet.id}
               worksheet={worksheet}
               deleting={busyOperation === `${worksheet.id}:delete`}
-              duplicating={busyOperation === `${worksheet.id}:duplicate`}
               exporting={busyOperation === `${worksheet.id}:export`}
               onOpen={() => router.push(editorHref(worksheet.id))}
-              onDuplicate={() => void duplicateWorksheet(worksheet)}
               onExport={() => void exportWorksheet(worksheet)}
               onDelete={() => void deleteWorksheet(worksheet)}
               onShowUsage={() => void openUsageDialog(worksheet)}

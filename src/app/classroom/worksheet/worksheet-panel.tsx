@@ -689,6 +689,7 @@ export function WorksheetQuestionList({
             className={styles.question}
             data-state={state}
             data-worksheet-question={node.id}
+            data-question-type={canvas ? 'image-canvas' : node.type}
             data-region-match={matchChoices.length > 0 || undefined}
             key={node.id}
             aria-label={`${heading} ${canvas ? '图文题' : questionTypeLabel(node.type)}`}

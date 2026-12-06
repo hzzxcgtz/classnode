@@ -4,6 +4,7 @@ import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
+import { TrashIcon } from './editor-icons';
 
 /**
  * ★ 2026-09-25：**任务容器**（规格 §六 的两级信息架构）。
@@ -13,7 +14,7 @@ import type { WorksheetQuestionNode } from '@/lib/types';
  * **所有小题在编辑器里看不见**；而删掉那张卡 = 删掉顶层唯一节点 = **清空整份学习单**。
  *
  * ── 两级各有自己的操作，**不挤在同一排**（§六 的第 2 条）────────────────
- *   · 主题设置放在本卡，拖动和删除入口位于左侧结构列表。
+ *   · 主题设置和删除入口放在本卡，拖动入口位于左侧结构列表。
  *
  * ── 三层「面」（简报的取值，别自创）──────────────────────────────────
  *   页面底 `#f8fafc` · 任务容器 `#f8fafc` + `1px #e2e8f0` + 圆角 12 ·
@@ -31,6 +32,7 @@ export function TaskCard({
   onTitleVisibilityChange,
   onDescriptionChange,
   onAddQuestion,
+  onRemove,
   focusTitle = false,
   onTitleFocused,
   children,
@@ -42,6 +44,7 @@ export function TaskCard({
   /** 任务的**描述**（`data.description`）—— 学生端会显示在标题下面。 */
   onDescriptionChange: (description: string) => void;
   onAddQuestion: () => void;
+  onRemove: () => void;
   /**
    * ★ 2026-10-05（教师）：「点击新任务后，焦点要跳到这个任务的标题，提示用户输入任务标题。」
    * ⇒ 由页面在「刚新建了这个任务」时打开一次（见 `page.tsx` 的 `focusTaskTitleId`）。
@@ -58,6 +61,7 @@ export function TaskCard({
   const kids = Array.isArray(node.children) ? node.children : [];
   const hasChildren = kids.length > 0;
   const themeHidden = node.data.showTitle === false;
+  const themeName = node.prompt.trim() || `主题 ${index + 1}`;
 
   const titleRef = useRef<HTMLInputElement | null>(null);
   const descriptionId = useId();
@@ -107,14 +111,20 @@ export function TaskCard({
           placeholder="主题标题（可以留空）"
           aria-label={`主题 ${index + 1} 的标题`}
         />
-        <label className="worksheet-editor-head-switch worksheet-editor-task-title-visibility" title="在学生端显示主题名和描述">
-          <span>显示主题</span>
-          <span className="worksheet-editor-autograde-control">
-            <input type="checkbox" role="switch" checked={!themeHidden}
-              onChange={event => onTitleVisibilityChange(event.target.checked)} />
-            <span aria-hidden="true" />
-          </span>
-        </label>
+        <div className="worksheet-editor-theme-actions">
+          <button type="button" className="worksheet-editor-icon-button worksheet-editor-theme-remove is-danger"
+            aria-label={`删除主题「${themeName}」`} title="删除主题" onClick={onRemove}>
+            <TrashIcon />
+          </button>
+          <label className="worksheet-editor-head-switch worksheet-editor-task-title-visibility" title="在学生端显示主题名和描述">
+            <span>显示主题</span>
+            <span className="worksheet-editor-autograde-control">
+              <input type="checkbox" role="switch" checked={!themeHidden}
+                onChange={event => onTitleVisibilityChange(event.target.checked)} />
+              <span aria-hidden="true" />
+            </span>
+          </label>
+        </div>
       </header>
 
       {/*

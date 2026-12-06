@@ -49,6 +49,7 @@ export function useWorksheetList({ onNotice, onDeleteBlocked }: {
   const [pageSize, setPageSize] = useState(12);
   const [search, setSearchState] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [busyOperation, setBusyOperation] = useState<string | null>(null);
   /**
    * 「引用情况」弹窗。`usage` 为 `null` ⟺ **弹窗开着、还在读** —— 这就是「加载中」的
@@ -107,7 +108,7 @@ export function useWorksheetList({ onNotice, onDeleteBlocked }: {
     mountedRef.current = true;
     void Promise.resolve().then(load);
     return () => { mountedRef.current = false; };
-  }, [load]);
+  }, [load, refreshVersion]);
 
   /** 搜索词变化时**回到第 1 页**：留在第 5 页上看一份只剩 2 条的结果是没有意义的。 */
   const updateSearch = useCallback((value: string) => {
@@ -208,19 +209,12 @@ export function useWorksheetList({ onNotice, onDeleteBlocked }: {
     }
   }, [load, page]);
 
-  /**
-   * ★ 2026-09-30（教师）：**导出教师用卷**（任务 + 题目 + 答案，docx）。
-   *
-   * 下载这一步与「历史记录」页那条导出**同一套写法**（`blob` → 临时 `<a>` → `revoke`）——
-   * 文件名在客户端拼（服务端也发 `Content-Disposition`，但浏览器不会用它，两边必须一致）。
-   * ⚠️ 占同一个 `busyRef` 闸：导出是网络请求，与复制/删除一样会被那一面旗子挡住。
-   */
   const exportWorksheet = useCallback(async (worksheet: WorksheetSummary) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusyOperation(`${worksheet.id}:export`);
     try {
-      const resp = await api.exportWorksheetPaperDocx(worksheet.id);
+      const resp = await api.exportWorksheetPackage(worksheet.id);
       if (!resp.ok) {
         // 服务端给的是中文原因（「学习单不存在」之类），读出来比一句「导出失败」有用。
         const payload = await resp.json().catch(() => null);
@@ -231,13 +225,10 @@ export function useWorksheetList({ onNotice, onDeleteBlocked }: {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const now = new Date();
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
-      a.download = `${(worksheet.title || '未命名学习单').replace(/[\\/:*?"<>|]/g, '_')}-教师用卷-${stamp}.docx`;
+      a.download = `${worksheet.title.replace(/[\\/:*?"<>|]/g, '_')}.classworksheet`;
       a.click();
-      URL.revokeObjectURL(url);
-      callbacksRef.current.onNotice({ message: '已导出教师用卷（含答案）', type: 'success' });
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      callbacksRef.current.onNotice({ message: '已导出学习单包', type: 'success' });
     } catch (error) {
       if (mountedRef.current) {
         callbacksRef.current.onNotice({
@@ -245,6 +236,30 @@ export function useWorksheetList({ onNotice, onDeleteBlocked }: {
           type: 'error',
         });
       }
+    } finally {
+      busyRef.current = false;
+      if (mountedRef.current) setBusyOperation(null);
+    }
+  }, []);
+
+  const importWorksheet = useCallback(async (file: File) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusyOperation('import');
+    try {
+      const imported = await api.importWorksheetPackage(file);
+      if (!mountedRef.current) return;
+      ++requestIdRef.current;
+      setSearchState('');
+      setAppliedSearch('');
+      setPage(1);
+      setRefreshVersion(version => version + 1);
+      if (mountedRef.current) callbacksRef.current.onNotice({ message: `已导入「${imported.title}」`, type: 'success' });
+    } catch (error) {
+      if (mountedRef.current) callbacksRef.current.onNotice({
+        message: `导入失败：${error instanceof Error ? error.message : '请求失败'}`,
+        type: 'error',
+      });
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setBusyOperation(null);
@@ -280,7 +295,7 @@ export function useWorksheetList({ onNotice, onDeleteBlocked }: {
     worksheets, total, loading, loadError,
     page, pageSize, search, setSearch: updateSearch, setPage, setPageSize: changePageSize,
     busyOperation, retry,
-    deleteWorksheet, duplicateWorksheet, exportWorksheet,
+    deleteWorksheet, duplicateWorksheet, exportWorksheet, importWorksheet,
     usageDialog, openUsageDialog, closeUsageDialog, confirmationDialog,
   };
 }

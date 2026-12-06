@@ -4338,6 +4338,19 @@ tr:hover td {
   gap: 4px;
 }
 
+.worksheet-editor-question-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.worksheet-editor-question-actions .worksheet-editor-question-remove,
+.worksheet-editor-theme-actions .worksheet-editor-theme-remove {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+}
+
 .worksheet-editor-icon-button {
   display: inline-flex;
   align-items: center;
@@ -6329,6 +6342,8 @@ tr:hover td {
 
 .worksheet-editor-preview-stage {
   margin: 0 auto;
+  position: relative;
+  isolation: isolate;
   /* ⚠️ **水平方向不加内边距**（P1/D2 起）：这一个盒子的宽度就是「学生那台 iPad 的视口宽度」
      （768px），里面的题目由学生端那个组件的样式自己排版（`worksheet.module.css` 的
      `.questions`，自身限宽 720 + 16px 内边距）。加了水平内边距，这里的内容宽度就比学生
@@ -6345,38 +6360,46 @@ tr:hover td {
         那个宽度」所依赖的东西 —— 见 `preview-modal.tsx` 的文件头）。 */
   flex: 0 0 auto;
   border-radius: 14px;
-  background: #fff;
+  background: #f3f7fc;
   border: 1px solid #e2e8f0;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
   /* ⚠️ 那一行 `overscroll-behavior: contain` 跟着 `overflow-y: auto` 一起删掉了：
      这个盒子已经不再滚动，留着它只会让人以为滚动还在这里。 */
 }
 
-.worksheet-editor-preview-stage[data-has-background='1'][data-preview-orientation='landscape'] {
+.worksheet-editor-preview-background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  clip-path: inset(0 round 14px);
+}
+
+.worksheet-editor-preview-background::before {
+  content: '';
+  display: block;
+  position: sticky;
+  top: 0;
+  aspect-ratio: 4 / 3;
   background-image:
-    linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)),
-    var(--worksheet-background-landscape);
+    linear-gradient(rgba(247, 250, 255, .22), rgba(247, 250, 255, .22)),
+    var(--worksheet-preview-background, var(--worksheet-background-landscape));
   background-size: 100% 100%, cover;
   background-position: center top, center top;
   background-repeat: no-repeat, no-repeat;
 }
 
-.worksheet-editor-preview-stage[data-has-background='1'][data-preview-orientation='portrait'][data-has-portrait='1'] {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)),
-    var(--worksheet-background-portrait);
-  background-size: 100% 100%, cover;
-  background-position: center top, center top;
-  background-repeat: no-repeat, no-repeat;
+.worksheet-editor-preview-stage[data-preview-orientation='portrait'] .worksheet-editor-preview-background::before {
+  aspect-ratio: 3 / 4;
 }
 
-.worksheet-editor-preview-stage[data-has-background='1'][data-preview-orientation='portrait'][data-has-portrait='0'] {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)),
-    var(--worksheet-background-landscape);
+.worksheet-editor-preview-stage[data-preview-orientation='portrait'][data-has-portrait='1'] {
+  --worksheet-preview-background: var(--worksheet-background-portrait);
+}
+
+.worksheet-editor-preview-stage[data-preview-orientation='portrait'][data-has-portrait='0'] .worksheet-editor-preview-background::before {
   background-size: 100% 100%, 100% auto;
-  background-position: center top, center top;
-  background-repeat: no-repeat, no-repeat;
 }
 
 /* ★ 2026-09-30（教师）：「标题文字居中并放大」。
@@ -6525,7 +6548,7 @@ tr:hover td {
 
 .worksheet-editor-workspace {
   display: grid;
-  grid-template-columns: minmax(236px, 280px) minmax(0, 1fr);
+  grid-template-columns: 202px minmax(0, 1fr);
   gap: var(--worksheet-section-gap, 8px);
   align-items: start;
 }
@@ -6537,7 +6560,7 @@ tr:hover td {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 16px;
+  padding: 16px 12px;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #fff;
@@ -6548,7 +6571,7 @@ tr:hover td {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   padding: 0 2px 14px;
   border-bottom: 1px solid #e2e8f0;
 }
@@ -6823,10 +6846,6 @@ tr:hover td {
   color: var(--primary-dark);
 }
 
-.worksheet-editor-outline-remove {
-  flex: 0 0 auto;
-}
-
 @media (hover: hover) {
   .worksheet-editor-outline-task:not(.is-active) > .worksheet-editor-outline-task-head:hover,
   .worksheet-editor-outline-slot:not([data-outline-dragging]) > .worksheet-editor-outline-question:not(.is-active):hover {
@@ -6835,18 +6854,6 @@ tr:hover td {
 
   .worksheet-editor-outline-slot:not([data-outline-dragging]) > .worksheet-editor-outline-question.is-active:hover {
     background: #eaf1f8;
-  }
-
-  .worksheet-editor-outline-remove {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .worksheet-editor-outline-task-head:hover > .worksheet-editor-outline-remove,
-  .worksheet-editor-outline-question:hover > .worksheet-editor-outline-remove,
-  .worksheet-editor-outline-remove:focus {
-    opacity: 1;
-    pointer-events: auto;
   }
 }
 
@@ -8675,10 +8682,6 @@ tr:hover td {
     order: 3;
     flex: 1 0 100%;
     padding-left: 46px;
-  }
-
-  .worksheet-editor-workspace {
-    grid-template-columns: 240px minmax(0, 1fr);
   }
 
   .worksheet-editor-canvas {
@@ -11718,9 +11721,14 @@ tr:hover td {
 .worksheet-editor-theme-visibility-note:empty {
   margin-inline-start: 0;
 }
+.worksheet-editor-theme-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
 .worksheet-editor-task-title-visibility {
   min-height: 28px;
-  margin-inline-start: auto;
   padding: 0 2px;
 }
 .worksheet-editor-task-desc-label {
@@ -11864,10 +11872,11 @@ tr:hover td {
 .worksheet-editor-blank-answers .worksheet-editor-audio-blank-settings { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 16px 24px; margin-top: 0; }
 .worksheet-editor-blank-answers .worksheet-editor-compact-note { margin-bottom: 0; }
 .worksheet-editor-blank-answers .worksheet-editor-inline-word-field { margin-top: 0; }
-.worksheet-editor-question-section.is-wide-fill .worksheet-editor-fill-workspace { grid-template-columns: minmax(0, 1fr) clamp(232px, 24%, 268px); align-items: stretch; }
+.worksheet-editor-question-section.is-wide-fill .worksheet-editor-fill-workspace { grid-template-columns: minmax(0, 1fr) clamp(184px, 20%, 208px); align-items: stretch; }
 .worksheet-editor-question-section.is-wide-fill .worksheet-editor-blank-detail-panel {
   contain: size;
   min-height: 0;
+  padding-inline: 12px;
   overflow: auto;
 }
 .worksheet-editor-question-section.is-wide-fill .worksheet-editor-blank-detail-panel .worksheet-editor-inspector-head { margin: 0 0 2px; padding-bottom: 12px; border-bottom: 1px solid #e2ebf3; }
@@ -12327,17 +12336,10 @@ tr:hover td {
 
 /* Narrow screens keep task names intact; status sits on its own line. */
 @media (max-width: 600px) {
-  .worksheet-editor-question.is-focused .worksheet-editor-question-summary {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 7px 8px;
-  }
-  .worksheet-editor-question-sheet > .worksheet-editor-question-head .worksheet-editor-question-summary {
-    grid-template-rows: auto minmax(var(--worksheet-sheet-status-height), auto);
-  }
+  .worksheet-editor-question.is-focused .worksheet-editor-question-head { flex-wrap: wrap; }
+  .worksheet-editor-question.is-focused .worksheet-editor-question-summary { flex: 1 0 auto; }
+  .worksheet-editor-question-actions { margin-left: auto; }
   .worksheet-editor-question-heading-copy > strong { white-space: nowrap; }
-  .worksheet-editor-question-summary .worksheet-editor-grade-status { grid-column: 1 / -1; justify-self: end; margin-left: 0; }
 }
 @media (max-width: 1050px) {
   .worksheet-editor-text-fill > .worksheet-editor-blank-inspector,

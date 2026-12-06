@@ -71,6 +71,7 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
 .entry-head h3 { font-size: 13px; font-weight: 600; margin: 0; }
 .entry-head span { color: var(--muted); font-size: 11px; margin-left: auto; }
 .url { font: 12px/1.5 "SFMono-Regular", Consolas, monospace; letter-spacing: -.25px; background: var(--field); border: 1px solid var(--border); border-radius: 5px; padding: 8px 10px; color: var(--text); user-select: all; overflow-wrap: anywhere; }
+.url[data-placeholder] { font-family: inherit; letter-spacing: normal; color: var(--muted); user-select: none; }
 .entry-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 9px; }
 .entry-note { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 9px 0 0; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; min-height: 47px; }
@@ -193,22 +194,36 @@ function setPlatform(platform) {
   document.getElementById('trayLabel').textContent = platform === 'macos' ? '菜单栏' : '系统托盘';
 }
 setPlatform(/Win/i.test(navigator.platform) ? 'windows' : 'macos');
-let state={running:false,starting:true,port:3001,interfaces:[]}, selectedIp='', lanEnabled=null, pendingAction='', commandPending=false, bootWaiting=true, polling=false, returnFocus=null, addressSignature='';
+let state={running:false,starting:true,port:3001,interfaces:[]}, selectedIp='', lanEnabled=null, httpsPort=null, pendingAction='', commandPending=false, bootWaiting=true, polling=false, returnFocus=null, addressSignature='';
+let addressLoadFailed=false;
 const $=id=>document.getElementById(id);
 const bootDeadline=Date.now()+4000;
 function phase(){ return pendingAction || (state.starting||bootWaiting?'starting':state.running?'running':state.lastError?'failed':'stopped'); }
 function escapeHtml(value){const el=document.createElement('div');el.textContent=String(value);return el.innerHTML}
 function toast(message){document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.setAttribute('role','status');el.textContent=message;document.body.append(el);setTimeout(()=>el.remove(),2600)}
+function classroomUrl(role, host) {
+  return `${httpsPort ? 'https' : 'http'}://${host}:${httpsPort || state.port}/${role==='teacher'?'teacher':'classroom'}/`;
+}
 function shareUrl(role) {
   return lanEnabled===true&&state.interfaces.some(i=>i.ip===selectedIp)
-    ? `http://${selectedIp}:${state.port}/${role==='teacher'?'teacher':'classroom'}/` : '';
+    ? classroomUrl(role, selectedIp) : '';
+}
+function addressReadinessMessage(current) {
+  if(current==='starting')return '服务正在启动，请稍候…';
+  if(current==='stopping')return '服务正在停止…';
+  if(current==='failed')return '启动失败，无法获取地址';
+  if(current==='stopped')return '启动服务后获取地址';
+  if(lanEnabled===null)return addressLoadFailed ? '地址获取失败，正在重试…' : '正在获取访问地址…';
+  return '';
 }
 function card(role) {
-  const teacher=role==='teacher', running=phase()==='running', address=shareUrl(role);
-  const canShare=running&&!!address;
-  const summary=phase()==='starting'?'服务启动中':phase()==='stopping'?'服务停止中':!state.running?'服务恢复后可访问':address?'局域网访问已开放':teacher?'仅本机可访问':lanEnabled===false?'局域网访问已关闭':'没有可用的局域网地址';
-  const display=address || (teacher ? `http://localhost:${state.port}/teacher/` : '暂无局域网地址');
-  return `<article class="address-card"><div class="entry-head">${icon(role)}<h3>${teacher?'教师端':'学生端'}</h3><span>${summary}</span></div><div class="url">${escapeHtml(display)}</div><div class="entry-actions"><button class="btn" data-copy="${role}" ${canShare?'':'disabled'}>${icon('copy')}复制网址</button><button class="btn primary" data-open="${role}" ${(teacher?running:canShare)?'':'disabled'}>${icon('open')}${teacher?'在本机打开':'打开学生端'}</button></div><p class="entry-note">${teacher?(lanEnabled===true&&!address?'请先选择教室设备所在的网卡，再复制教师端网址。':'一体机请使用复制的网址，并连接同一局域网。'):'学生设备需连接同一局域网。'}</p></article>`;
+  const teacher=role==='teacher', current=phase(), message=addressReadinessMessage(current);
+  const address=message ? '' : shareUrl(role);
+  const canShare=!!address, canOpen=!message&&(teacher||canShare);
+  const summary=({starting:'服务启动中',stopping:'服务停止中',stopped:'服务已停止',failed:'服务启动失败'})[current]
+    || (message?'读取网络配置':address?'局域网访问已开放':teacher?'仅本机可访问':lanEnabled===false?'局域网访问已关闭':'没有可用的局域网地址');
+  const display=message || address || (teacher ? classroomUrl(role, 'localhost') : '暂无局域网地址');
+  return `<article class="address-card"><div class="entry-head">${icon(role)}<h3>${teacher?'教师端':'学生端'}</h3><span>${summary}</span></div><div class="url" ${canOpen?'':'data-placeholder'}>${escapeHtml(display)}</div><div class="entry-actions"><button class="btn" data-copy="${role}" ${canShare?'':'disabled'}>${icon('copy')}复制网址</button><button class="btn primary" data-open="${role}" ${canOpen?'':'disabled'}>${icon('open')}${teacher?'在本机打开':'打开学生端'}</button></div><p class="entry-note">${teacher?(lanEnabled===true&&!address?'请先选择教室设备所在的网卡，再复制教师端网址。':'一体机请使用复制的网址，并连接同一局域网。'):'学生设备需连接同一局域网。'}</p></article>`;
 }
 function render() {
   const current=phase(), moving=current==='starting'||current==='stopping';
@@ -227,7 +242,7 @@ function render() {
   $('exitButton').disabled=moving;
   const iface=state.interfaces.find(i=>i.ip===selectedIp);
   $('networkText').textContent=iface?`${iface.label||iface.name} · ${iface.ip}`:'选择网络';
-  const signature=JSON.stringify([current,state.port,selectedIp,lanEnabled]);
+  const signature=JSON.stringify([current,state.port,selectedIp,lanEnabled,httpsPort,addressLoadFailed]);
   if(addressSignature!==signature){addressSignature=signature;$('addresses').innerHTML=card('teacher')+card('student');}
 }
 async function poll() {
@@ -247,13 +262,18 @@ async function poll() {
     if(state.running&&!pendingAction) {
       try {
         const info=await invoke('cmd_desktop_request',{operation:'info',ip:null});
+        if(phase()!=='running')return;
+        addressLoadFailed=false;
         const configured=info.selectedIp||'';
         selectedIp=state.interfaces.some(i=>i.ip===configured) ? configured
           : (!configured&&state.interfaces.length===1 ? state.interfaces[0].ip : '');
         lanEnabled=info.lanEnabled!==false;
-      } catch { lanEnabled=null; }
+        httpsPort=Number.isInteger(info.httpsPort)&&info.httpsPort>0&&info.httpsPort<=65535 ? info.httpsPort : null;
+      } catch { lanEnabled=null; httpsPort=null; addressLoadFailed=true; }
     } else {
       lanEnabled=null;
+      httpsPort=null;
+      addressLoadFailed=false;
     }
     if(!state.interfaces.some(i=>i.ip===selectedIp))selectedIp='';
     render();
@@ -264,6 +284,7 @@ async function service(start) {
   if(pendingAction||commandPending)return;
   bootWaiting=false;
   pendingAction=start?'starting':'stopping';
+  if(start){lanEnabled=null;httpsPort=null;addressLoadFailed=false;}
   commandPending=true;
   render();
   try {
@@ -292,7 +313,7 @@ async function reset(){
   }catch(e){overlay.dataset.pending='false';btn.disabled=false;input.disabled=false;confirm.disabled=false;btn.textContent='保存新密码';error.textContent='重置失败：'+e;}
 }
 async function copy(text,button){try{await invoke('cmd_copy_text',{text});button.classList.add('copied');toast('已复制');setTimeout(()=>button.classList.remove('copied'),1400)}catch(e){toast('复制失败，请选中内容手动复制')}}
-document.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b||b.disabled)return;try{if(b.classList.contains('close'))closeModal();else if(b.dataset.open){const role=b.dataset.open;if(phase()==='running'&&(role==='teacher'||shareUrl(role)))await invoke('cmd_open_url',{urlType:role,ip:role==='teacher'?'localhost':selectedIp});}else if(b.dataset.copy){const address=shareUrl(b.dataset.copy);if(phase()==='running'&&address)await copy(address,b);}else if(b.dataset.folder)await invoke('cmd_open_directory',{kind:b.dataset.folder});else if(b.id==='serviceButton')await service(!state.running);else if(b.id==='retryButton')await service(true);else if(b.id==='resetButton'){modal('重置管理员密码','<p>设置后原密码失效，已登录的教师需重新登录。</p><label class="password-field" for="newPassword">新密码<input id="newPassword" type="password" autocomplete="new-password"></label><label class="password-field" for="confirmPassword">确认新密码<input id="confirmPassword" type="password" autocomplete="new-password"></label><p class="password-error" id="passwordError" role="alert"></p><button class="btn primary" id="confirmReset">保存新密码</button>');$('newPassword').focus()}else if(b.id==='confirmReset')await reset();else if(b.id==='networkButton')modal('选择局域网地址',`<p>选择教室一体机和学生设备所在的网卡，教师端和学生端网址将同步更新。</p><div class="network-list">${state.interfaces.map(i=>`<button class="network-choice ${i.ip===selectedIp?'selected':''}" data-ip="${escapeHtml(i.ip)}"><strong>${escapeHtml(i.label||i.name)}${i.ip===selectedIp?'<span>当前使用</span>':''}</strong><code>${escapeHtml(i.ip)}</code></button>`).join('')||'<p>未检测到局域网地址，请检查网络连接。</p>'}</div>`);else if(b.dataset.ip){b.disabled=true;await invoke('cmd_desktop_request',{operation:'network',ip:b.dataset.ip});selectedIp=b.dataset.ip;closeModal();render();toast('局域网地址已更新')}else if(b.id==='exitButton')modal('退出并停止服务？','<p>学生将暂时无法访问课堂。如果只想收起窗口，点击窗口关闭按钮即可继续后台运行。</p><button class="btn" id="keepRunning">继续运行</button><button class="btn primary" id="confirmExit">退出并停止服务</button>');else if(b.id==='keepRunning')closeModal();else if(b.id==='confirmExit'){b.disabled=true;await invoke('cmd_quit')}}catch(e){b.disabled=false;toast(String(e))}});
+document.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b||b.disabled)return;try{if(b.classList.contains('close'))closeModal();else if(b.dataset.open){const role=b.dataset.open;if(!addressReadinessMessage(phase())&&(role==='teacher'||shareUrl(role)))await invoke('cmd_open_url',{urlType:role,ip:role==='teacher'?'localhost':selectedIp});}else if(b.dataset.copy){const address=shareUrl(b.dataset.copy);if(phase()==='running'&&address)await copy(address,b);}else if(b.dataset.folder)await invoke('cmd_open_directory',{kind:b.dataset.folder});else if(b.id==='serviceButton')await service(!state.running);else if(b.id==='retryButton')await service(true);else if(b.id==='resetButton'){modal('重置管理员密码','<p>设置后原密码失效，已登录的教师需重新登录。</p><label class="password-field" for="newPassword">新密码<input id="newPassword" type="password" autocomplete="new-password"></label><label class="password-field" for="confirmPassword">确认新密码<input id="confirmPassword" type="password" autocomplete="new-password"></label><p class="password-error" id="passwordError" role="alert"></p><button class="btn primary" id="confirmReset">保存新密码</button>');$('newPassword').focus()}else if(b.id==='confirmReset')await reset();else if(b.id==='networkButton')modal('选择局域网地址',`<p>选择教室一体机和学生设备所在的网卡，教师端和学生端网址将同步更新。</p><div class="network-list">${state.interfaces.map(i=>`<button class="network-choice ${i.ip===selectedIp?'selected':''}" data-ip="${escapeHtml(i.ip)}"><strong>${escapeHtml(i.label||i.name)}${i.ip===selectedIp?'<span>当前使用</span>':''}</strong><code>${escapeHtml(i.ip)}</code></button>`).join('')||'<p>未检测到局域网地址，请检查网络连接。</p>'}</div>`);else if(b.dataset.ip){b.disabled=true;await invoke('cmd_desktop_request',{operation:'network',ip:b.dataset.ip});selectedIp=b.dataset.ip;closeModal();render();toast('局域网地址已更新')}else if(b.id==='exitButton')modal('退出并停止服务？','<p>学生将暂时无法访问课堂。如果只想收起窗口，点击窗口关闭按钮即可继续后台运行。</p><button class="btn" id="keepRunning">继续运行</button><button class="btn primary" id="confirmExit">退出并停止服务</button>');else if(b.id==='keepRunning')closeModal();else if(b.id==='confirmExit'){b.disabled=true;await invoke('cmd_quit')}}catch(e){b.disabled=false;toast(String(e))}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeModal();if(event.key==='Enter'&&['newPassword','confirmPassword'].includes(event.target.id)&&!$('confirmReset').disabled){event.preventDefault();void reset();}if(event.key==='Tab'){const modal=document.querySelector('.shade');if(!modal)return;const buttons=[...modal.querySelectorAll('button:not(:disabled),input:not(:disabled)')];const first=buttons[0],last=buttons[buttons.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}}});
 render();poll();setInterval(poll,2500);
 

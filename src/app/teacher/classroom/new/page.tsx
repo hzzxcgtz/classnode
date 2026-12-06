@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { IconArrowLeft, IconCheck, IconPlayerPlay, IconPresentation } from '@tabler/icons-react';
+import { IconArrowLeft, IconCheck, IconMinus, IconPlayerPlay, IconPresentation } from '@tabler/icons-react';
 import { listTeachingPresentations, type PresentationSummary } from '@/lib/presentation-api';
 import { api } from '@/lib/api';
 import { getApiBaseUrl } from '@/lib/api-base';
@@ -58,26 +58,8 @@ interface GroupMaterialOption {
   logo?: string | null;
 }
 
-/**
- * 一格材料（智能体 / 探究网页 / 学习单）的单选下拉。
- *
- * 它有两种用法，靠 `allowUnspecified` 区分：
- * · **高级模式的每组一格**（默认，`allowUnspecified = true`）：值多一种状态。
- *   `value` 的三种取值（`undefined` 还没选 / `null` 不指定 / `string` 选了哪个）在
- *   **外观上必须能区分**，否则教师分不清「我这组是决定了不要网页，还是我忘了选」——
- *   而这两种状态一个能提交、一个会被拦住，看起来却一模一样。
- * · **标准 / 分组模式的课堂级一格**（`allowUnspecified = false`）：那一格**不需要**
- *   做出决定（三件套任选其一即可），所以没有「不指定」这个选项 —— 不选就是没配。
- *   多给一个与「没选」等价的选项只会让教师以为两者不同。
- *   ⚠️ 但「没有『不指定』」**不等于**「不能清空」：`allowUnspecified = false` 只是把列表里
- *   那一项拿掉了，若不配 `clearOnReselect`，这个下拉就**没有任何清空路径** ——
- *   选错一份只能刷新整个页面，而「先选了、又想改成不关联」这个**表单本身支持**的状态
- *   （`worksheetIds: []`）在界面上不可达。所以课堂级那一格必须带 `clearOnReselect`。
- *
- * `clearOnReselect` 让「点已选中的那一项」变成取消选择 —— 与上面两张卡片
- * （智能体、探究网页）的「再点一次取消」**同一套语义**，只是载体从卡片换成了列表项。
- */
-function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, open, onToggle, onPick, allowUnspecified = true, clearOnReselect = false, showLabel = true }: {
+// 高级模式用 undefined 表示尚未决定，null 表示已选择「不使用」。
+function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, open, onToggle, onClose, onPick, showLabel = true }: {
   label: string;
   showLabel?: boolean;
   placeholder: string;
@@ -86,42 +68,40 @@ function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, op
   emptyHint: string;
   open: boolean;
   onToggle: () => void;
+  onClose: () => void;
   onPick: (id: string | null) => void;
-  /**
-   * 是否提供「不指定」这一项。**默认 true**（高级模式那三格都要它）。
-   * 为 false 时 `value` 只该是 `undefined`（没选）或 `string`（选了）——
-   * 传 `null` 进去会渲染成占位文字，与服务端语义对不上。
-   */
-  allowUnspecified?: boolean;
-  /**
-   * 点**已选中**的那一项时是否取消选择（回调收到 `null`）。
-   *
-   * **默认 false** —— 高级模式那三格不要它：那里的「取消」由列表第一项「不指定」承担，
-   * 而且「不指定」是一个**与「还没选」不同的、有意义的状态**，让它同时承担「再点一次取消」
-   * 会让两种语义挤在同一个手势上。
-   *
-   * `allowUnspecified = false` 的格子（课堂级学习单）**需要**它，理由见上面的组件注释。
-   */
-  clearOnReselect?: boolean;
 }) {
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !pickerRef.current?.contains(event.target)) onClose();
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [open, onClose]);
+
+  function pick(id: string | null) {
+    onPick(id);
+    onClose();
+    triggerRef.current?.focus();
+  }
+
   const selected = typeof value === 'string' ? options.find(option => option.id === value) : undefined;
   const selectedLogo = selected?.logo
     ? (selected.logo.startsWith('/') ? `${getApiBaseUrl()}${selected.logo}` : selected.logo)
     : null;
-  // 无障碍名字要**自带材料名与当前值**：两个下拉的可见内容（「不指定」/「选择AI智能体」）
-  // 单独看分不出是智能体还是网页那一格，屏幕阅读器只念可见内容时会指错。
-  // ⚠️ 不用 `aria-labelledby` 指到上面那行小标题：`label` 是中文（且「AI 智能体」含空格），
-  // 拿它拼 HTML `id` 会产出 `id="group-AI 智能体-caption"` —— 空格会把一个 id 切成两个词，
-  // `aria-labelledby` 于是指向不存在的元素，读出来是空的（比不加更糟）。
-  const currentLabel = selected ? selected.name : (allowUnspecified && value === null) ? '不指定' : '尚未选择';
-  // ⚠️ 这里**不再**自带宽度：宽度由外层的**网格轨道**（`minmax(min(150px, 100%), 1fr)`）决定。
-  // 从前写的是 `flex: '1 1 160px', minWidth: 150` —— 那是给「会自己换行的 flex 容器」用的。
-  // 进了 grid 之后 `flex` 完全失效，而 `minWidth: 150` 会变成一条**只会往外顶**的地板：
-  // 容器窄于 150 时它撑破网格而不是让位。`minWidth: 0` 把宽度决定权交回轨道。
+  const currentLabel = selected?.name ?? (value === null ? '不使用' : '尚未选择');
   return (
-    <div style={{ position: 'relative', minWidth: 0 }}>
+    <div ref={pickerRef} className={styles.picker} data-open={open || undefined} onKeyDown={event => {
+      if (event.key !== 'Escape' || !open) return;
+      event.stopPropagation();
+      onClose();
+      triggerRef.current?.focus();
+    }}>
       {showLabel && <div style={{ fontSize: "0.75rem", color: 'var(--text-muted)', marginBottom: 4 }}>{label}</div>}
-      <button type="button" onClick={onToggle} aria-expanded={open}
+      <button ref={triggerRef} type="button" onClick={onToggle} aria-expanded={open}
         aria-label={`${label}：${currentLabel}`}
         style={{
           width: '100%', fontFamily: 'inherit',
@@ -144,20 +124,8 @@ function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, op
             )}
             <span style={{ color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected.name}</span>
           </>
-        ) : (allowUnspecified && value === null) ? (
-          // 「不指定」：给一个**实底色的小标签**。它是「已经做过决定」的样子，
-          // 与下面那种纯灰占位文字从颜色到形状都不同 —— 这两者必须一眼分得开。
-          <span style={{
-            display: 'inline-flex', alignItems: 'center', gap: 4,
-            padding: '1px 7px', borderRadius: 4,
-            background: '#e2e8f0', color: '#475569',
-            fontSize: '0.75rem', fontWeight: 500,
-          }}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><line x1="5" y1="12" x2="19" y2="12" /></svg>
-            不指定
-          </span>
         ) : (
-          <span style={{ color: 'var(--text-muted)' }}>{placeholder}</span>
+          <span style={{ color: 'var(--text-muted)' }}>{value === null ? '不使用' : placeholder}</span>
         )}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" style={{ marginLeft: 'auto', flexShrink: 0 }}><polyline points="6 9 12 15 18 9" /></svg>
       </button>
@@ -168,34 +136,19 @@ function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, op
           border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
           maxHeight: 200, overflowY: 'auto', overscrollBehavior: 'contain',
         }}>
-          {/* 「不指定」是列表的**第一项**（不是「清空」按钮）：它是一种与其他选项并列的
-              合法选择，不是撤销操作。用下边框与真选项分开，免得被当成其中一个智能体。
-              ⚠️ 课堂级那一格（`allowUnspecified = false`）**整项不渲染** —— 那里不选就是没配。 */}
-          {allowUnspecified && <button type="button" onClick={() => onPick(null)}
-            style={{
-              width: '100%', border: 0, borderBottom: '1px solid #f1f5f9', fontFamily: 'inherit', textAlign: 'left',
-              display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer',
-              fontSize: "0.875rem", background: value === null ? 'var(--primary-tint)' : 'white',
-            }}>
-            <span style={{ width: 20, height: 20, borderRadius: 4, background: '#e2e8f0', color: '#475569', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><line x1="5" y1="12" x2="19" y2="12" /></svg>
-            </span>
-            <span style={{ color: '#0f172a' }}>不指定</span>
-            {value === null && (
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--primary)" stroke="white" strokeWidth="3" style={{ marginLeft: 'auto' }}>
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            )}
-          </button>}
+          <button type="button" onClick={() => pick(null)}
+            className={styles.noMaterialOption} aria-pressed={value === null}>
+            <IconMinus size={18} stroke={1.75} aria-hidden="true" />
+            <span>不使用</span>
+            {value === null && <IconCheck className={styles.optionCheck} size={15} aria-hidden="true" />}
+          </button>
           {options.map(option => {
             const logoUrl = option.logo
               ? (option.logo.startsWith('/') ? `${getApiBaseUrl()}${option.logo}` : option.logo)
               : null;
             return (
               <button type="button" key={option.id}
-                // 单选的两半：点没选中的 ⇒ 选它；点已选中的 ⇒ 在 `clearOnReselect` 的格子里
-                // 取消（`null`），否则是空操作（幂等重选）。见这两个 prop 的注释。
-                onClick={() => onPick(clearOnReselect && value === option.id ? null : option.id)}
+                onClick={() => pick(option.id)} aria-pressed={value === option.id}
                 style={{
                   width: '100%', border: 0, fontFamily: 'inherit', textAlign: 'left',
                   display: 'flex', alignItems: 'center', gap: 8,
@@ -210,9 +163,7 @@ function GroupMaterialPicker({ label, placeholder, value, options, emptyHint, op
                 )}
                 <span>{option.name}</span>
                 {value === option.id && (
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--primary)" stroke="white" strokeWidth="3" style={{ marginLeft: 'auto' }}>
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
+                  <IconCheck className={styles.optionCheck} size={15} aria-hidden="true" />
                 )}
               </button>
             );
@@ -263,8 +214,7 @@ export default function NewClassroomPage() {
    * 可关联的学习单。**与探究网页同构**：课堂级、**单选**（`string`，`''` = 没选）。
    *
    * ⚠️ 与下面那两个 `groupWorksheetIds` 的 `null` 语义**不是一回事**：课堂级这一格
-   * **不需要**做出决定（三件套任选其一即可），所以「不选」就是没配，没有「不指定」这一态。
-   * 服务端 `resolveSingleMaterialId` 也是这么读的（空数组 / 空串 ⇒ `null` ⇒ 不落库）。
+   * 课堂级初始留空和选择「不使用」都会提交为空，高级模式则保留显式选择。
    */
   const [selectedWorksheetId, setSelectedWorksheetId] = useState('');
   const [worksheets, setWorksheets] = useState<WorksheetSummary[]>([]);
@@ -352,12 +302,12 @@ export default function NewClassroomPage() {
    *
    * 🔴 **值的三种状态是这一格的全部要点**（两个记录语义相同）：
    *   · 键**不存在** = 教师还没做出决定（初始态，会拦住提交）；
-   *   · `null`      = 显式「不指定」这种材料（合法决定，允许提交）；
+   *   · `null`      = 显式「不使用」这种材料（合法决定，允许提交）；
    *   · `string`    = 选了哪一个。
    *
-   * ⚠️ 「不指定」**不能用 `''` 表达** —— `g.id in ids` 会把 `''` 判成「已决定」而放行，
+   * ⚠️ 「不使用」**不能用 `''` 表达** —— `g.id in ids` 会把 `''` 判成「已决定」而放行，
    * 但服务端的 `toId` 又把它归一成 `null`，两边对「教师到底选了什么」的理解就此分叉。
-   * 用 `null` 表达时，「不指定」与「还没选」在**这个页面上**也是两件不同的事。
+   * 用 `null` 表达时，「不使用」与「还没选」在**这个页面上**也是两件不同的事。
    */
   const [groupAgentIds, setGroupAgentIds] = useState<Record<string, string | null>>({});
   /** 与 `groupAgentIds` 同形状、同语义，只是另一种材料（探究网页）。 */
@@ -376,6 +326,7 @@ export default function NewClassroomPage() {
    * `open === true` 下），而且关不掉其中一个。
    */
   const [openDropdownKey, setOpenDropdownKey] = useState<string | null>(null);
+  const closeDropdown = useCallback(() => setOpenDropdownKey(null), []);
   const mountedRef = useRef(true);
   const savingRef = useRef(false);
   const groupRequestRef = useRef(0);
@@ -491,15 +442,15 @@ export default function NewClassroomPage() {
     if (!selectedClassId) errors.class = '请选择班级';
     if (mode === 'advanced') {
       // 🔴 判据是「**每种材料**都做过决定」，不是「选了智能体」。
-      // ⚠️ 用 `in` 而不是取值判真：`null`（显式「不指定」）要算**已决定**，
-      //    而 `groupAgentIds[g.id]` 为 `null` 时是假 —— 那样会把「不指定」判成
-      //    「没配置」而拦住提交，整个「每组可以不指定」的功能等于没做。
+      // ⚠️ 用 `in` 而不是取值判真：`null`（显式「不使用」）要算**已决定**，
+      //    而 `groupAgentIds[g.id]` 为 `null` 时是假 —— 那样会把「不使用」判成
+      //    「没配置」而拦住提交，整个「每组可以不使用」的功能等于没做。
       const allDecided = classGroups.every(
         g => g.id in groupAgentIds && g.id in groupWebappIds && g.id in groupWorksheetIds,
       );
       if (loadingGroups) errors.groupAgents = '班级分组仍在加载，请稍候';
       else if (classGroups.length === 0) errors.groupAgents = '当前班级没有可用分组，请重新选择班级';
-      else if (!allDecided) errors.groupAgents = '请为每个小组选择智能体、探究网页与学习单，或都选「不指定」';
+      else if (!allDecided) errors.groupAgents = '请为每个小组逐项选择内容或「不使用」';
     } else if (!selectedAgentId && !selectedWebappId && !selectedWorksheetId && !presentationId) {
       // 三件套「至少一项」：AI 智能体 / 探究网页 / 学习单。
       // ⚠️ 这条**只是即时反馈**，服务端 `classroomMaterialError` 才是权威（前端能被绕过）。
@@ -554,7 +505,7 @@ export default function NewClassroomPage() {
         // 而自己勾的网页不见了。那种状态已经从 `createAdvancedClassroom` 的参数类型里删掉。
         const groups = classGroups.map(g => ({
           name: g.name,
-          // 值只在 `string` 时是选中的 id；`null`（不指定）与键不存在（还没选）都发 `null`，
+          // 值只在 `string` 时是选中的 id；`null`（不使用）与键不存在（还没选）都发 `null`，
           // 两者在服务端归一成同一件事（`toId` 把空值一律变成 null ⇒ 不落库）。
           agentId: groupAgentIds[g.id] ?? null,
           extraAgentIds: (extraAgentsByScope[g.id] ?? []).filter(Boolean),
@@ -602,7 +553,7 @@ export default function NewClassroomPage() {
    * 已经「三种材料都做过决定」的小组数。
    *
    * ⚠️ 判据必须与提交校验（`allDecided`）**逐字一致**，否则进度条与摘要会说谎：
-   * 用取值判真会把「不指定」算成没配置 ⇒ 明明所有组都决定了，摘要却显示 0/N。
+   * 用取值判真会把「不使用」算成没配置 ⇒ 明明所有组都决定了，摘要却显示 0/N。
    */
   const hasDecided = (groupId: string) =>
     groupId in groupAgentIds && groupId in groupWebappIds && groupId in groupWorksheetIds;
@@ -620,15 +571,15 @@ export default function NewClassroomPage() {
   ];
   const firstIncomplete = steps.findIndex(step => !step.complete);
   const summaryItems = [
+    ['教学课件', selectedPresentation?.name],
     ...(mode === 'advanced'
-      ? (classGroups.length ? [`${configuredGroupCount}/${classGroups.length} 个小组已决定`] : [])
+      ? [['小组配置', classGroups.length ? `${configuredGroupCount} / ${classGroups.length} 组已确认` : undefined]]
       : [
-          selectedWorksheet && `学习单：${selectedWorksheet.title}`,
-          selectedWebapp && `探究空间：${selectedWebapp.name}`,
-          selectedAgent && `智能学伴：${selectedAgent.name}`,
+          ['学习单', selectedWorksheet?.title],
+          ['探究空间', selectedWebapp?.name],
+          ['智能学伴', selectedAgent?.name],
         ]),
-    selectedPresentation && `教学课件：${selectedPresentation.name}`,
-  ].filter(Boolean);
+  ].filter(([, name]) => name);
 
   /**
    * 「学习单只拿到了一部分」的如实告知。
@@ -766,6 +717,32 @@ export default function NewClassroomPage() {
             </h2>
             <span>至少选一项</span>
           </header>
+          <div className={`${styles.materialField} ${styles.presentationField}`}>
+            <div className={styles.sectionHeading}>
+              <span className={styles.sectionIcon}><IconPresentation size={18} stroke={1.7} aria-hidden="true" /></span>
+              教学课件
+            </div>
+            <div className={styles.presentationInput}>
+              {presentationLoadError ? <FieldError message={presentationLoadError} />
+                : presentationsLoading ? <p className={styles.presentationHint} role="status">正在加载教学课件…</p>
+                : presentations.length > 0 ? <GroupMaterialPicker
+                  label="教学课件"
+                  placeholder="选择教学课件"
+                  value={presentationId || null}
+                  options={presentations}
+                  emptyHint="还没有教学课件"
+                  showLabel={false}
+                  open={openDropdownKey === CLASSROOM_PRESENTATION_KEY}
+                  onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_PRESENTATION_KEY ? null : CLASSROOM_PRESENTATION_KEY)}
+                  onClose={closeDropdown}
+                  onPick={id => {
+                    setPresentationId(id ?? '');
+                    clearError('material');
+                  }}
+                /> : <p className={styles.presentationHint}>还没有课件，<Link href="/teacher/presentations/">前往教学课件导入</Link>。</p>}
+            </div>
+          </div>
+
         {/* 高级模式：每个小组各自选三件套（智能体 / 探究网页 / 学习单，每种材料各一格）。
             ⚠️ 这一块**替代了**下面那两块课堂级的「关联探究网页」「关联学习单」——
             高级模式下它们的权威来源是每组一份，见 `mode !== 'advanced'` 那个条件上的注释。 */}
@@ -775,14 +752,14 @@ export default function NewClassroomPage() {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><rect x="2" y="3" width="6" height="6" rx="1" /><rect x="16" y="3" width="6" height="6" rx="1" /><rect x="9" y="15" width="6" height="6" rx="1" /></svg>
               为每个小组选择课堂内容
               {/* 「必填」在这里的意思是**每组都要做出决定**，不是「每组都要选智能体」：
-                  每个下拉都可以选「不指定」，那也是一个决定。 */}
+                  每个下拉都可以选「不使用」，那也是一个决定。 */}
               <span className="required-field-mark">必填</span>
             </div>
             {/* ⚠️ 进度一定发生在「还没有任何一组配了材料」的那条路径上（全局三件套全空的课堂
-                是服务端 400 拦下的），所以这句得说清楚「不指定」也是选项 —— 否则教师会以为
-                留着不选和选「不指定」是同一件事，而它们一个能提交、一个不能。 */}
+                是服务端 400 拦下的），所以这句得说清楚「不使用」也是选项 —— 否则教师会以为
+                留着不选和选「不使用」是同一件事，而它们一个能提交、一个不能。 */}
             <div style={{ fontSize: "0.75rem", color: 'var(--text-secondary)', marginBottom: 12 }}>
-              为每个小组分别选择内容；不需要的项目请选择「<strong style={{ fontWeight: 600 }}>不指定</strong>」。
+              为每个小组分别选择内容；不需要的项目请选择「<strong style={{ fontWeight: 600 }}>不使用</strong>」。
             </div>
             {classGroups.map((g, i) => {
                 const agentKey = pickerKey(g.id, 'agent');
@@ -840,10 +817,10 @@ export default function NewClassroomPage() {
                       emptyHint="还没有学习单，可以先在「学习单」里创建"
                       open={openDropdownKey === worksheetKey}
                       onToggle={() => setOpenDropdownKey(openDropdownKey === worksheetKey ? null : worksheetKey)}
+                      onClose={closeDropdown}
                       onPick={(id) => {
                         setGroupWorksheetIds(prev => ({ ...prev, [g.id]: id }));
                         clearError('groupAgents');
-                        setOpenDropdownKey(null);
                       }}
                     />
                     <GroupMaterialPicker
@@ -854,10 +831,10 @@ export default function NewClassroomPage() {
                       emptyHint="还没有探究网页，可以先在「探究网页」里添加"
                       open={openDropdownKey === webappKey}
                       onToggle={() => setOpenDropdownKey(openDropdownKey === webappKey ? null : webappKey)}
+                      onClose={closeDropdown}
                       onPick={(id) => {
                         setGroupWebappIds(prev => ({ ...prev, [g.id]: id }));
                         clearError('groupAgents');
-                        setOpenDropdownKey(null);
                       }}
                     />
                     <div><GroupMaterialPicker
@@ -868,12 +845,13 @@ export default function NewClassroomPage() {
                       emptyHint="还没有可用的智能体，请先在「AI智能体」里接入"
                       open={openDropdownKey === agentKey}
                       onToggle={() => setOpenDropdownKey(openDropdownKey === agentKey ? null : agentKey)}
+                      onClose={closeDropdown}
                       onPick={(id) => {
+                        if (id === groupAgentIds[g.id]) return;
                         setAddingAgentScope(null);
                         setGroupAgentIds(prev => ({ ...prev, [g.id]: id }));
                         setExtraAgentsByScope(prev => ({ ...prev, [g.id]: [] }));
                         clearError('groupAgents');
-                        setOpenDropdownKey(null);
                       }}
                     />
                     {renderExtraAgents(g.id, groupAgentIds[g.id])}</div>
@@ -906,144 +884,83 @@ export default function NewClassroomPage() {
           </div>
         )}
 
-        {/* 点在下拉外面收起它。键在 `openDropdownKey` 里跟着三组下拉一起变了（见其注释）。 */}
-        {openDropdownKey && (
-          <div onClick={() => setOpenDropdownKey(null)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 40 }} />
-        )}
-
-        <div className={styles.contentGrid}>
-        {/* 关联学习单（可选）—— **课堂级**的学习单，只属于标准 / 分组模式。
-            与「探究空间」逐条同构，包括 `mode !== 'advanced'` 那条：高级模式下
-            学习单的权威来源是**每组一份**，服务端在那个分支里同样不写课堂级这一行
-            （见 `createClassroom` 的 `worksheetIds` 注释）。
-
-            ⚠️ 两块长得不一样是**刻意的**（不是没对齐）：网页那边是平铺的卡片，学习单这边是
-            **下拉**。理由是列表规模 —— 一个教师配的网页通常只有几个，而学习单是内容、
-            可以有很多份（它也是本仓唯一分页的列表接口，服务端 pageSize 上限 100）。
-            平铺几十份会把这一块撑成一堵墙；下拉的列表自身 `maxHeight: 200` 滚动，
-            与高级模式里那三格用的是**同一个** `GroupMaterialPicker`。
-            `allowUnspecified={false}`：课堂级这一格**不需要**做出决定（三件套任选其一即可），
-            所以没有「不指定」这一项 —— 多给一个与「没选」等价的选项只会让教师以为两者不同。
-            ⚠️ 但必须同时给 `clearOnReselect`：`allowUnspecified={false}` 拿掉的是列表里那一项，
-            不是清空能力。少写它，这个下拉就成了**单向门** —— 选错一份只能刷新整个页面，
-            而「先选了、又想改成不关联」（`worksheetIds: []`）这个表单本身支持的状态在界面上
-            不可达。上面那两张卡片早就是「再点一次取消」，这一格是同一套语义的第三个载体。 */}
-        {mode !== 'advanced' && (
-        <div className={styles.materialField}>
-          <div className={styles.sectionHeading}>
-            <WorksheetNavigationIcon size={18} />
-            学习单
-          </div>
-          {/* ★ 2026-09-25：三句话收成一句 —— 教师说「整个页面高度有点大」，
-              而「只关联一份」已经由**下拉是单选的**这件事本身说清楚了。 */}
-          <div style={{ fontSize: "0.75rem", color: 'var(--text-secondary)', marginBottom: 8 }}>
-            选择一份学习单，供学生在课堂中作答。
-          </div>
-          {worksheetLoadError ? (
-            <div role="alert" style={{ padding: '12px 14px', background: '#faf4eb', border: '1px solid #fde68a', borderRadius: 8, fontSize: "0.813rem", color: '#92400e', lineHeight: 1.7 }}>
-              学习单列表没有加载成功（{worksheetLoadError}）。
-              请到「学习单」页确认后重试，或选择其他课堂内容。
+        {mode !== 'advanced' && <div className={styles.contentGrid}>
+          <div className={styles.materialField}>
+            <div className={styles.sectionHeading}>
+              <WorksheetNavigationIcon size={18} />
+              学习单
             </div>
-          ) : worksheets.length === 0 ? (
-            // 空态**不给一个点开才发现是空的下拉** —— 直接把原因说出来，并指到该去哪建。
-            <div style={{ padding: '14px 16px', background: '#f1f5f9', borderRadius: 8, fontSize: "0.813rem", color: 'var(--text-muted)', textAlign: 'center' }}>
-              还没有学习单，可以先在「学习单」里创建
+            {/* ★ 2026-09-25：三句话收成一句 —— 教师说「整个页面高度有点大」，
+                而「只关联一份」已经由**下拉是单选的**这件事本身说清楚了。 */}
+            <div style={{ fontSize: "0.75rem", color: 'var(--text-secondary)', marginBottom: 8 }}>
+              选择一份学习单，供学生在课堂中作答。
             </div>
-          ) : (
-            // 限宽：下拉铺满整块会显得像个输入框而不是一个选择项。
-            <div>
+            {worksheetLoadError ? (
+              <div role="alert" style={{ padding: '12px 14px', background: '#faf4eb', border: '1px solid #fde68a', borderRadius: 8, fontSize: "0.813rem", color: '#92400e', lineHeight: 1.7 }}>
+                学习单列表没有加载成功（{worksheetLoadError}）。
+                请到「学习单」页确认后重试，或选择其他课堂内容。
+              </div>
+            ) : worksheets.length === 0 ? (
+              // 空态**不给一个点开才发现是空的下拉** —— 直接把原因说出来，并指到该去哪建。
+              <div style={{ padding: '14px 16px', background: '#f1f5f9', borderRadius: 8, fontSize: "0.813rem", color: 'var(--text-muted)', textAlign: 'center' }}>
+                还没有学习单，可以先在「学习单」里创建
+              </div>
+            ) : (
               <GroupMaterialPicker
-                label="学习单"
-                placeholder="选择学习单"
-                value={selectedWorksheetId || undefined}
-                options={worksheets.map(w => ({ id: w.id, name: w.title }))}
-                emptyHint="还没有学习单，可以先在「学习单」里创建"
-                showLabel={false}
-                allowUnspecified={false}
-                // 再点一次已选中的那份 = 取消关联（`onPick(null)` ⇒ `''`）。见上面那段注释：
-                // 没有它，这一格没有任何清空路径。
-                clearOnReselect
-                open={openDropdownKey === CLASSROOM_WORKSHEET_KEY}
-                onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_WORKSHEET_KEY ? null : CLASSROOM_WORKSHEET_KEY)}
-                onPick={(id) => {
-                  // `allowUnspecified={false}` ⇒ 列表里没有「不指定」，`id` 要么是 string（选了），
-                  // 要么是 `null`（`clearOnReselect` 取消）。写 `?? ''` 把两者收窄成 `string`，
-                  // 语义上「没选」就是 `''`。
-                  setSelectedWorksheetId(id ?? '');
-                  clearError('material');
-                  setOpenDropdownKey(null);
-                }}
+                  label="学习单"
+                  placeholder="选择学习单"
+                  value={selectedWorksheetId || null}
+                  options={worksheets.map(w => ({ id: w.id, name: w.title }))}
+                  emptyHint="还没有学习单，可以先在「学习单」里创建"
+                  showLabel={false}
+                  open={openDropdownKey === CLASSROOM_WORKSHEET_KEY}
+                  onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_WORKSHEET_KEY ? null : CLASSROOM_WORKSHEET_KEY)}
+                  onClose={closeDropdown}
+                  onPick={(id) => {
+                    setSelectedWorksheetId(id ?? '');
+                    clearError('material');
+                  }}
               />
-            </div>
-          )}
-          {/* 拿不全时如实说。`pageSize: 100` 是服务端上限 ⇒ 超过 100 份时下拉里只有前 100 份，
-              不写这一句，「这里就是全部」这个假信号会让教师找不到自己刚建的那一份。
-              ⚠️ 这一份提示**同时**渲染在高级模式那一块里（同一个变量），原因见它的定义。 */}
-          {worksheetTruncationHint}
-        </div>
-        )}
-
-        {/* 关联探究网页（可选）—— **课堂级**的网页，只属于标准 / 分组模式。
-            🔴 高级模式**不再渲染这一块**，这不是漏了：那个模式下网页的权威来源是**每组一份**
-            （上面每个小组的「探究网页」下拉），服务端也**不写**课堂级那一行。从前两边都渲染，
-            于是教师在这里勾的网页会被服务端校验通过后**丢掉** —— 界面显示「创建成功」，
-            网页却不见了，而且没有任何地方报错。
-            ⚠️ 历史上这里写过「三种模式下都渲染」并把 `mode !== 'advanced'` 说成 bug，
-            那是**当时**的口径（高级模式没有别的地方能挂网页）。口径变了，注释也跟着变 ——
-            留着旧注释会让下一个人把这段代码「修」回去。
-            ⚠️ `webappSectionRef` 因此只在非高级模式下存在：高级模式下提交校验里那条
-            滚动兜底会落到 `agentSectionRef`（那个模式里挂的是每组材料那一块）。 */}
-        {mode !== 'advanced' && (
-        <div ref={webappSectionRef} className={styles.materialField}>
-          <div className={styles.sectionHeading}>
-            <ExploreSpaceNavigationIcon size={18} />
-            探究空间
+            )}
+            {/* 拿不全时如实说。`pageSize: 100` 是服务端上限 ⇒ 超过 100 份时下拉里只有前 100 份，
+                不写这一句，「这里就是全部」这个假信号会让教师找不到自己刚建的那一份。
+                ⚠️ 这一份提示**同时**渲染在高级模式那一块里（同一个变量），原因见它的定义。 */}
+            {worksheetTruncationHint}
           </div>
-          <div style={{ fontSize: "0.75rem", color: 'var(--text-secondary)', marginBottom: 12 }}>
-            选择一个网页，供学生在「探究空间」中使用。
-          </div>
-          {webappLoadError ? (
-            <div role="alert" style={{ padding: '12px 14px', background: '#faf4eb', border: '1px solid #fde68a', borderRadius: 8, fontSize: "0.813rem", color: '#92400e', lineHeight: 1.7 }}>
-              探究网页列表没有加载成功（{webappLoadError}）。
-              请到「探究网页」页确认后重试，或选择其他课堂内容。
-            </div>
-          ) : webapps.length === 0 ? (
-            <div style={{ padding: '14px 16px', background: '#f1f5f9', borderRadius: 8, fontSize: "0.813rem", color: 'var(--text-muted)', textAlign: 'center' }}>
-              还没有探究网页，可以先在「探究网页」里添加
-            </div>
-          ) : (
-            /* ★ 2026-09-25（教师）：「三件套的选择都改成下拉列表，这样在内容多的情况下就可以
-               完美显示了」。原来是**平铺的卡片**（每张还带一行入口文件名），十几个就把这一块
-               撑得很高；而学习单那一格早就因为同一个理由改成了下拉。
-               ⇒ 现在三块是**同一个控件**、同一套语义（单选 + 点已选中项取消）。
-               ⚠️ 网页在列表里用**地球图标**（`GroupMaterialPicker` 的 logo 走 `<img>`，
-               而地球是内联 SVG ⇒ 这里给它一个 data URI，让下拉里那份与标题那一行**同一个地球**）。
-               ⚠️ 入口文件名不再逐张列出：它与名字几乎总是重复（名字就是文件名去扩展名），
-               而它正是把卡片撑高的那一行 —— 要看全文可以去「探究网页」页。 */
-            <GroupMaterialPicker
-              label="探究网页"
-              placeholder="选择探究网页"
-              value={selectedWebappId || undefined}
-              options={webapps.map(w => ({ id: w.id, name: w.name, logo: GLOBE_LOGO_DATA_URI }))}
-              emptyHint="还没有探究网页，可以先在「探究网页」里添加"
-              open={openDropdownKey === CLASSROOM_WEBAPP_KEY}
-              onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_WEBAPP_KEY ? null : CLASSROOM_WEBAPP_KEY)}
-              onPick={(id) => { setSelectedWebappId(id ?? ''); clearError('material'); }}
-              showLabel={false}
-              allowUnspecified={false}
-              clearOnReselect
-            />
-          )}
-        </div>
-        )}
 
-        {/* 标准/分组模式：选择AI智能体。
-            ★ 2026-09-25（教师）：「三件套的选择都改成下拉列表，这样在内容多的情况下就可以
-            完美显示了」。原来是**平铺的胶囊**，十来个还凑合、几十个就把这一块撑成一堵墙
-            （而它旁边那两块早就因为同一个理由改成了下拉 —— 见「学习单」的注释）。
-            ⇒ 三块现在是**同一个控件**（`GroupMaterialPicker`：扁平下拉 + 自绘箭头 +
-              点已选中项取消），语义也一致（都是单选、都能取消）。 */}
-        {mode !== 'advanced' && (
+          <div ref={webappSectionRef} className={styles.materialField}>
+            <div className={styles.sectionHeading}>
+              <ExploreSpaceNavigationIcon size={18} />
+              探究空间
+            </div>
+            <div style={{ fontSize: "0.75rem", color: 'var(--text-secondary)', marginBottom: 8 }}>
+              选择一个网页，供学生在「探究空间」中使用。
+            </div>
+            {webappLoadError ? (
+              <div role="alert" style={{ padding: '12px 14px', background: '#faf4eb', border: '1px solid #fde68a', borderRadius: 8, fontSize: "0.813rem", color: '#92400e', lineHeight: 1.7 }}>
+                探究网页列表没有加载成功（{webappLoadError}）。
+                请到「探究网页」页确认后重试，或选择其他课堂内容。
+              </div>
+            ) : webapps.length === 0 ? (
+              <div style={{ padding: '14px 16px', background: '#f1f5f9', borderRadius: 8, fontSize: "0.813rem", color: 'var(--text-muted)', textAlign: 'center' }}>
+                还没有探究网页，可以先在「探究网页」里添加
+              </div>
+            ) : (
+              <GroupMaterialPicker
+                label="探究空间"
+                placeholder="选择探究网页"
+                value={selectedWebappId || null}
+                options={webapps.map(w => ({ id: w.id, name: w.name, logo: GLOBE_LOGO_DATA_URI }))}
+                emptyHint="还没有探究网页，可以先在「探究网页」里添加"
+                open={openDropdownKey === CLASSROOM_WEBAPP_KEY}
+                onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_WEBAPP_KEY ? null : CLASSROOM_WEBAPP_KEY)}
+                onClose={closeDropdown}
+                onPick={(id) => { setSelectedWebappId(id ?? ''); clearError('material'); }}
+                showLabel={false}
+              />
+            )}
+          </div>
+
           <div ref={agentSectionRef} className={styles.materialField}>
             <div className={styles.sectionHeading}>
               <AgentNavigationIcon size={18} />
@@ -1052,68 +969,35 @@ export default function NewClassroomPage() {
                   这里从前写的是「必填」，与实际规则不符：只挂一个探究网页也能建课堂。 */}
             </div>
             <GroupMaterialPicker
-              label="对话智能体"
+              label="智能学伴"
               placeholder="选择对话智能体"
-              value={selectedAgentId || undefined}
+              value={selectedAgentId || null}
               options={agents.map(a => ({ id: a.id, name: companionAgentLabel(a), logo: a.logo }))}
               emptyHint={loadingOptions ? '正在加载智能体…' : '暂无可选智能体，请先在「AI智能体」中接入'}
               open={openDropdownKey === CLASSROOM_AGENT_KEY}
               onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_AGENT_KEY ? null : CLASSROOM_AGENT_KEY)}
+              onClose={closeDropdown}
               onPick={(id) => {
-                setOpenDropdownKey(null);
+                if ((id ?? '') === selectedAgentId) return;
                 setAddingAgentScope(null);
                 setSelectedAgentId(id ?? '');
                 setExtraAgentsByScope(prev => ({ ...prev, classroom: [] }));
                 clearError('agent');
                 clearError('material');
               }}
-              // 与学习单那一格同款：**不给「不指定」项**（三件套任选其一，不该有第三个状态），
-              // 但要保留「点已选中项取消」的能力，否则选错一次只能刷新整个页面。
               showLabel={false}
-              allowUnspecified={false}
-              clearOnReselect
             />
             {renderExtraAgents('classroom', selectedAgentId)}
             {fieldErrors.agent && <div style={{ fontSize: "0.75rem", color: '#a85d5d', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
               {fieldErrors.agent}
-            </div>}
+        </div>}
           </div>
-        )}
 
-        <div className={styles.materialField}>
-          <div className={styles.sectionHeading}>
-            <IconPresentation size={18} stroke={1.7} aria-hidden="true" />
-            教学课件
-          </div>
-          {presentationLoadError ? <FieldError message={presentationLoadError} />
-            : presentationsLoading ? <p className={styles.presentationHint} role="status">正在加载教学课件…</p>
-            : presentations.length > 0 ? <GroupMaterialPicker
-              label="放映课件"
-              placeholder="选择教学课件"
-              value={presentationId || undefined}
-              options={presentations}
-              emptyHint="还没有教学课件"
-              showLabel={false}
-              allowUnspecified={false}
-              clearOnReselect
-              open={openDropdownKey === CLASSROOM_PRESENTATION_KEY}
-              onToggle={() => setOpenDropdownKey(openDropdownKey === CLASSROOM_PRESENTATION_KEY ? null : CLASSROOM_PRESENTATION_KEY)}
-              onPick={id => {
-                setPresentationId(id ?? '');
-                clearError('material');
-                setOpenDropdownKey(null);
-              }}
-            /> : <p className={styles.presentationHint}>还没有课件，<Link href="/teacher/presentations/">前往教学课件导入</Link>。</p>}
-        </div>
-
-        </div>
+        </div>}
         </section>
 
-        {/* 三件套「至少一项」的横幅。
-            它跨了「AI 智能体」「探究网页」「学习单」三块，所以不能挂在其中任何一块的错误位上
-            —— 挂在智能体那块会让「只选了网页」的教师以为问题出在网页那一栏。
-            位置紧贴操作按钮：教师点「发起课堂」时它就在眼前，不需要往上翻。 */}
+        {/* 课堂内容的校验错误在所有内容选择器下方统一显示。 */}
         {fieldErrors.material && <div ref={materialErrorRef} role="alert" style={{
           fontSize: "0.813rem", color: '#92400e', background: '#faf4eb', border: '1px solid #fde68a',
           borderRadius: 8, padding: '10px 14px', marginBottom: 16, marginTop: -4,
@@ -1144,12 +1028,20 @@ export default function NewClassroomPage() {
             </nav>
           </div>
           <div className={`new-classroom-actions ${styles.actions}`}>
-            <div className="new-classroom-summary" aria-live="polite">
-              <strong>{title.trim() || '尚未填写课堂标题'}</strong>
-              <span>{modeLabel}{selectedClass ? ` · ${selectedClass.name}` : ' · 未选班级'}</span>
-              {summaryItems.length > 0 && <ul className={styles.summaryItems}>
-                {summaryItems.map(item => <li key={String(item)} title={String(item)}>{item}</li>)}
-              </ul>}
+            <div className={styles.summary} aria-live="polite">
+              <strong className={styles.summaryTitle}>{title.trim() || '尚未填写课堂标题'}</strong>
+              <div className={styles.summaryMeta}>
+                <span className={styles.summaryMode}>{modeLabel}</span>
+                <span>{selectedClass?.name ?? '未选班级'}</span>
+              </div>
+              {summaryItems.length > 0 && <dl className={styles.summaryItems}>
+                {summaryItems.map(([label, name]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{name}</dd>
+                  </div>
+                ))}
+              </dl>}
             </div>
             <div className="new-classroom-action-buttons">
               <button className="btn btn-secondary" onClick={() => router.push('/teacher')}

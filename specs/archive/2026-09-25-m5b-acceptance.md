@@ -44,9 +44,9 @@ $ ls node_modules | /usr/bin/grep -cE '^(jsdom|happy-dom|@testing-library)$'
 
 ## 🔴 前提：M4a / M4b / M5a 那三批真机项**至今一条没做**，M5b 叠在**同一条未验证的链路上**
 
-- `specs/2026-09-23-m4a-acceptance.md`（拖拽跟手、滚动冲突、键盘、离线队列…）
-- `specs/2026-09-23-m4b-acceptance.md`（手写手感、延迟、跟手、手掌误触…）
-- `specs/2026-09-25-m5a-acceptance.md`（锁定作答的 10 组条目）
+- `specs/archive/2026-09-23-m4a-acceptance.md`（拖拽跟手、滚动冲突、键盘、离线队列…）
+- `specs/archive/2026-09-23-m4b-acceptance.md`（手写手感、延迟、跟手、手掌误触…）
+- `specs/archive/2026-09-25-m5a-acceptance.md`（锁定作答的 10 组条目）
 
 三份清单的可填槽位**合计 72 个、已填 0** —— 这次**实测过**（命令与逐字输出见 §15）：
 M4a **23**（它用「实际：」标记、不用勾选框）· M4b **38**（同）· M5a **11** 个 `- [ ]`。
@@ -242,9 +242,9 @@ $ ls node_modules | /usr/bin/grep -cE '^(jsdom|happy-dom|@testing-library)$'
 验收清单条数（实测，2026-09-25）：
 
 ```
-$ /usr/bin/grep -c '实际：' specs/2026-09-23-m4a-acceptance.md   # 23
-$ /usr/bin/grep -c '实际：' specs/2026-09-23-m4b-acceptance.md   # 38
-$ /usr/bin/grep -c '^- \[ \]' specs/2026-09-25-m5a-acceptance.md # 11
+$ /usr/bin/grep -c '实际：' specs/archive/2026-09-23-m4a-acceptance.md   # 23
+$ /usr/bin/grep -c '实际：' specs/archive/2026-09-23-m4b-acceptance.md   # 38
+$ /usr/bin/grep -c '^- \[ \]' specs/archive/2026-09-25-m5a-acceptance.md # 11
 ```
 （M4a/M4b 两份用「实际：」标记、不用勾选框，所以命令不同。合计 23+38+11 = **72**。）
 

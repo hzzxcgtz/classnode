@@ -52,8 +52,9 @@ server/node_modules/
 server/dist/
 server/frontend/
 
-# tauri build artifacts
-src-tauri/resources/
+# Tauri bundle staging; the control-panel template is source code.
+/src-tauri/resources/*
+!/src-tauri/resources/dashboard.html
 src-tauri/target/
 server/backups/
 server/uploads/
@@ -87,8 +88,9 @@ memory/
 portal/
 .claude/
 
-# 仅供 AI 参考的文档，不需版本管理
+# 本地资料默认不入库。保留开发说明、Coze 参考和测试所需的提示词。
 docs/*
+!docs/Coze学习单小题分析智能体提示词.md
 !docs/project-notes/
 !docs/project-notes/**
 !docs/reference/
@@ -102,6 +104,10 @@ docs/reference/*
 # 源码打包产物
 classnode-v*.tar.gz
 /dist/
+
+# 本地验收报告、截图和临时 PDF
+/output/
+/tmp/
 
 # Local source for the two portal sites
 /myportal/

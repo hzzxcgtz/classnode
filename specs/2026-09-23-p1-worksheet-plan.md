@@ -14,7 +14,7 @@
 Socket.IO · Node 内置测试运行器。
 
 **Spec:** `specs/2026-09-23-p1-worksheet.md` —— 计划从规格论证，执行者**两份都要读**。
-**进度表:** `specs/2026-09-23-p1-worksheet-progress.md` —— 每完成一步更新它。
+**进度表:** `specs/archive/2026-09-23-p1-worksheet-progress.md` —— 每完成一步更新它。
 
 ---
 

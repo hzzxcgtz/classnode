@@ -40,8 +40,8 @@ $ ls node_modules | /usr/bin/grep -cE '^(jsdom|happy-dom|@testing-library)$'
 
 ## 🔴 前提：M4a / M4b / M5a / M5b 那四批真机项**至今一条没做**
 
-- `specs/2026-09-23-m4a-acceptance.md` · `specs/2026-09-23-m4b-acceptance.md` ·
-  `specs/2026-09-25-m5a-acceptance.md` · `specs/2026-09-25-m5b-acceptance.md`
+- `specs/archive/2026-09-23-m4a-acceptance.md` · `specs/archive/2026-09-23-m4b-acceptance.md` ·
+  `specs/archive/2026-09-25-m5a-acceptance.md` · `specs/archive/2026-09-25-m5b-acceptance.md`
 
 四份的可填槽位**合计 85 个、已填 0** —— 实测：M4a 23 + M4b 38 + M5a 11 + M5b **13**
 （⊘ 独立审查更正：本行初稿把 M5b 写成 12、合计 84，而它自己那 13 行都是真条目）。

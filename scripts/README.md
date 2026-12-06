@@ -84,7 +84,7 @@ Windows 发布 CI 将服务端测试按文件分为 4 个独立任务，每组�
 | `./dev.sh package [目标]` | 发布入口，默认 mac |
 | `./release.sh windows [both\|x64\|arm64]` | 派发远程 GitHub Actions，立即返回 |
 | `bash scripts/build-windows.sh [架构] --wait` | 派发远程构建并等待结果；可用 --run-id-file 保存任务号 |
-| `./release.sh source` | 打包 HEAD 的源码 zip、tar.gz |
+| `./release.sh source` | 打包 HEAD 的源码 zip、tar.gz，排除历史审计与验收档案 |
 
 发布目标：`all`、`mac`、`mac-arm64`、`mac-intel`、`windows`、`source`。dev.sh 也接受 `mac-arm`、`win` 等简写。发布默认要求工作区干净；`CLASSNODE_ALLOW_DIRTY_RELEASE=1` 仅放行调试。源码包始终来自 HEAD，当前版本必须已提交；Windows 远程构建使用 `CLASSNODE_RELEASE_BRANCH`（默认 main），不会上传本地未提交代码。
 

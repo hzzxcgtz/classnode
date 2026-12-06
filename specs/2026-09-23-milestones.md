@@ -82,7 +82,7 @@ M7b+ 其余 M7 内容        ⬜ 未排期   ← 现在在这里
 > 产物里能 `grep` 到「还没收到作答」）。
 >
 > 🔴 **2026-09-25 更正**：D4（看板抽屉）、D5（奖励形式）后来也已完成，本表此前没跟上。
-> E1 的真实状态写在 `specs/2026-09-23-m3-acceptance.md` 的文件头里 ——
+> E1 的真实状态写在 `specs/archive/2026-09-23-m3-acceptance.md` 的文件头里 ——
 > 「当时**只做了后半句**（最终全分支审查），真机验收清单**没有落成文件**」。
 
 ### M4a · 学习单 · 题型与得分 ✅ 已实现
@@ -95,7 +95,7 @@ M7b+ 其余 M7 内容        ⬜ 未排期   ← 现在在这里
 - **「得分制 / 奖励小花五角星制」由教师逐单选择**（搬进编辑器，不再是全局设置）
 - **逐题赋分 / 逐题赋花数**
 
-验收清单：`specs/2026-09-23-m4a-acceptance.md`（26 个槽位，**未填 0**）
+验收清单：`specs/archive/2026-09-23-m4a-acceptance.md`（26 个槽位，**未填 0**）
 
 ### M4b · 学习单 · Canvas 手写层与绘图题 ✅ 已实现
 
@@ -103,7 +103,7 @@ M7b+ 其余 M7 内容        ⬜ 未排期   ← 现在在这里
 > 主题名取自 `specs/2026-09-23-m4b-plan.md` 的文件头（「把 M4 的最后两块补上 —— **Canvas 手写层**
 > （笔迹 + 撤销 + 清空）与 **绘图题**」）。
 
-验收清单：`specs/2026-09-23-m4b-acceptance.md`（44 个槽位，**未填 0**）
+验收清单：`specs/archive/2026-09-23-m4b-acceptance.md`（44 个槽位，**未填 0**）
 
 ### M5a · 学习单 · 锁定作答 ✅ 已实现
 
@@ -111,7 +111,7 @@ M7b+ 其余 M7 内容        ⬜ 未排期   ← 现在在这里
 
 课堂级「锁定作答 / 解锁」（停笔、收卷）· 恢复课堂时自动解锁 · 作答写入的门控（锁定后学生提交返回 409）。
 
-规格：`specs/2026-09-25-m5a-answers-lock.md` · 验收清单：`specs/2026-09-25-m5a-acceptance.md`（14 个槽位，**未填 0**）
+规格：`specs/2026-09-25-m5a-answers-lock.md` · 验收清单：`specs/archive/2026-09-25-m5a-acceptance.md`（14 个槽位，**未填 0**）
 
 ### M5b · 学习单 · 矩阵总览 ✅ 已实现
 
@@ -119,7 +119,7 @@ M7b+ 其余 M7 内容        ⬜ 未排期   ← 现在在这里
 
 学生 × 题目矩阵总览（**题行 × 参与者列**）· 顶部「人数 / 组数」文案 · 「卡住的那一题」的线索。
 
-规格：`specs/2026-09-25-m5b-matrix-overview.md` · 验收清单：`specs/2026-09-25-m5b-acceptance.md`（16 个槽位，**未填 0**）
+规格：`specs/2026-09-25-m5b-matrix-overview.md` · 验收清单：`specs/archive/2026-09-25-m5b-acceptance.md`（16 个槽位，**未填 0**）
 
 > 🔴 **2026-09-25 更正**：本节原先写「逐题投放（教师控制发放节奏）」。
 > **它从来没有被实现** —— 全仓零命中（`releasedQuestions` / `releaseQuestion` / `visibleQuestions` / `投放`）。
@@ -149,7 +149,7 @@ Word 报告加入**学习单作答明细**（逐题答案 + 对错）与**探究
 
 `/teacher/history/` 呈现三件套使用痕迹（学伴 / 探究空间 / 学习单三列）。
 
-规格：`specs/2026-09-25-m6c-history-traces.md` · 验收清单：`specs/2026-09-25-m6c-acceptance.md`（9 个槽位，**未填 0**）
+规格：`specs/2026-09-25-m6c-history-traces.md` · 验收清单：`specs/archive/2026-09-25-m6c-acceptance.md`（9 个槽位，**未填 0**）
 
 ### M7a · 分析型智能体 · 载荷与缝 ✅ 已实现
 
@@ -159,7 +159,7 @@ Word 报告加入**学习单作答明细**（逐题答案 + 对错）与**探究
 **本版零外发** —— 一次第三方 AI 都不调（教师机上看网络面板时，只应有发往本机 `:4001` 的请求）。
 
 规格：`specs/2026-09-25-m7a-analysis-payload.md` · 计划：`specs/2026-09-25-m7a-plan.md`
-验收清单：`specs/2026-09-25-m7a-acceptance.md`（17 个槽位，**未填 0**）
+验收清单：`specs/archive/2026-09-25-m7a-acceptance.md`（17 个槽位，**未填 0**）
 
 **交付了什么**：一张新表 `WorksheetQuestionAnalysis`（含四个恒为 `null` 的「以后」列）·
 三个端点（算 / 读 / 按需渲染联系表）· 矩阵题行上的「分析」入口（**只对主观题**）·
@@ -188,7 +188,7 @@ Word 报告加入**学习单作答明细**（逐题答案 + 对错）与**探究
 （`getMessages` 正是靠那份历史取回回复的），而本机没有平台/密钥**验不了** ⇒
 **本版不动它**，改为在**预览那一屏明说**（知情同意的实质是「知道」）。
 
-验收清单：`specs/2026-09-25-m7b-acceptance.md`（18 个槽位，**未填 0**）
+验收清单：`specs/archive/2026-09-25-m7b-acceptance.md`（18 个槽位，**未填 0**）
 
 **这是本项目第一次把学生的作业内容发出去**（M7a 的规格 §五 逐字预留了这一步的同意关口）。
 四条设计约束都服从那条红线：**单一外发点**（全仓只有一处 `fetch` 到第三方）·
@@ -239,17 +239,17 @@ Word 报告加入**学习单作答明细**（逐题答案 + 对错）与**探究
 
 ```bash
 # 复现这个数：
-cat specs/2026-09-23-m3-acceptance.md | grep -c '^### '      # 19
-cat specs/2026-09-23-m4a-acceptance.md | grep -c '^### '     # 26
-cat specs/2026-09-23-m4b-acceptance.md specs/2026-09-25-m5a-acceptance.md \
-    specs/2026-09-25-m5b-acceptance.md specs/2026-09-25-m6a-acceptance.md \
+cat specs/archive/2026-09-23-m3-acceptance.md | grep -c '^### '      # 19
+cat specs/archive/2026-09-23-m4a-acceptance.md | grep -c '^### '     # 26
+cat specs/archive/2026-09-23-m4b-acceptance.md specs/archive/2026-09-25-m5a-acceptance.md \
+    specs/archive/2026-09-25-m5b-acceptance.md specs/2026-09-25-m6a-acceptance.md \
     specs/2026-09-25-m6b-visual-polish-checklist.md \
-    specs/2026-09-25-m6c-acceptance.md | grep -c '未验证'      # 110
-cat specs/2026-09-25-m7a-acceptance.md | grep -c '未验证'       # 17
-cat specs/2026-09-25-m7b-acceptance.md | grep -c '未验证'       # 18
+    specs/archive/2026-09-25-m6c-acceptance.md | grep -c '未验证'      # 110
+cat specs/archive/2026-09-25-m7a-acceptance.md | grep -c '未验证'       # 17
+cat specs/archive/2026-09-25-m7b-acceptance.md | grep -c '未验证'       # 18
 ```
 
-> 🔴 **2026-09-25 更正**：`specs/2026-09-25-m6c-acceptance.md` 里写「M4a / M4b / M5a / M5b / M6a
+> 🔴 **2026-09-25 更正**：`specs/archive/2026-09-25-m6c-acceptance.md` 里写「M4a / M4b / M5a / M5b / M6a
 > 的真机项……合计 **95** 个可填槽位」。**那个数是少算的** —— 它漏了 m3、m4a（两种体例不同），
 > 也没有算 m6b。以本节为准。
 

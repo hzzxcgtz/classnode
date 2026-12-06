@@ -1,14 +1,8 @@
 # 项目记录
 
-根目录的审计、验收和示例数据记录统一保存在这里。原始内容和文档间链接保持不变。
+开发命令见 [脚本参考](../../scripts/README.md)。2.0.0 的发布审计、修复计划和阶段验收集中在 Git 工作区的 `docs/project-notes/archive/2.0.0/`。
 
-## 发布审计与验收
-
-- [第一轮审计](AUDIT-2026-10-09.md)
-- [发布前逻辑审计](RELEASE-AUDIT-2026-10-09.md)
-- [修复计划](RELEASE-FIX-PLAN.md)
-- [2.0.0 候选说明](RELEASE-CANDIDATE-2.0.0.md)
-- 阶段验收：[2](PHASE2-VERIFICATION-2026-10-09.md)、[3](PHASE3-VERIFICATION-2026-10-09.md)、[4](PHASE4-VERIFICATION-2026-10-09.md)、[5](PHASE5-VERIFICATION-2026-10-09.md)、[6](PHASE6-VERIFICATION-2026-10-09.md)
+早期里程碑的交接、进度和验收记录集中在 [规格档案](../../specs/archive/)。功能规格与实现依据仍在 `specs/`。
 
 ## 提示词与示例数据
 
@@ -19,7 +13,7 @@
 - [语文拍照习作测试数据](TEST-DATA-CHINESE-WRITING-2026-10-10.md)
 - [数学游园会测试数据](TEST-DATA-MATH-GARDEN-2026-10-10.md)
 
-开发命令请查看 [scripts/README.md](../../scripts/README.md)。过时的根目录 SCRIPTS.md 已移除，新的命令参考以该文件为准。
+## 功能与维护说明
 
 - [局域网 HTTPS 与 iPad 录音](LAN-HTTPS.md)：教师启用、证书持久化、学生安装引导、端口及迁移边界。
 

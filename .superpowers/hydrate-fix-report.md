@@ -352,4 +352,4 @@ D5 报告里记过 `scores` 只在内存里、刷新即消失。它与本 bug �
 | Safari 15 约束 | `pnpm build` 的 `check-classroom-browser-compat.mjs` 通过（27 个脚本 × 59 个源码文件，仅命中既有的 docx 容忍表条目） |
 
 **未纳入提交的既有工作区改动**（不是本次产生的，原样留着）：
-`specs/2026-09-23-p1-worksheet.md` 的修改与 `specs/2026-09-23-m4-handoff.md`（M4 得分模型裁定）。
+`specs/2026-09-23-p1-worksheet.md` 的修改与 `specs/archive/2026-09-23-m4-handoff.md`（M4 得分模型裁定）。

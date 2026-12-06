@@ -2,3 +2,5 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.sh text eol=lf
+# Historical release evidence stays available in Git.
+/docs/project-notes/archive export-ignore

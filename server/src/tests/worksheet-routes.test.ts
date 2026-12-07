@@ -1171,22 +1171,70 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
   const targetUploads = path.join(path.dirname(target.file), 'uploads');
   const originalUrl = '/uploads/chat/chat-550e8400-e29b-41d4-a716-446655440000.png';
   const examplePath = '/uploads/chat/chat-550e8400-e29b-41d4-a716-446655440001.png';
+  const themeUrl = '/uploads/chat/chat-550e8400-e29b-41d4-a716-446655440002.png';
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/axpU0sAAAAASUVORK5CYII=', 'base64');
   fs.mkdirSync(path.join(sourceUploads, 'chat'), { recursive: true });
   fs.writeFileSync(path.join(sourceUploads, 'chat', path.basename(originalUrl)), image);
+  fs.writeFileSync(path.join(sourceUploads, 'chat', path.basename(themeUrl)), image);
   const writer = await startServer(t, source.prisma, sourceUploads);
   const reader = await startServer(t, target.prisma, targetUploads);
   const draft = structuredClone(SAMPLE_CONTENT);
+  const [first, second, third] = draft.nodes;
+  const placements = [{ questionId: first.id, x: 0.25, y: 0.75, offset: { x: -0.6, y: 1.05 }, color: '#254e78', partColors: { 'option:B': '#ffe2a1' },
+    partStyles: { prompt: { textSize: 18.5, widthPercent: 150 }, image: { imageOpacity: 80 }, 'option:A': { textSize: 'large' }, 'option:B': { widthPercent: 200 } }, parts: {
+    prompt: { x: 0.2, y: 0.3 }, 'option:A': { x: 0.55, y: 0.4 }, 'option:B': { x: 1.2, y: -0.3, width: 0.2, flow: { width: 8, height: 2.75 } },
+  } }];
+  const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', placements };
+  const theme = {
+    id: 'theme', type: 'task', prompt: '观察', inputMode: 'keyboard',
+    data: { themeLayout: { ...themeLayout, privateField: 'discarded' } },
+    children: [{ ...first, prompt: examplePath, data: { ...first.data, promptImageUrl: originalUrl } }, second],
+  };
   const creation = await writer.post('/api/worksheets', {
     title: '迁移学习单', description: '第一课时',
-    content: { ...draft, nodes: draft.nodes.map(node => node.id === 'q_1'
-      ? { ...node, prompt: examplePath, data: { ...node.data, promptImageUrl: originalUrl } }
-      : node.id === 'q_3' ? { ...node, prompt: originalUrl }
-      : node) },
+    content: { ...draft, nodes: [theme, { ...third, prompt: originalUrl }] },
     settings: { backgroundTheme: 'custom', backgroundImageUrl: originalUrl, analysisAgentId: 'source-only' },
   });
   assert.equal(creation.status, 200);
   const original = await creation.json();
+  assert.deepEqual(original.content.nodes[0].data.themeLayout, themeLayout);
+
+  for (const invalid of [
+    { ...themeLayout, version: 2 },
+    { ...themeLayout, contrast: 'unknown' },
+    { ...themeLayout, imageUrl: 'https://example.invalid/image.png' },
+    { ...themeLayout, placements: [{ questionId: third.id, x: 0.25, y: 0.75 }] },
+    { ...themeLayout, placements: [{ questionId: first.id, x: -1, y: 0.75 }] },
+    { ...themeLayout, placements: [placements[0], placements[0]] },
+    { ...themeLayout, placements: [{ ...placements[0], offset: { x: '0', y: 0 } }] },
+    { ...themeLayout, placements: [{ ...placements[0], color: 'red' }] },
+    { ...themeLayout, placements: [{ ...placements[0], partColors: { correctKeys: '#ffffff' } }] },
+    { ...themeLayout, placements: [{ ...placements[0], partStyles: { prompt: { textSize: 'huge' } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], partStyles: { prompt: { textSize: 145 } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], partStyles: { prompt: { textSize: 12.25 } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], partStyles: { 'option:A': { imageOpacity: 80 } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], partStyles: { 'option:B': { widthPercent: 401 } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], parts: { prompt: { x: 2, y: 0.4 } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], parts: { prompt: { x: .3, y: .4, width: 0 } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], parts: { correctKeys: { x: 0.2, y: 0.4 } } }] },
+  ]) {
+    const rejected = await writer.put(`/api/worksheets/${original.id}`, {
+      content: { ...draft, nodes: [{ ...theme, data: { themeLayout: invalid } }, third] },
+    });
+    assert.equal(rejected.status, 400);
+    assert.match(await rejected.text(), /主题底图或题目位置无效/);
+  }
+
+  const { classroom, participant } = await seedClassroom(source.prisma, '8024');
+  await source.prisma.classroomWorksheet.create({ data: { classroomId: classroom.id, worksheetId: original.id } });
+  const studentView = await writer.get(`/api/worksheets/${original.id}/student-view`, {
+    Cookie: '', Authorization: `Bearer ${createStudentToken(classroom.id, participant.id)}`,
+  });
+  assert.equal(studentView.status, 200);
+  const studentCopy = await studentView.json();
+  assert.deepEqual(studentCopy.content.nodes[0].data.themeLayout, themeLayout);
+  assert.equal(studentCopy.content.nodes[0].children[0].data.correctKeys, undefined);
+
   const samples = {
     enabled: true, samples: ['样本内容'], phrases: [{ phrase: '观察到了变化', studentIds: ['1'] }],
     analyzedAt: '2026-12-05T00:00:00.000Z',
@@ -1203,11 +1251,15 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
   assert.notEqual(copy.id, original.id);
   assert.equal(copy.title, original.title);
   assert.equal(copy.description, original.description);
-  assert.deepEqual(copy.content.nodes[0].data.correctKeys, ['B']);
-  assert.equal(copy.content.nodes[0].prompt, examplePath);
+  assert.deepEqual(copy.content.nodes[0].children[0].data.correctKeys, ['B']);
+  assert.equal(copy.content.nodes[0].children[0].prompt, examplePath);
+  const importedLayout = copy.content.nodes[0].data.themeLayout;
+  assert.notEqual(importedLayout.imageUrl, themeUrl);
+  assert.deepEqual(importedLayout, { ...themeLayout, imageUrl: importedLayout.imageUrl });
+  assert.deepEqual(fs.readFileSync(path.join(targetUploads, 'chat', path.basename(importedLayout.imageUrl))), image);
   assert.equal(copy.content.nodes.find((node: { id: string }) => node.id === 'q_3').prompt, originalUrl);
   assert.notEqual(copy.settings.backgroundImageUrl, originalUrl);
-  assert.equal(copy.content.nodes[0].data.promptImageUrl, copy.settings.backgroundImageUrl);
+  assert.equal(copy.content.nodes[0].children[0].data.promptImageUrl, copy.settings.backgroundImageUrl);
   assert.equal(copy.settings.analysisAgentId, null);
   assert.deepEqual(fs.readFileSync(path.join(targetUploads, 'chat', path.basename(copy.settings.backgroundImageUrl))), image);
   assert.deepEqual(await (await reader.get(`/api/worksheets/${copy.id}/prepared-opinions/q_3`)).json(), samples);
@@ -1218,5 +1270,5 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
   assert.equal((await reader.importPackage(corrupted)).status, 400);
   assert.equal((await reader.importPackage(bytes, { Cookie: '' })).status, 401);
   assert.equal(await target.prisma.worksheet.count(), 1);
-  assert.equal(fs.readdirSync(path.join(targetUploads, 'chat')).length, 1);
+  assert.equal(fs.readdirSync(path.join(targetUploads, 'chat')).length, 2);
 });

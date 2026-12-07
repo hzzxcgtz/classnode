@@ -1,0 +1,110 @@
+.frame {
+  position: relative;
+  z-index: 1;
+}
+
+.workspace {
+  display: flex;
+  padding: 48px 32px;
+  min-height: 280px;
+  overflow: auto;
+  border: 1px solid #d5e0ea;
+  border-radius: 9px;
+  background: radial-gradient(circle, #c2d1df 1px, transparent 1px) 0 0 / 16px 16px, #edf3f7;
+}
+
+.zoomedPage {
+  flex: none;
+  align-self: center;
+  margin-inline: auto;
+  position: relative;
+}
+
+.zoomedPage > .stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  outline: 1px solid #bac9d7;
+  box-shadow: 0 6px 18px rgb(34 62 88 / 12%);
+}
+
+.stage {
+  position: relative;
+  isolation: isolate;
+  margin-inline: auto;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.overlayQuestion,
+.detachedPart {
+  --theme-card-width: clamp(min(100%, 230px), 47%, 430px);
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--theme-card-width);
+  left: calc(clamp(0px, calc(var(--theme-x) - var(--theme-card-width) / 2), calc(100% - var(--theme-card-width))) + var(--theme-offset-x));
+  top: calc(var(--theme-y) + var(--theme-offset-y));
+  transform: translateY(calc(-1 * var(--theme-y)));
+  /* The image is a position reference, not a scroll container for question content. */
+  overflow: visible;
+  padding: 4px;
+  color: var(--theme-ink, #142337);
+}
+
+.overlayQuestion:focus-within,
+.detachedPart:focus-within {
+  z-index: 3;
+}
+
+.detachedPart {
+  --theme-card-width: clamp(min(100%, 150px), 35%, 350px);
+  z-index: 2;
+}
+
+.editablePart {
+  position: relative;
+  min-width: 0;
+}
+
+div.editablePart {
+  display: flow-root;
+}
+
+.overlayQuestion[data-theme-active] {
+  z-index: 4;
+}
+
+.detachedPart[data-theme-active],
+.detachedPart:focus-within {
+  z-index: 5;
+}
+
+.detachedPart[data-theme-selected] {
+  z-index: 6;
+}
+
+.detachedPart > * {
+  max-width: 100%;
+}
+
+.inlineReference {
+  display: inline-block;
+  margin-inline: 4px;
+  color: inherit;
+  font-size: .8em;
+}
+
+.editablePart[data-theme-ink] {
+  color: var(--theme-ink);
+}
+
+.detachedPart[data-theme-free] {
+  left: calc(var(--theme-x) + var(--theme-offset-x));
+  transform: none;
+  padding: 0;
+}

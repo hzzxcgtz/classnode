@@ -26,8 +26,9 @@ export function ChoiceBreakText({ text }: { text: string }) {
 }
 
 /** 共用列表编辑器：只用 | 分隔，保留输入草稿，避免输入末尾分隔符时被回填吞掉。 */
-export function SymbolListInput({ values, split, placeholder, onChange, shuffle = false }: {
+export function SymbolListInput({ values, split, placeholder, onChange, shuffle = false, singleLine = false }: {
   shuffle?: boolean;
+  singleLine?: boolean;
   values: string[];
   split: (raw: string) => string[];
   placeholder: string;
@@ -50,11 +51,12 @@ export function SymbolListInput({ values, split, placeholder, onChange, shuffle 
     const mirror = breakMirrorRef.current;
     if (!shuffle || !control || !mirror) return;
     const align = () => {
-      // Use the native control's computed metrics, including global textarea rules.
+      // Match the native control's text metrics, but keep the input mirror on one line.
       const metrics = getComputedStyle(control);
       for (const property of ['font-family', 'font-size', 'font-weight', 'font-style', 'font-stretch', 'font-variant', 'font-kerning', 'font-feature-settings', 'font-variation-settings', 'letter-spacing', 'word-spacing', 'line-height', 'text-indent', 'text-align', 'text-transform', 'direction', 'tab-size', 'white-space', 'word-break', 'overflow-wrap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width']) {
         mirror.style.setProperty(property, metrics.getPropertyValue(property));
       }
+      if (singleLine) mirror.style.whiteSpace = 'pre';
       const borders = parseFloat(metrics.borderLeftWidth) + parseFloat(metrics.borderRightWidth);
       mirror.style.width = `${control.clientWidth + borders}px`;
       mirror.scrollTop = control.scrollTop;
@@ -64,7 +66,7 @@ export function SymbolListInput({ values, split, placeholder, onChange, shuffle 
     const observer = new ResizeObserver(align);
     observer.observe(control);
     return () => observer.disconnect();
-  }, [shuffle, draft]);
+  }, [shuffle, singleLine, draft]);
   draftRef.current = draft;
 
   /**
@@ -133,14 +135,14 @@ export function SymbolListInput({ values, split, placeholder, onChange, shuffle 
     onChange(parseDraft(next));
   };
 
-  const ListControl = shuffle ? 'textarea' : 'input';
+  const ListControl = shuffle && !singleLine ? 'textarea' : 'input';
   return (
     <span className="worksheet-symbol-list">
     <span className={shuffle ? 'worksheet-choice-break-editor' : 'worksheet-symbol-control'}>
     {shuffle && <span ref={breakMirrorRef} className="worksheet-choice-break-mirror input" aria-hidden="true"><ChoiceBreakText text={draft} /></span>}
     <ListControl
       ref={(element: HTMLInputElement | HTMLTextAreaElement | null) => {controlRef.current = element;}}
-      rows={shuffle ? 2 : undefined}
+      rows={ListControl === 'textarea' ? 2 : undefined}
       onScroll={event => {
         if (breakMirrorRef.current) {
           breakMirrorRef.current.scrollTop = event.currentTarget.scrollTop;
@@ -461,6 +463,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
             split={splitChoiceText}
             placeholder="例如：阳光 | 水分 | 空气"
             shuffle
+            singleLine
             onChange={words => onDataChange({ fillChoicePool: words })}
           />
         </label>

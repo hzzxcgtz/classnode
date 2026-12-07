@@ -1,5 +1,6 @@
 'use client';
 
+import { ThemePart } from '@/components/worksheet-theme-parts';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { availableChoices, type AnswerDraft } from '@/lib/worksheet-answer-value';
@@ -195,6 +196,10 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
   const sharedBlankBinding = {
     stableColumns: settings.some(setting => setting.mode === 'audio'),
     values: draft.texts,
+    wrapBlank: (index: number, field: React.ReactNode) => {
+      const slot = blankSlots(node, runs)[index];
+      return <ThemePart inline part={`blank:${slot?.id ?? index}`} label={slot?.label ?? `第 ${index + 1} 空`}>{field}</ThemePart>;
+    },
     widthOf: (index: number) => fixedBlankWidth(settings[index]),
     renderOf: (index: number) => {
       if (settings[index]?.mode !== 'audio') return undefined;
@@ -251,7 +256,6 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
   };
 
   const hasWordPool = settings.some(setting => setting.mode === 'pool');
-  const sideTray = hasWordPool && !node.data.table && !promptImage;
 
   return (
     <>
@@ -262,36 +266,36 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
         {leadingIcon}
         {status}
       </div>
-      <div className={styles.fillComposition} data-side-tray={sideTray || undefined}>
-        <div className={`${styles.prompt} ${styles.fillPrompt}`}>
-          <PromptText
-            text={node.prompt}
-            runs={runs}
-            placeholder={<span className={styles.placeholder}>（尚未填写任务要求）</span>}
-            // ★ 2026-09-28（教师）：表格域 —— 表在题干里那个 `{表格域}` 标记处画
-            //（不再固定在题干之后）。判据「有没有标记」在 PromptText 里，是纯文本的。
-            table={node.data.table}
-            blanks={{
-              ...sharedBlankBinding,
-              // 表格里的空占了 `tableBase .. tableBase+tableCount-1` 这几号，
-              // 标记之后的文本空接着往后数 —— 编号就是 answers 的下标。
-              tableBase: layout.tableBase,
-              tableCount: layout.tableCount,
-            }}
-          />
-        </div>
-        {promptImage && <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />}
-        {hasWordPool && (
-          <div className={styles.choicePoolArea}>
-            <p className={styles.choicePoolHint}>
-              {disabled ? '待选词' : '选一个词，再点填空处，也可以拖进去'}
-            </p>
-            <div className={styles.choicePool} aria-label="待选词">
-              {available.map((word, index) => wordButton(word, `${WORD_PREFIX}pool:${index}`))}
-            </div>
+      <ThemePart part="prompt" label="题干"><div className={`${styles.prompt} ${styles.fillPrompt}`}>
+        <PromptText
+          text={node.prompt}
+          runs={runs}
+          placeholder={<span className={styles.placeholder}>（尚未填写任务要求）</span>}
+          // ★ 2026-09-28（教师）：表格域 —— 表在题干里那个 `{表格域}` 标记处画
+          //（不再固定在题干之后）。判据「有没有标记」在 PromptText 里，是纯文本的。
+          table={node.data.table}
+          blanks={{
+            ...sharedBlankBinding,
+            // 表格里的空占了 `tableBase .. tableBase+tableCount-1` 这几号，
+            // 标记之后的文本空接着往后数 —— 编号就是 answers 的下标。
+            tableBase: layout.tableBase,
+            tableCount: layout.tableCount,
+          }}
+        />
+      </div></ThemePart>
+      {promptImage && <ThemePart part="image" label="配图">
+        <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />
+      </ThemePart>}
+      {hasWordPool && (
+        <ThemePart part="pool" label="待选词"><div className={styles.choicePoolArea}>
+          <p className={styles.choicePoolHint}>
+            {disabled ? '待选词' : '选一个词，再点填空处，也可以拖进去'}
+          </p>
+          <div className={styles.choicePool} aria-label="待选词">
+            {available.map((word, index) => wordButton(word, `${WORD_PREFIX}pool:${index}`))}
           </div>
-        )}
-      </div>
+        </div></ThemePart>
+      )}
       {/* ★ 2026-09-27（教师裁定）：答错的那几个空 ⇒ **正确答案与「怎么改」写在这里**。
           🔴 **不写在行内**（不接在空的后面）：那会给输入框/槽加一个兄弟节点，宽度、换行、
              拖动落点全都要重新想一遍 —— 教师改过一次设计就是为了避开这件事。

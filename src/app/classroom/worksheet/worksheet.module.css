@@ -3167,13 +3167,17 @@
   border-radius: 50%;
   background: #5b6573;
 }
+.matchItem[data-match-side="left"] .matchHandle,
 .matchColumnLeft .matchHandle { right: -7px; }
+.matchItem[data-match-side="right"] .matchHandle,
 .matchColumnRight .matchHandle { left: -7px; }
+.matchItem[data-match-side="left"] .matchHandle::before,
 .matchColumnLeft .matchHandle::before {
   right: 0;
   border-left: 0;
   border-radius: 0 7px 7px 0;
 }
+.matchItem[data-match-side="right"] .matchHandle::before,
 .matchColumnRight .matchHandle::before {
   left: 0;
   border-right: 0;
@@ -3327,7 +3331,7 @@
 .fillAudioTable .voiceActions { flex:0 0 auto; max-width:100%; }
 
 /* Breathing room between inline blanks, including the taller audio controls. */
-.fillPrompt { line-height:2.1; }
+.fillPrompt { --worksheet-prompt-size: var(--worksheet-fill-prompt-size, 1.065rem); line-height:2.1; }
 .fillPrompt .fillAudioSlot:not(.fillAudioTable) { margin-top:7px; margin-bottom:7px; }
 .fillPrompt :global(.worksheet-blank-input) { margin-top:7px; margin-bottom:7px; }
 .fillPrompt table { line-height:1.7; }
@@ -3583,7 +3587,7 @@
   background: var(--question-tint);
 }
 .question[data-question-type] .typeNickname { color: var(--question-accent); font-weight: 700; }
-.question[data-question-type] .prompt:not(.ratingPrompt) { font-size: 1.065rem; }
+.question[data-question-type] .prompt:not(.ratingPrompt) { font-size: var(--worksheet-prompt-size, 1.065rem); }
 .question[data-question-type] .multiHint { background: #f4ebdb; color: #705331; }
 
 /* Choices read as an answer list; the native radio/checkbox still owns input and focus. */
@@ -3834,20 +3838,6 @@
 .question[data-question-type] :is(.promptImage, .illustratedOptionImage) {
   border-radius: 4px;
 }
-.fillComposition[data-side-tray] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  align-items: start;
-}
-.fillComposition[data-side-tray] > .fillPrompt { flex: 2 1 16rem; min-width: 0; }
-.fillComposition[data-side-tray] > .choicePoolArea {
-  flex: 1 1 12rem;
-  width: auto;
-  min-width: 0;
-  margin: 0;
-  padding: 7px 0 0;
-}
 .question[data-question-type] .choiceWord > span {
   border-radius: 4px 5px 6px 3px;
   background: #e7efdf;
@@ -3890,3 +3880,227 @@
   border-radius: 6px 6px 14px 14px;
 }
 .question[data-question-type] .textarea { border-left-color: #c4ad88; }
+
+.themeQuestionNumber {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 8px;
+  color: #315575;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.questions[data-theme-editor='1'] {
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.questions[data-theme-editor='1'] .group[data-container] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.questions [data-theme-question] .question[data-question-type] {
+  padding: 0;
+}
+.questions [data-theme-question] .questionLead {
+  display: none;
+}
+.questions [data-theme-question] .orderRow:empty {
+  display: none;
+}
+
+.themeQuestionPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.themeQuestionPickerButton {
+  min-height: 44px;
+  border: 1px solid #cbd8e4;
+  border-radius: 7px;
+  padding: 4px 12px;
+  background: #f4f7fa;
+  color: #2e5274;
+  cursor: pointer;
+  font: inherit;
+}
+.themeQuestionPickerButton[aria-pressed='true'] {
+  border-color: #457298;
+  background: #e6eff8;
+}
+
+.themeQuestionFooter {
+  display: flow-root;
+  padding-block: 6px;
+}
+.themeQuestionFooter .themeQuestionNumber {
+  margin-bottom: 0;
+}
+.themeQuestionFooter .submitRow {
+  margin-top: 4px;
+}
+
+/* The image is the only surface behind the question. Keep answer and focus states visible. */
+.questions [data-theme-stage] :is(.question, .prompt, .option, .optionKey, .optionText,
+  .orderItem, .matchItem, .matchHandle, .zone, .pool, .poolHead, .zoneHead, .choiceWord,
+  .dragHint, .choicePoolArea, .choicePoolHint, .dragChip, .multiHint, .cardNote, .shortAnswer, .placeholder) {
+  color: inherit;
+}
+
+.questions [data-theme-stage] :is(.question[data-question-type], .option, .optionKey,
+  .orderRow, .orderItem, .matchItem, .zone, .pool, .choiceWord, .choicePoolArea, .multiHint, .dragChip) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.questions [data-theme-stage] :is(.orderItemSelected, .matchItemSelected, .choiceWordPicked, .dropActive) {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.questions [data-theme-stage] :is(.option, .orderItem, .matchItem, .choiceWord):focus-within {
+  outline-offset: -2px;
+}
+
+.questions [data-theme-stage] .optionIndicator {
+  color: inherit;
+  background: transparent;
+  border-color: currentColor;
+}
+
+.questions [data-theme-stage] .optionSelected .optionIndicator {
+  display: inline-grid;
+  place-items: center;
+  color: #286046;
+  background: #e7f4eb;
+  border-color: #97baaa;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 70%);
+}
+
+.questions [data-theme-stage] .optionSelected[data-wrong] .optionIndicator {
+  color: #903f3a;
+  background: #f9e9e6;
+  border-color: #d3a29d;
+}
+
+.questions [data-theme-stage] .option[data-theme-choice] {
+  gap: 6px;
+  min-height: 42px;
+  padding: 3px 2px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+
+.questions [data-theme-stage] .option[data-theme-choice='illustrated'] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.option[data-theme-choice='illustrated'] :is(.optionKey, .optionText) {
+  grid-row: 2;
+}
+
+.questions [data-theme-stage] .option[data-theme-choice] .optionKey {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.questions [data-theme-stage] .optionSelected[data-theme-choice] .optionKey {
+  color: #255943;
+  background: #e3f1e9;
+}
+
+.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionKey {
+  color: #903f3a;
+  background: #faece9;
+  --choice-check-fill: #903f3a;
+}
+
+.option[data-theme-choice] .optionKey > svg {
+  position: absolute;
+  inset-block-start: -3px;
+  inset-inline-end: -4px;
+  width: 14px;
+  height: 14px;
+  padding: 1px;
+  border: 1px solid #f7fbf8;
+  border-radius: 50%;
+  background: var(--choice-check-fill, #37684f);
+  color: #fff;
+  pointer-events: none;
+}
+
+.option[data-theme-choice] .optionInput:focus-visible ~ .optionKey {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.questions [data-theme-stage] .promptImage {
+  border: 0;
+  box-shadow: none;
+}
+
+.questions [data-theme-stage] textarea {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: inherit;
+}
+.questions [data-theme-stage] textarea::placeholder {
+  color: inherit;
+}
+
+/* A shared surface keeps blanks visible against the image, including in read-only views. */
+.questions [data-theme-stage] :is(:global(.worksheet-blank-input), [data-worksheet-blank-slot]) {
+  --theme-blank-ink: #203344;
+  --theme-blank-surface: rgb(248 251 253 / 94%);
+  --theme-blank-underline: 2px solid #6c8497;
+  --theme-blank-shadow: inset 0 0 0 1px rgb(61 83 105 / 30%);
+  --theme-blank-radius: 5px;
+  --theme-blank-height: 1.65em;
+  --theme-blank-padding: .12em .45em;
+  opacity: 1;
+}
+
+.questions [data-theme-stage] [data-blank-wrong] {
+  --theme-blank-ink: #b91c1c;
+}
+
+.questions [data-theme-stage] :is(:global(.worksheet-blank-input):focus, [data-worksheet-blank-slot][data-blank-active]) {
+  --theme-blank-surface: #eaf5fa;
+  --theme-blank-underline: 2px solid #24647f;
+  --theme-blank-shadow: inset 0 0 0 1px #79a8bd;
+}
+
+.questions [data-theme-stage] [data-theme-part] :global(.worksheet-blank-input):is(:enabled, :disabled) {
+  min-height: var(--theme-blank-height);
+  padding: var(--theme-blank-padding);
+  border-bottom: var(--theme-blank-underline);
+  border-radius: var(--theme-blank-radius);
+  background: var(--theme-blank-surface);
+  box-shadow: var(--theme-blank-shadow);
+  -webkit-text-fill-color: currentColor;
+}
+
+.questions [data-theme-stage] [data-theme-text-size] :is(.prompt, .option, .optionKey, .optionText,
+  .orderItem, .matchItem, .poolHead, .zoneHead, .dragChip, .choiceWord) {
+  font-size: var(--theme-part-text-size);
+}

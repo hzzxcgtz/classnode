@@ -2,7 +2,7 @@ import { normalizeWorksheetLinkIcon, worksheetLinkIconImage } from '@/lib/worksh
 import linkStyles from '@/lib/worksheet-prompt-link.module.css';
 import { locateInLengths } from '@/lib/text-offsets';
 import { TABLE_MARK_TEXT } from '@/lib/worksheet-table';
-import { blankRuns, promptFrameStyle, isBlankRun, promptRunStyle, type PromptRun } from '@/lib/worksheet-prompt-marks';
+import { blankAnswerStyle, blankRuns, promptFrameStyle, isBlankRun, promptRunStyle, type PromptRun } from '@/lib/worksheet-prompt-marks';
 
 /**
  * 所见即所得题干编辑器的**那一层 DOM 原语**（★ 2026-09-26）。
@@ -36,10 +36,17 @@ function cssPropertyName(key: string): string {
  * 会塌成零高度、点不进去，而教师看到的是「这个框没了」。
  */
 /** 给一个 span 上「这一段该长什么样」的样式与文字（★ 2026-09-28：标记那三处也要用）。 */
+export function editorInkNeedsBackdrop(color: unknown): boolean {
+  if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return false;
+  const hex = Number.parseInt(color.slice(1), 16);
+  return (hex >> 16) * 299 + ((hex >> 8) & 255) * 587 + (hex & 255) * 114 >= 174000;
+}
+
 function applyRunStyle(span: HTMLSpanElement, style: Record<string, unknown>, content: string): void {
   Object.keys(style).forEach((key) => {
     span.style.setProperty(cssPropertyName(key), String(style[key]));
   });
+  if (editorInkNeedsBackdrop(style.color)) span.dataset.editorLightInk = '';
   span.textContent = content;
 }
 
@@ -74,6 +81,7 @@ export function renderRunsInto(el: HTMLElement, text: string, runs: PromptRun[])
   const frameGap = () => {
     const stop = caretStop();
     stop.dataset.frameGap = 'true';
+    stop.dataset.promptLayoutStop = '';
     return stop;
   };
   runs.forEach((run, index) => {
@@ -95,17 +103,23 @@ export function renderRunsInto(el: HTMLElement, text: string, runs: PromptRun[])
     if (isBlankRun(run)) {
       // 横线是不可拆开的结构化填空；保留底层文本长度以兼容历史题面和字符偏移。
       const span = document.createElement('span');
-      applyRunStyle(span, style, text.slice(run.start, run.end));
+      applyRunStyle(span, blankAnswerStyle(run), text.slice(run.start, run.end));
       span.className = 'worksheet-editor-inline-blank';
       span.contentEditable = 'false';
       span.draggable = true;
       span.title = '点击选中；拖动调整位置；Alt + 左右方向键移动';
       span.setAttribute('data-blank-id', run.blank);
+      const previous = runs[index - 1];
+      if (previous && isBlankRun(previous) && previous.end === run.start) span.dataset.adjacentBlank = '';
       span.setAttribute('data-blank-number', String(blankRuns(runs).findIndex(item => item.blank === run.blank) + 1));
       span.setAttribute('role', 'button');
       span.setAttribute('tabindex', '0');
       span.setAttribute('aria-label', `设置第 ${blankRuns(runs).findIndex(item => item.blank === run.blank) + 1} 个文字填空`);
-      target.append(caretStop(), span, caretStop());
+      const before = caretStop();
+      const after = caretStop();
+      before.dataset.promptLayoutStop = '';
+      after.dataset.promptLayoutStop = '';
+      target.append(before, span, after);
       return;
     }
     const whole = text.slice(run.start, run.end);

@@ -5388,24 +5388,6 @@ tr:hover td {
   font-size: 0.875rem;
 }
 
-.worksheet-editor-add {
-  width: 100%;
-  padding: 16px;
-  border: 1px dashed var(--primary-border);
-  border-radius: 12px;
-  background: #f8fbff;
-  color: var(--primary);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.worksheet-editor-add:hover {
-  background: #f2f5f8;
-  border-color: var(--primary);
-}
-
 /* ── 逐题分值（★ 2026-09-25 补：这四个类**从来没有过样式**）────────────────
    🔴 教师 2026-09-25 报「给分框太大了，而且不美观」—— 真因是这四个类名在
    `question-card.tsx` 里用了，而 CSS 里**一个都没有定义**（`globals.css` 的类名没有网：
@@ -6858,28 +6840,45 @@ tr:hover td {
 }
 
 .worksheet-editor-outline-add-question {
-  width: calc(100% - 14px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
   margin: 5px 0 0 14px;
-  padding: 7px 10px;
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
-  background: transparent;
-  color: #64748b;
+  padding: 5px 8px;
+  border: 1px solid #d6e3f0;
+  border-radius: 6px;
+  background: #eef4fb;
+  color: #304f71;
   font: inherit;
   font-size: 0.75rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .worksheet-editor-outline-add-question:hover {
-  border-color: var(--primary-border);
-  background: #f2f5f8;
+  background: var(--primary-soft);
   color: var(--primary-dark);
 }
 
-.worksheet-editor-outline > .worksheet-editor-add {
+.worksheet-editor-outline-add-question:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.worksheet-editor .worksheet-editor-outline > .worksheet-editor-add {
   flex: 0 0 auto;
+  width: 100%;
   padding: 10px;
   border-radius: 8px;
+  border-color: #c6d3e0;
+  background: #f7f9fc;
+  color: #395a7e;
+  box-shadow: none;
+}
+
+.worksheet-editor .worksheet-editor-outline > .worksheet-editor-add:hover {
+  background: #eaf1f8;
 }
 
 .worksheet-editor-canvas {
@@ -8010,6 +8009,8 @@ tr:hover td {
    ② 光标颜色要显式给（正文颜色由每段的行内样式决定，默认光标色会跟着变）。 */
 .worksheet-editor-prompt-input {
   min-height: 72px;
+  overflow: auto;
+  resize: vertical;
   padding: 9px 11px;
   background: #fff;
   border-radius: 0 0 7px 7px;
@@ -10949,7 +10950,8 @@ tr:hover td {
   background: var(--worksheet-sheet-header-bg);
 }
 
-.worksheet-editor-sheet-prompt .worksheet-editor-rich-box:focus-within {
+.worksheet-editor-sheet-prompt .worksheet-editor-rich-box:focus-within,
+.worksheet-editor-choice-words .worksheet-choice-break-editor:focus-within {
   box-shadow: 0 0 0 2px #6087b5;
 }
 
@@ -11564,7 +11566,7 @@ tr:hover td {
 .worksheet-editor-live-table td { border: 1px solid #d8e2ec; padding: 5px; vertical-align: middle; min-width: 90px; }
 .worksheet-editor-live-table td.is-heading { background: #f0f4f8; font-weight: 600; }
 .worksheet-editor-live-table td.is-active { background: #eef5fe; outline: 2px solid #5d85b2; outline-offset: -2px; }
-.worksheet-editor-visual-fill .worksheet-editor-live-table td textarea { display: block; width: 100%; min-height: 54px; border: none; background: transparent; padding: 9px 7px; resize: none; font: inherit; font-size: .88rem; color: #263b50; line-height: 1.6; box-shadow: none; border-radius: 3px; }
+.worksheet-editor-visual-fill .worksheet-editor-live-table td textarea { display: block; width: 100%; min-height: 54px; border: none; background: transparent; padding: 9px 7px; resize: vertical; font: inherit; font-size: .88rem; color: #263b50; line-height: 1.6; box-shadow: none; border-radius: 3px; }
 .worksheet-editor-visual-fill .worksheet-editor-live-table td textarea::placeholder { color: #96a6b7; }
 .worksheet-editor-visual-fill .worksheet-editor-live-table td textarea:focus { outline: none; }
 .worksheet-editor-table-blank-line { position: relative; display: flex; align-items: flex-end; width: 100%; min-height: 54px; padding: 12px; border: 0; border-radius: 4px; background: #eaf3ff; color: #365f8d; cursor: pointer; }
@@ -11762,7 +11764,7 @@ tr:hover td {
 .worksheet-editor-table-description .worksheet-editor-visual-content,
 .worksheet-editor-table-description .worksheet-editor-rich-field,
 .worksheet-editor-table-description .worksheet-editor-rich-box { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-.worksheet-editor-table-description .worksheet-editor-prompt-input { flex: 1; min-height: 100px; }
+.worksheet-editor-table-description .worksheet-editor-prompt-input { flex: 1 0 auto; min-height: 100px; }
 .worksheet-editor-table-top > .worksheet-editor-blank-inspector { position: static; box-sizing: border-box; }
 .worksheet-editor-paste-table-dialog { width: 560px; }
 .worksheet-editor-paste-table-dialog > p { margin: 8px 0 16px; font-size: .85rem; line-height: 1.6; color: #6b8095; }
@@ -11806,7 +11808,7 @@ tr:hover td {
 .worksheet-editor-text-fill > .worksheet-editor-visual-content > .worksheet-editor-rich-field > .worksheet-editor-rich-box { display: flex; flex-direction: column; min-width: 0; }
 .worksheet-editor-text-fill > .worksheet-editor-visual-content > .worksheet-editor-rich-field,
 .worksheet-editor-text-fill > .worksheet-editor-visual-content > .worksheet-editor-rich-field > .worksheet-editor-rich-box { flex: 1; }
-.worksheet-editor-text-fill .worksheet-editor-prompt-input { flex: 1; min-height: 100px; }
+.worksheet-editor-text-fill .worksheet-editor-prompt-input { flex: 1 0 auto; min-height: 100px; }
 .worksheet-editor-text-fill > .worksheet-editor-blank-inspector { position: static; box-sizing: border-box; }
 
 /* 横线占位贴合正文行高，不再撑出高卡片与额外行距。 */
@@ -11814,6 +11816,29 @@ tr:hover td {
 .worksheet-editor-inline-blank::after { left: 9px; right: 9px; bottom: 4px; }
 .worksheet-editor-inline-blank::before { width: 14px; height: 14px; top: -4px; left: -4px; font: 9px/1 system-ui; }
 .worksheet-editor-caret-stop[data-caret-tail='true'] { padding: 0; }
+.worksheet-editor-prompt-input [data-prompt-layout-stop] { padding-inline: 0; }
+.worksheet-editor-prompt-input[data-prompt-fill] {
+  font-size: var(--worksheet-fill-prompt-size, 1.065rem);
+  line-height: 2.1;
+}
+.worksheet-editor-prompt-input .worksheet-editor-inline-blank[data-prompt-blank-mode] {
+  display: inline-flex;
+  height: 34px;
+  margin: .2em .25em;
+  padding: 3px 8px 1px;
+  font-weight: 600;
+  line-height: 1.45;
+  vertical-align: baseline;
+}
+.worksheet-editor-prompt-input .worksheet-editor-inline-blank[data-prompt-blank-mode='text'] {
+  height: calc(1.45em + 2px);
+  margin-block: 7px;
+  padding: 0 2px;
+  vertical-align: middle;
+}
+.worksheet-editor-prompt-input .worksheet-editor-inline-blank[data-prompt-blank-mode][data-adjacent-blank] {
+  margin-inline-start: .5em;
+}
 
 /* 设置内容在自身内部滚动，选中填空或切换作答方式不再撑高整行。 */
 .worksheet-editor-text-fill > .worksheet-editor-blank-inspector,
@@ -12126,9 +12151,28 @@ tr:hover td {
   border-radius: 3px;
   box-shadow: 0 0 0 1px #e1edf8;
 }
-.worksheet-choice-break-editor > textarea.input {
+.worksheet-choice-break-editor > :is(input, textarea).input {
   position: relative;
   background: transparent;
+}
+
+.worksheet-editor-choice-words .worksheet-choice-break-editor {
+  background: #f8fafc;
+}
+
+.worksheet-editor-choice-words .worksheet-choice-break-editor:not(:focus-within):hover {
+  background: #f1f5f9;
+}
+
+.worksheet-editor .worksheet-editor-choice-words .worksheet-choice-break-editor > input.input {
+  border-color: #d8e4ef;
+}
+
+.worksheet-editor .worksheet-editor-choice-words .worksheet-choice-break-editor > input.input:focus {
+  border-color: #d8e4ef;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
 }
 
 .worksheet-editor-whole-fill-scoring { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
@@ -12148,7 +12192,7 @@ tr:hover td {
 .worksheet-editor-live-table td .worksheet-table-cell-frame > textarea { display: block; min-height: 32px; padding: 3px; border: 0; background: transparent; resize: vertical; }
 .worksheet-editor-live-table .worksheet-table-cell-frame > .worksheet-editor-table-blank-line { background: transparent; }
 
-.worksheet-editor-cell-text { min-height: 54px; padding: 9px 7px; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; font: inherit; font-size: .88rem; }
+.worksheet-editor-cell-text { min-height: 54px; padding: 9px 7px; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; resize: vertical; outline: none; font: inherit; font-size: .88rem; }
 .worksheet-editor-cell-text:empty::before { content: attr(data-placeholder); color: #96a6b7; pointer-events: none; }
 .worksheet-editor-cell-text [data-prompt-frame],
 .worksheet-table-cell-content [data-prompt-frame] { min-width: 0 !important; }
@@ -12277,6 +12321,15 @@ tr:hover td {
   font-size: .875rem;
   line-height: 1.65;
 }
+.worksheet-editor .worksheet-editor-whole-fill-scoring .worksheet-editor-fill-score-input > input {
+  height: var(--worksheet-editor-action-height);
+  min-height: var(--worksheet-editor-action-height);
+}
+.worksheet-editor textarea:not(:disabled),
+.worksheet-editor-dialog textarea:not(:disabled),
+.worksheet-editor-math-source:not(:disabled) {
+  resize: vertical;
+}
 .worksheet-editor-points-stepper {
   position: relative;
   display: inline-flex;
@@ -12365,3 +12418,13 @@ tr:hover td {
 }
 
 .webapp-management-media-status a { text-decoration: underline; }
+
+/* Preserve the authored ink while keeping pale text visible in the light editor. */
+.worksheet-editor-prompt-input [data-editor-light-ink],
+.worksheet-editor-color-letter[data-editor-light-ink] {
+  background-color: #344457;
+  border-radius: 2px;
+}
+.worksheet-editor-color-letter[data-editor-light-ink] {
+  padding-inline: 2px;
+}

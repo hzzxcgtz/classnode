@@ -1,3 +1,4 @@
+import { readThemeLayout } from './worksheet-theme-layout.js';
 import { ratingConfig } from './worksheet-rating.js';
 import { canvasAutoReviewIds, canvasMatchChoices, readImageCanvas } from './worksheet-image-canvas.js';
 import { aiEvaluationEnabled, hasEvaluation, countsEvaluation } from './worksheet-evaluation.js';
@@ -387,6 +388,11 @@ export function stripAnswers(content: WorksheetContent): WorksheetContent {
       ? { ...node.data, imageCanvas: { ...canvas, matchChoices: canvasMatchChoices(canvas) } }
       : node.data;
     const studentData = stripValue(data) as Record<string, unknown>;
+    if (node.data.themeLayout !== undefined) {
+      const layout = readThemeLayout(node);
+      if (layout) studentData.themeLayout = layout;
+      else delete studentData.themeLayout;
+    }
     if (node.type === 'image-canvas') studentData.studentAiReviewEnabled = canvasAutoReviewIds(node).length > 0;
     return { ...node, data: studentData, children: (node.children ?? []).map(stripNode) };
   };

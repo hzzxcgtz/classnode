@@ -1,7 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFilePlus, IconFolderPlus } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -21,6 +21,7 @@ import {
   REWARD_STYLE_OPTIONS,
 } from '@/lib/worksheet-reward';
 import { QuestionCard } from './question-card';
+import { ThemeLayoutEditor } from './theme-layout-editor';
 import { TaskCard } from './task-card';
 import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
 import { TASK_TYPE } from '@/lib/worksheet-questions';
@@ -46,18 +47,11 @@ import { RewardIcon } from '@/components/worksheet-reward-icon';
 // `SaveStatus` 是 hook 的状态类型（内核里没有），这两个留在原处。
 import { useWorksheetEditor } from './use-worksheet-editor';
 import {
-  isMultipleChoice,
+  editorQuestionTypeLabel,
   QUESTION_TYPE_OPTIONS,
   type EditorBlock,
   type QuestionType,
 } from './worksheet-editor-core';
-
-function editorQuestionTypeLabel(node: WorksheetQuestionNode): string {
-  if (node.type === 'single-choice' || node.type === 'multi-choice') {
-    return isMultipleChoice(node) ? '多选题' : '单选题';
-  }
-  return QUESTION_TYPE_OPTIONS.find(option => option.value === node.type)?.label ?? node.type;
-}
 
 /**
  * 学习单编辑页（`/teacher/worksheets/edit/?id=xxx`）。
@@ -647,7 +641,8 @@ function WorksheetEditorBody() {
                       </div>
 
                       <button type="button" className="worksheet-editor-outline-add-question" onClick={() => setPickerFor({ parentId: task.node.id })}>
-                        ＋ 添加任务
+                        <IconFilePlus size={15} aria-hidden="true" />
+                        添加任务
                       </button>
                     </div>
                   </section>
@@ -656,8 +651,9 @@ function WorksheetEditorBody() {
             })}
           </div>
 
-          <button type="button" className="worksheet-editor-add" onClick={addTaskAndFocusTitle}>
-            ＋ 添加主题
+          <button type="button" className="btn btn-secondary worksheet-editor-add" onClick={addTaskAndFocusTitle}>
+            <IconFolderPlus size={16} aria-hidden="true" />
+            添加主题
           </button>
         </aside>
 
@@ -681,6 +677,20 @@ function WorksheetEditorBody() {
               /* ★ 2026-10-05：刚新建的这个任务要把焦点落到标题上（一次性，用完即销账）。 */
               focusTitle={focusTaskTitleId === activeBlock.task.node.id}
               onTitleFocused={clearTaskTitleFocus}
+              layoutEditor={<ThemeLayoutEditor
+                key={activeBlock.task.node.id}
+                node={activeBlock.task.node}
+                questions={activeBlock.questions}
+                activeQuestionId={activeQuestion?.node.id ?? null}
+                onChange={themeLayout => editor.updateData(activeBlock.task!.node.id, { themeLayout })}
+                onSelect={id => selectQuestion(id, activeBlock.task!.node.id)}
+                moveTargets={blocks.flatMap(({ task }) => task && task.node.id !== activeBlock.task!.node.id
+                  ? [{ id: task.node.id, label: task.node.prompt.trim() || `主题 ${task.index + 1}` }] : [])}
+                onMove={(id, targetId) => {
+                  editor.moveQuestionToTheme(id, activeBlock.task!.node.id, targetId);
+                  selectQuestion(id, targetId);
+                }}
+              />}
             >
               {activeQuestion ? renderQuestionCard(activeQuestion) : null}
             </TaskCard>

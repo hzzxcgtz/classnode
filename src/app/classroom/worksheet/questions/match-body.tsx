@@ -1,5 +1,8 @@
 'use client';
 
+import { useContext } from 'react';
+import { createPortal } from 'react-dom';
+import { ThemePart, ThemePartsContext, ThemeStageContext } from '@/components/worksheet-theme-parts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearSelection,
@@ -118,6 +121,9 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
    */
   const sideOf = (id: string) => (isLeftId(id) ? 'left' as const : rightIds.includes(id) ? 'right' as const : null);
 
+  const themeParts = useContext(ThemePartsContext)?.placement.parts;
+  const stage = useContext(ThemeStageContext);
+  const lineStage = themeParts && Object.keys(themeParts).some(key => key.startsWith('left:') || key.startsWith('right:')) ? stage : null;
   const containerRef = useRef<HTMLDivElement | null>(null);
   /** 每个端点的 DOM 节点（键带 `l:` / `r:` 前缀，两栏的 id 各自独立编号，可能重名）。 */
   const itemEls = useRef<Record<string, HTMLElement | null>>({});
@@ -142,7 +148,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
       // 两列的连接点都由实际句柄位置确定。
       const leftEl = itemEls.current[`l:${point.id}`];
       const el = leftEl ?? itemEls.current[`r:${point.id}`];
-      const box = containerRef.current;
+      const box = lineStage ?? containerRef.current;
       if (!el || !box) {
         anchorRef.current = null;
         ghost.style.visibility = 'hidden';
@@ -165,11 +171,11 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
     ghost.setAttribute('x2', String(Math.round(point.x - anchor.originX)));
     ghost.setAttribute('y2', String(Math.round(point.y - anchor.originY)));
     ghost.style.visibility = 'visible';
-  }, []);
+  }, [lineStage]);
 
   const links = draft.links;
   const measure = useCallback(() => {
-    const box = containerRef.current;
+    const box = lineStage ?? containerRef.current;
     if (!box) return;
     const base = box.getBoundingClientRect();
     const next: MatchLine[] = [];
@@ -192,9 +198,22 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
       });
     });
     setLines(next);
-  }, [links]);
+  }, [links, lineStage, themeParts]);
 
   useEffect(() => { measure(); }, [measure]);
+  useEffect(() => {
+    if (!lineStage) return;
+    let frame = 0;
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    lineStage.addEventListener('scroll', sync, true);
+    return () => {
+      lineStage.removeEventListener('scroll', sync, true);
+      cancelAnimationFrame(frame);
+    };
+  }, [lineStage, measure]);
   // 转屏 / 键盘 / 分屏之后坐标系全变了。`orientationchange` 在老 WebKit 上不一定伴随
   // 一次 `resize`（那个 120ms settle 的补偿就是为它加的），所以两个都听。
   useEffect(() => {
@@ -266,6 +285,44 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
     return <p className={styles.cardNote}>（这项任务还没有条目）</p>;
   }
 
+  const connectionLines = (
+    <svg className={styles.matchLines} style={lineStage ? { zIndex: 2 } : undefined} aria-label="已连接的配对">
+      {lines.map((line) => {
+        const middle = (line.x1 + line.x2) / 2;
+        const path = `M ${line.x1} ${line.y1} C ${middle} ${line.y1}, ${middle} ${line.y2}, ${line.x2} ${line.y2}`;
+        const t = .22;
+        const deleteX = (1 - t) ** 3 * line.x1 + 3 * (1 - t) * t * middle + t ** 3 * line.x2;
+        const deleteY = line.y1 + (line.y2 - line.y1) * t * t * (3 - 2 * t);
+        return (
+          <g
+            className={styles.matchLineGroup}
+            key={line.key}
+            role="button"
+            tabIndex={disabled ? -1 : 0}
+            aria-label="删除这条连线"
+            onClick={() => {
+              if (disabled) return;
+              onChange({ kind: 'match', links: links.filter(item => item.leftId !== line.leftId || item.rightId !== line.rightId) });
+            }}
+            onKeyDown={(event) => {
+              if (disabled || (event.key !== 'Enter' && event.key !== ' ')) return;
+              event.preventDefault();
+              onChange({ kind: 'match', links: links.filter(item => item.leftId !== line.leftId || item.rightId !== line.rightId) });
+            }}
+          >
+            <path className={styles.matchLineHit} d={path} fill="none" />
+            <path className={styles.matchLine} d={path} fill="none" />
+            <text className={styles.matchLineDelete} x={deleteX} y={deleteY}>×</text>
+          </g>
+        );
+      })}
+      {/* 跟手的那条线。🔴 **刻意不声明** `x1/y1/x2/y2`：那四个属性由 `onDragMove`
+          每帧直接写（见 `FollowAnchor` 上面那一段）。React 只改它从 props 知道的
+          属性，这里不声明，它就不会在下一次渲染时把写进去的坐标擦掉。 */}
+      <line ref={ghostRef} className={styles.matchGhostLine} />
+    </svg>
+  );
+
   return (
     <div className={styles.matchWrap}>
       <p className={styles.dragHint}>点任一条目，再点对面那一列的对应项即可连线；也可以直接拖。连错的点一下就能删。</p>
@@ -287,7 +344,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
               //   的题上做的，那时控件本来就全禁用（三个交互都没反应、控制台也无输出）。
               //   后来在**未提交**的题上测：拖动出线正常、松手连不上 —— 而连不上正是
               //   「左项不是落点」造成的（`onDrop` 拿到 `targetId === null` 直接返回）。
-              <div className={className} key={entry.id} ref={setRef(`l:${entry.id}`)} {...drag.bothProps(entry.id)}>
+              <ThemePart key={entry.id} part={`left:${entry.id}`} label={entry.text || "左侧条目"}><div className={className} data-match-side="left" ref={setRef(`l:${entry.id}`)} {...drag.bothProps(entry.id)}>
                 <span className={styles.matchText}>
                   {/* ★ 2026-09-30：条目原文走 `PromptText`（不传 `runs` —— 纯文本）。 */}
                   {entry.text
@@ -296,7 +353,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
                 </span>
                 {/* 半圆凸起与实心端点；事件仍冒泡给整条选项。 */}
                 <span className={styles.matchHandle} data-match-handle aria-hidden="true" />
-              </div>
+              </div></ThemePart>
             );
           })}
         </div>
@@ -319,7 +376,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
               drag.hoverTargetId === entry.id ? styles.dropActive : '',
             ].filter(Boolean).join(' ');
             return (
-              <div className={className} key={entry.id} ref={setRef(`r:${entry.id}`)} {...drag.bothProps(entry.id)}>
+              <ThemePart key={entry.id} part={`right:${entry.id}`} label={entry.text || "右侧条目"}><div className={className} data-match-side="right" ref={setRef(`r:${entry.id}`)} {...drag.bothProps(entry.id)}>
                 {/* ★ 2026-10-08（教师）：右列的句柄在**左端**（朝着对面那一列）。 */}
                 <span className={styles.matchHandle} data-match-handle aria-hidden="true" />
                 <span className={styles.matchText}>
@@ -328,47 +385,13 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
                     ? <PromptText text={entry.text} placeholder="" />
                     : <span className={styles.placeholder}>（这一条还没写）</span>}
                 </span>
-              </div>
+              </div></ThemePart>
             );
           })}
         </div>
         {/* 连线层：`pointer-events: none`，否则它会挡住下面的落点（`elementFromPoint`
             返回的是这条路线上最上面那个元素）。 */}
-        <svg className={styles.matchLines} aria-label="已连接的配对">
-          {lines.map((line) => {
-            const middle = (line.x1 + line.x2) / 2;
-            const path = `M ${line.x1} ${line.y1} C ${middle} ${line.y1}, ${middle} ${line.y2}, ${line.x2} ${line.y2}`;
-            const t = .22;
-            const deleteX = (1 - t) ** 3 * line.x1 + 3 * (1 - t) * t * middle + t ** 3 * line.x2;
-            const deleteY = line.y1 + (line.y2 - line.y1) * t * t * (3 - 2 * t);
-            return (
-              <g
-                className={styles.matchLineGroup}
-                key={line.key}
-                role="button"
-                tabIndex={disabled ? -1 : 0}
-                aria-label="删除这条连线"
-                onClick={() => {
-                  if (disabled) return;
-                  onChange({ kind: 'match', links: links.filter(item => item.leftId !== line.leftId || item.rightId !== line.rightId) });
-                }}
-                onKeyDown={(event) => {
-                  if (disabled || (event.key !== 'Enter' && event.key !== ' ')) return;
-                  event.preventDefault();
-                  onChange({ kind: 'match', links: links.filter(item => item.leftId !== line.leftId || item.rightId !== line.rightId) });
-                }}
-              >
-                <path className={styles.matchLineHit} d={path} fill="none" />
-                <path className={styles.matchLine} d={path} fill="none" />
-                <text className={styles.matchLineDelete} x={deleteX} y={deleteY}>×</text>
-              </g>
-            );
-          })}
-          {/* 跟手的那条线。🔴 **刻意不声明** `x1/y1/x2/y2`：那四个属性由 `onDragMove`
-              每帧直接写（见 `FollowAnchor` 上面那一段）。React 只改它从 props 知道的
-              属性，这里不声明，它就不会在下一次渲染时把写进去的坐标擦掉。 */}
-          <line ref={ghostRef} className={styles.matchGhostLine} />
-        </svg>
+        {lineStage ? createPortal(connectionLines, lineStage) : connectionLines}
       </div>
       {/* ★ 2026-09-28（教师：「批改有错误的没有显示正确答案」）——
           服务端那道窄口只发**学生没连对**的那几条（`wrongMatchAnswers`），每条一句话

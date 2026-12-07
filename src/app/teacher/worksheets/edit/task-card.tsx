@@ -35,6 +35,7 @@ export function TaskCard({
   onRemove,
   focusTitle = false,
   onTitleFocused,
+  layoutEditor,
   children,
 }: {
   index: number;
@@ -52,6 +53,7 @@ export function TaskCard({
   focusTitle?: boolean;
   /** 焦点已经落到标题上（**一次性请求**用完就销账，免得下次渲染又抢一次焦点）。 */
   onTitleFocused?: () => void;
+  layoutEditor?: ReactNode;
   /** 这个任务里的小题目卡（由页面渲染 —— 它要传一堆各自的回调）。 */
   children: ReactNode;
 }) {
@@ -155,6 +157,7 @@ export function TaskCard({
       </div>
 
       <div className="worksheet-editor-task-body">
+        {layoutEditor}
         {/*
           ⚠️ 空任务是**合法**的（教师 2026-09-25 裁定：点「+ 添加任务」之后还没放小题时
           保存不该撞 400）。所以这里给一句**看得见**的说明，而不是让容器空着 ——

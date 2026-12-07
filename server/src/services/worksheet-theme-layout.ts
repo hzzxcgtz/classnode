@@ -1,0 +1,163 @@
+export interface ThemePoint {
+  x: number;
+  y: number;
+}
+
+export interface ThemePartPosition extends ThemePoint {
+  // The presence of width identifies top-left coordinates. Older layouts used a center anchor.
+  width?: number;
+  flow?: { width: number; height: number };
+}
+
+export interface ThemePartStyle {
+  textSize?: 'small' | 'large' | number;
+  imageOpacity?: 60 | 80;
+  widthPercent?: number;
+}
+
+export const THEME_PART_WIDTH = { min: 50, max: 400, step: 10, standard: 100 };
+export const THEME_FONT_SIZE = { min: 6, max: 144 };
+
+export function isThemeFontSize(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value * 2)
+    && value >= THEME_FONT_SIZE.min && value <= THEME_FONT_SIZE.max;
+}
+
+export interface ThemeQuestionPlacement extends ThemePoint {
+  questionId: string;
+  // Group translation in image fractions, applied after each element’s base anchor.
+  offset?: ThemePoint;
+  parts?: Record<string, ThemePartPosition>;
+  color?: string;
+  partColors?: Record<string, string>;
+  partStyles?: Record<string, ThemePartStyle>;
+}
+
+export type ThemeContrast = 'light-background' | 'dark-background';
+
+export interface WorksheetThemeLayout {
+  version: 1;
+  imageUrl: string;
+  width: number;
+  height: number;
+  placements: ThemeQuestionPlacement[];
+  contrast?: ThemeContrast;
+}
+
+interface ThemeNode {
+  type: string;
+  data: Record<string, unknown>;
+  children: readonly { id: string; type: string }[];
+}
+
+function isDimension(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function isFraction(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+}
+
+function isCoordinate(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+const PART_KEY = /^(?:prompt|image|answer|pool|submit|comment|(?:option|order|zone|left|right|rating|blank):[^\u0000-\u001f]{1,128})$/;
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+function recordEntries(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const entries = Object.entries(value);
+  return entries.length <= 256 && entries.every(([key]) => PART_KEY.test(key)) ? entries : null;
+}
+
+// Theme backgrounds are worksheet design assets uploaded by the teacher.
+const DESIGN_IMAGE = /^\/uploads\/chat\/chat-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:png|jpg|webp)$/i;
+
+export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
+  const value = node.data?.themeLayout;
+  if (node.type !== 'task' || !value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { version, imageUrl, width, height, placements, contrast } = value as Record<string, unknown>;
+  if (version !== 1 || typeof imageUrl !== 'string' || !DESIGN_IMAGE.test(imageUrl)
+    || (contrast !== undefined && contrast !== 'light-background' && contrast !== 'dark-background')
+    || !isDimension(width) || !isDimension(height) || !Array.isArray(placements)) return null;
+
+  const children = Array.isArray(node.children) ? node.children : [];
+  const remainingIds = new Set(children.filter(child => child && child.type !== 'task').map(child => child.id));
+  if (placements.length > remainingIds.size) return null;
+
+  const publicPlacements: ThemeQuestionPlacement[] = [];
+  for (const entry of placements) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const { questionId, x, y, offset, parts, color, partColors, partStyles } = entry as Record<string, unknown>;
+    if (typeof questionId !== 'string' || !remainingIds.delete(questionId) || !isFraction(x) || !isFraction(y)) return null;
+    const placement: ThemeQuestionPlacement = { questionId, x, y };
+    if (offset !== undefined) {
+      if (!offset || typeof offset !== 'object' || !('x' in offset) || !('y' in offset)
+        || !isCoordinate(offset.x) || !isCoordinate(offset.y)) return null;
+      placement.offset = { x: offset.x, y: offset.y };
+    }
+    if (parts !== undefined) {
+      const entries = recordEntries(parts);
+      if (!entries) return null;
+      const coordinates: Record<string, ThemePartPosition> = {};
+      for (const [key, point] of entries) {
+        if (!point || typeof point !== 'object' || !isCoordinate(point.x) || !isCoordinate(point.y)) return null;
+        const position = { x: point.x, y: point.y } as ThemePartPosition;
+        if ('width' in point) {
+          if (!isFraction(point.width) || point.width <= 0) return null;
+          position.width = point.width;
+        } else if (!isFraction(point.x) || !isFraction(point.y)) {
+          return null;
+        }
+        if ('flow' in point) {
+          if (!position.width || !point.flow || typeof point.flow !== 'object') return null;
+          const { width, height } = point.flow as Record<string, unknown>;
+          if (typeof width !== 'number' || !Number.isFinite(width) || width < 0
+            || typeof height !== 'number' || !Number.isFinite(height) || height < 0) return null;
+          position.flow = { width, height };
+        }
+        coordinates[key] = position;
+      }
+      placement.parts = coordinates;
+    }
+    if (color !== undefined) {
+      if (typeof color !== 'string' || !HEX_COLOR.test(color)) return null;
+      placement.color = color.toLowerCase();
+    }
+    if (partColors !== undefined) {
+      const entries = recordEntries(partColors);
+      if (!entries) return null;
+      const colors: Record<string, string> = {};
+      for (const [key, value] of entries) {
+        if (typeof value !== 'string' || !HEX_COLOR.test(value)) return null;
+        colors[key] = value.toLowerCase();
+      }
+      placement.partColors = colors;
+    }
+    if (partStyles !== undefined) {
+      const entries = recordEntries(partStyles);
+      if (!entries) return null;
+      const styles: Record<string, ThemePartStyle> = {};
+      for (const [key, value] of entries) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+        const { textSize, imageOpacity, widthPercent } = value as Record<string, unknown>;
+        if (textSize !== undefined && (key === 'image'
+          || (textSize !== 'small' && textSize !== 'large' && !isThemeFontSize(textSize)))) return null;
+        if (imageOpacity !== undefined && (key !== 'image' || (imageOpacity !== 60 && imageOpacity !== 80))) return null;
+        if (widthPercent !== undefined && (typeof widthPercent !== 'number' || !Number.isInteger(widthPercent)
+          || widthPercent < THEME_PART_WIDTH.min || widthPercent > THEME_PART_WIDTH.max)) return null;
+        if (textSize !== undefined || imageOpacity !== undefined || widthPercent !== undefined) {
+          styles[key] = {
+            ...(textSize !== undefined ? { textSize } : {}),
+            ...(imageOpacity !== undefined ? { imageOpacity } : {}),
+            ...(widthPercent !== undefined ? { widthPercent } : {}),
+          };
+        }
+      }
+      if (Object.keys(styles).length) placement.partStyles = styles;
+    }
+    publicPlacements.push(placement);
+  }
+  return { version, imageUrl, width, height, placements: publicPlacements, ...(contrast ? { contrast } : {}) };
+}

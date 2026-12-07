@@ -1,3 +1,4 @@
+import { readThemeLayout } from '../services/worksheet-theme-layout.js';
 import multer from 'multer';
 import { exportWorksheetPackage, readWorksheetPackage, withWorksheetPackageAttachments, WorksheetPackageError, worksheetPackageLimit } from '../services/worksheet-package.js';
 import { preparedOpinionKey } from '../services/prepared-opinion-cloud.js';
@@ -499,6 +500,12 @@ function normalizeNode(
       .map((child, index) => normalizeNode(child, `${label}.${index + 1}`, errors, seen))
       .filter((child): child is QuestionNode => child !== null)
     : [];
+
+  if (data.themeLayout !== undefined) {
+    const layout = readThemeLayout({ type, data, children });
+    if (layout) data.themeLayout = layout;
+    else errors.push(`${label}：主题底图或题目位置无效`);
+  }
 
   // ★ M4a：多选题的 `partialCredit` **在这里归一化**（裁定：写入口跟写入口同一个提交）。
   //

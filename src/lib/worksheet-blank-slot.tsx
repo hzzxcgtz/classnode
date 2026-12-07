@@ -53,10 +53,15 @@ export function BlankSlot({
   run, width, value, label, align, gapBefore, wrong, disabled, active, pending, dropId, onPlace, children,
 }: BlankSlotProps) {
   const filled = value !== '';
+  const valueStyle = blankValueStyle(run, wrong);
+  const color = pending && !filled && !wrong ? '#527198' : valueStyle.color || 'inherit';
   return (
     <Fragment>
       <span
         data-drop-id={dropId}
+        data-worksheet-blank-slot
+        data-blank-active={active || undefined}
+        data-blank-wrong={wrong || undefined}
         aria-label={blankAriaLabel(label, wrong)}
         onClick={disabled ? undefined : onPlace}
         style={{
@@ -70,23 +75,20 @@ export function BlankSlot({
           overflowWrap: 'anywhere',
           minWidth: 0,
           lineHeight: 1.45,
-          minHeight: '34px',
-          padding: '3px 8px 1px',
+          minHeight: 'var(--theme-blank-height, 34px)',
+          padding: 'var(--theme-blank-padding, 3px 8px 1px)',
           // Reserve space on every side, including between stacked, wrapped slots.
           margin: '0.2em 0.25em',
           marginInlineStart: gapBefore ? '0.5em' : undefined,
-          borderBottom: active ? '2px solid #527198' : '1.5px solid #94a3b8',
-          background: active ? '#eaf2ff' : filled ? '#f1f5f9' : '#f8fafc',
-          boxShadow: active ? 'inset 0 0 0 1px rgba(82, 113, 152, .22)' : 'none',
-          borderRadius: '4px 4px 2px 2px',
+          borderBottom: `var(--theme-blank-underline, ${active ? '2px solid #527198' : '1.5px solid #94a3b8'})`,
+          background: `var(--theme-blank-surface, ${active ? '#eaf2ff' : filled ? '#f1f5f9' : '#f8fafc'})`,
+          boxShadow: `var(--theme-blank-shadow, ${active ? 'inset 0 0 0 1px rgba(82, 113, 152, .22)' : 'none'})`,
+          borderRadius: 'var(--theme-blank-radius, 4px 4px 2px 2px)',
           // ★ 2026-09-27：字重不写死 600 —— 与打字那条路**共用同一条规则**
           //（`blankAnswerStyle`）。此前两处各写一套，教师看到「同一个空、换个模式粗细就变了」。
           // ★ 2026-09-29：走 `blankValueStyle` —— 答错那层由它叠（顺序在那里面有测试）。
-          ...(blankValueStyle(run, wrong) as CSSProperties),
-          // 只在真的预览“即将放入”的词时覆盖成蓝色。不能写成 `color: 条件 ? 蓝 : undefined`：
-          // 对象后面的 `color: undefined` 仍会覆盖上面 `blankValueStyle` 给出的暗红色，
-          // 于是错误答案只剩删除线、文字却退回黑色。
-          ...(pending && !filled && !wrong ? { color: '#527198' } : {}),
+          ...valueStyle as CSSProperties,
+          color: `var(--theme-blank-ink, ${color})`,
           textAlign: align ?? 'center',
           verticalAlign: 'baseline',
           cursor: disabled ? 'default' : 'pointer',

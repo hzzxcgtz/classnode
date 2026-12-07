@@ -3855,3 +3855,33 @@ test('排序题关闭设置答案时仅收集作答，重新开启时恢复正�
   assert.equal(reopened.present.nodes[0].autoGrade, true);
   assert.deepEqual(reopened.present.nodes[0].points, question.points);
 });
+
+test('主题底图随同主题调序保留，题目移到其他主题时清理坐标并可撤销', () => {
+  const question: WorksheetQuestionNode = {
+    id: 'q_map', type: 'match', prompt: '观察后连线', inputMode: 'keyboard', data: {}, children: [],
+  };
+  const second = { ...question, id: 'q_other' };
+  const placement = { questionId: question.id, x: 0.25, y: 0.75 };
+  const themeLayout = {
+    version: 1, imageUrl: '/uploads/chat/chat-550e8400-e29b-41d4-a716-446655440000.png',
+    width: 800, height: 500, placements: [placement],
+  };
+  const theme: WorksheetQuestionNode = {
+    id: 'theme_a', type: 'task', prompt: '观察', inputMode: 'keyboard', data: { themeLayout }, children: [question, second],
+  };
+  const target = { ...theme, id: 'theme_b', data: { themeLayout: { ...themeLayout, placements: [] } }, children: [] };
+  const history = createHistory({ schemaVersion: 1, nodes: [theme, target] });
+  const reordered = contentReducer(history, { kind: 'reorder', id: question.id, toIndex: 1 });
+  assert.deepEqual(reordered.present.nodes[0].children.map(node => node.id), [second.id, question.id]);
+  assert.deepEqual(reordered.present.nodes[0].data.themeLayout, themeLayout);
+
+  const moved = contentReducer(reordered, { kind: 'moveToTheme', id: question.id, fromId: theme.id, toId: target.id });
+  assert.deepEqual(moved.present.nodes[0].data.themeLayout, { ...themeLayout, placements: [] });
+  assert.deepEqual(moved.present.nodes[1].children, [question]);
+  assert.deepEqual(moved.present.nodes[1].data.themeLayout, target.data.themeLayout);
+  assert.deepEqual(contentReducer(moved, { kind: 'undo' }).present, reordered.present);
+
+  const removed = contentReducer(reordered, { kind: 'remove', id: question.id });
+  assert.deepEqual(removed.present.nodes[0].data.themeLayout, { ...themeLayout, placements: [] });
+  assert.deepEqual(contentReducer(removed, { kind: 'undo' }).present, reordered.present);
+});

@@ -544,6 +544,10 @@ export function useWorksheetEditor({ id, onNotice }: {
     dispatch({ kind: 'reorder', id: questionId, toIndex });
   }, []);
 
+  const moveQuestionToTheme = useCallback((id: string, fromId: string, toId: string) => {
+    dispatch({ kind: 'moveToTheme', id, fromId, toId });
+  }, []);
+
   const removeQuestion = useCallback((questionId: string) => {
     dispatch({ kind: 'remove', id: questionId });
   }, []);
@@ -567,7 +571,7 @@ export function useWorksheetEditor({ id, onNotice }: {
     dirty,
     saveStatus, localWriteFailed,
     usage,
-    addQuestion, addTask, updateAutoGrade, updateTolerance, reorderQuestion, updatePrompt, updateData, appendEvaluationImages, updatePoints, updateInputMode, setPointsInput, moveQuestion, removeQuestion,
+    addQuestion, addTask, updateAutoGrade, updateTolerance, reorderQuestion, updatePrompt, updateData, appendEvaluationImages, updatePoints, updateInputMode, setPointsInput, moveQuestion, moveQuestionToTheme, removeQuestion,
     rejectedPoints,
     retrySync: save, goBack, ensureUsage,
   };

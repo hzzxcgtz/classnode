@@ -1,3 +1,4 @@
+import { readThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout.ts';
 import { appendQuestionEvaluationImages, syncFillAnswers } from '../../../../lib/worksheet-evaluation-edit.ts';
 import { hasEvaluation, countsEvaluation } from '../../../../lib/worksheet-evaluation.ts';
 import { createTable, TABLE_MARK_TEXT } from '../../../../lib/worksheet-table.ts';
@@ -178,6 +179,7 @@ export type ContentAction =
    * 而教师按一次 `⌘Z` 只会退回一位 —— 「撤销」在那时就不再是「撤销我刚才那一个动作」了。
    */
   | { kind: 'reorder'; id: string; toIndex: number }
+  | { kind: 'moveToTheme'; id: string; fromId: string; toId: string }
   | { kind: 'remove'; id: string }
   | { kind: 'reset'; content: WorksheetContent }
   | { kind: 'undo' }
@@ -612,6 +614,13 @@ export function writeMultipleOptions(
  * 「哪些题型有选项表」这个问题**只许有一个答案**（工具栏按它决定按钮画不画、
  * 粘贴补丁按它决定选项写不写），所以它住在这里。
  */
+export function editorQuestionTypeLabel(node: WorksheetQuestionNode): string {
+  if (node.type === 'single-choice' || node.type === 'multi-choice') {
+    return isMultipleChoice(node) ? '多选题' : '单选题';
+  }
+  return QUESTION_TYPE_OPTIONS.find(option => option.value === node.type)?.label ?? node.type;
+}
+
 export function isChoiceQuestion(node: WorksheetQuestionNode): boolean {
   return node.type === 'single-choice' || node.type === 'multi-choice';
 }
@@ -2663,6 +2672,13 @@ function removeFromTree(nodes: WorksheetQuestionNode[], id: string): WorksheetQu
     const nextKids = removeFromTree(kids, id);
     if (nextKids === kids) return node;
     touched = true;
+    const layout = readThemeLayout(node);
+    if (layout?.placements.some(placement => placement.questionId === id)) {
+      return {
+        ...node, children: nextKids,
+        data: { ...node.data, themeLayout: { ...layout, placements: layout.placements.filter(placement => placement.questionId !== id) } },
+      };
+    }
     return { ...node, children: nextKids };
   });
   return touched ? next : nodes;
@@ -2916,6 +2932,16 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
       // ⚠️ 「同层内换位」这条边界在 `moveInTree` 里 —— 任务内的小题不会跨出任务。
       const nodes = moveInTree(content.nodes, action.id, action.delta);
       return nodes === content.nodes ? content : { ...content, nodes };
+    }
+
+    case 'moveToTheme': {
+      if (action.fromId === action.toId) return content;
+      const source = content.nodes.find(node => node.type === TASK_TYPE && node.id === action.fromId);
+      const target = content.nodes.find(node => node.type === TASK_TYPE && node.id === action.toId);
+      const question = source && kidsOf(source).find(node => node.type !== TASK_TYPE && node.id === action.id);
+      if (!target || !question) return content;
+      const nodes = removeFromTree(content.nodes, question.id);
+      return replaceNode({ ...content, nodes }, target.id, node => ({ ...node, children: [...kidsOf(node), question] }));
     }
 
     case 'remove': {

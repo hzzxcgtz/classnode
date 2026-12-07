@@ -1,5 +1,7 @@
 'use client';
 
+import { useContext } from 'react';
+import { ThemePart, ThemePartsContext } from '@/components/worksheet-theme-parts';
 import { IconCheck } from '@tabler/icons-react';
 import { WRONG_ANSWER_STYLE } from '@/lib/worksheet-prompt-marks';
 // ★ 2026-09-30：选项里的数学公式（`$x=5$`）。走题干那**同一个**渲染器 —— 两份就是分叉。
@@ -43,6 +45,8 @@ export interface ChoiceBodyProps {
 }
 
 export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: ChoiceBodyProps) {
+  const theme = useContext(ThemePartsContext);
+  const compactChoice = theme !== null && node.type !== 'true-false';
   const options = node.type === 'true-false' ? TRUE_FALSE_OPTIONS : readOptions(node);
   const multiple = node.type === 'multi-choice' || node.data.choiceMode === 'multiple';
   const illustrated = !multiple && options.length > 1 && options.every(option => Boolean(option.imageUrl));
@@ -80,9 +84,10 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
         const checked = draft.selected.includes(option.key);
         const wrong = wrongKeys.includes(option.key);
         return (
-          <label
+          <ThemePart key={option.key} part={`option:${option.key}`} label={`选项 ${option.key}`}><label
             className={`${styles.option}${checked ? ` ${styles.optionSelected}` : ''}`}
             data-wrong={wrong || undefined}
+            data-theme-choice={compactChoice ? illustrated ? 'illustrated' : 'text' : undefined}
             key={option.key}
           >
             <input
@@ -106,7 +111,10 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
               <img className={styles.illustratedOptionImage} src={worksheetAssetUrl(option.imageUrl)}
                 alt={option.text.trim() ? '' : `选项 ${option.key} 配图`} />
             )}
-            <span className={styles.optionKey} aria-hidden={node.type === 'true-false' || undefined}>{optionBadge(node.type, option.key)}</span>
+            <span className={styles.optionKey} data-theme-mark={compactChoice || undefined} aria-hidden={node.type === 'true-false' || undefined}>
+              <span>{optionBadge(node.type, option.key)}</span>
+              {compactChoice && checked && <IconCheck size={14} stroke={2.8} aria-hidden="true" />}
+            </span>
             {/* ★ 2026-09-29（教师）：「选择题那个红叉也改掉吧」⇒ 与填空**同一条规则**：
                 他选中而答错的那一项，**文字**改成暗红 + 删除线，不再在旁边画一枚红叉。
                 🔴 样式只有一份（`WRONG_ANSWER_STYLE`，在 `@/lib/worksheet-prompt-marks`）——
@@ -128,10 +136,10 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
                 : !option.imageUrl && <span className={styles.placeholder}>（选项 {option.key} 还没写）</span>}
               {!illustrated && option.imageUrl && <img className={styles.optionImage} src={worksheetAssetUrl(option.imageUrl)} alt={`选项 ${option.key} 配图`} />}
             </span>
-            <span className={styles.optionIndicator} aria-hidden="true">
+            {!compactChoice && <span className={styles.optionIndicator} data-theme-mark aria-hidden="true">
               {checked && <IconCheck size={13} stroke={2.5} />}
-            </span>
-          </label>
+            </span>}
+          </label></ThemePart>
         );
       })}
     </div>

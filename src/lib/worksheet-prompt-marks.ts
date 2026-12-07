@@ -1051,6 +1051,10 @@ export function inputWidthCh(text: string): number {
   return Math.max(longest, width);
 }
 
+export function promptBlankWidth(fixedWidth: number | undefined, length: number, value = ''): string {
+  return fixedWidth === undefined ? `${Math.max(3, length, inputWidthCh(value) + 2)}ch` : `${fixedWidth}em`;
+}
+
 /** 一份分段是不是**全是默认样式**（= 没有格式）。写库时用它决定那个键要不要留。 */
 export function isPlainRuns(runs: PromptRun[]): boolean {
   if (!Array.isArray(runs)) return true;

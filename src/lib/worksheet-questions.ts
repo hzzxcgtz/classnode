@@ -1,4 +1,5 @@
 import { aiEvaluationEnabled, hasEvaluation, countsEvaluation } from './worksheet-evaluation.ts';
+import { readThemeLayout, type WorksheetThemeLayout } from '../../server/src/services/worksheet-theme-layout.ts';
 import type { WorksheetQuestionNode } from './types';
 
 /**
@@ -516,6 +517,7 @@ export interface AnswerableGroup {
    */
   description: string | null;
   items: AnswerableQuestion[];
+  themeLayout?: WorksheetThemeLayout;
 }
 
 /**
@@ -557,7 +559,9 @@ export function groupAnswerable(nodes: WorksheetQuestionNode[], hideStudentTitle
       flushLoose();
       const title = typeof top.prompt === 'string' ? top.prompt.trim() : '';
       const titleHidden = hideStudentTitles && top.data?.showTitle === false;
+      const themeLayout = readThemeLayout(top);
       groups.push({
+        ...(themeLayout ? { themeLayout } : {}),
         title: titleHidden ? null : title || null,
         ...(titleHidden ? { titleHidden: true } : {}),
         description: titleHidden ? null : descriptionOf(top),

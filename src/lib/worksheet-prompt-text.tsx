@@ -3,7 +3,7 @@ import { normalizeWorksheetLinkIcon, worksheetLinkIconImage } from './worksheet-
 import { BlankInput } from './worksheet-blank-input';
 import linkStyles from './worksheet-prompt-link.module.css';
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
-import { promptFrameStyle, DEFAULT_PROMPT_STYLE, blankAriaLabel, blankValueStyle, inputWidthCh, isBlankRun, normalizePromptLink, promptTextStyle, type PromptRun } from './worksheet-prompt-marks';
+import { promptFrameStyle, DEFAULT_PROMPT_STYLE, blankAriaLabel, blankValueStyle, promptBlankWidth, isBlankRun, normalizePromptLink, promptTextStyle, type PromptRun } from './worksheet-prompt-marks';
 // ★ 2026-09-30：题面里的数学公式（`$x^2$`）。**切分**是纯逻辑（`worksheet-math.ts`，16 条
 // 边界用例钉着），**画**是 `worksheet-math-view.tsx`（全仓唯一一处调 KaTeX 渲染题面公式的
 // 地方 —— 这里不许再调一次）。
@@ -77,6 +77,7 @@ export interface PromptBlankBinding {
   /** 每个空的当前值（按从左到右）。长度不足时缺的那几格当空串。 */
   values: string[];
   renderOf?: (index: number) => ReactNode | undefined;
+  wrapBlank?: (index: number, field: ReactNode) => ReactNode;
   /** 第 `index` 个空（**从 0 起、从左到右**）被改了。⚠️ 落点模式下**不会**被调用（不许打字）。 */
   onChange: (index: number, value: string) => void;
   disabled: boolean;
@@ -146,7 +147,8 @@ function renderInline(text: string, run: PromptRun, plain: boolean): ReactNode {
   //    而行内样式**永远赢过**父容器继承下来的值 ⇒ 会把「答错选项的红字」「正确答案的
   //    深红 + 加粗」「归类框名的字重」「看板上未勾选=灰」这些**教师已经做过的决定**
   //    静默打掉。那批全是交付当天复审抓出来的。
-  const style = promptTextStyle(run, plain) as CSSProperties | undefined;
+  const authoredStyle = promptTextStyle(run, plain) as CSSProperties | undefined;
+  const style = authoredStyle && { ...authoredStyle, color: `var(--theme-ink, ${authoredStyle.color ?? 'inherit'})` };
   const pieces = splitMath(text);
   // 常见情形（这一段里没有公式）：走原来那条老路，不多造一层 Fragment。
   if (pieces.length === 1 && pieces[0].kind === 'text') {
@@ -187,19 +189,19 @@ export function PromptText({ text, runs, placeholder, blanks, table }: PromptTex
         const adjacentBlank = Boolean(previous && isBlankRun(previous) && isBlankRun(run) && previous.end === run.start);
         if (isBlankRun(run)) {
           blankIndex += 1;
-          const custom = blanks?.renderOf?.(blankIndex + tableOffset);
-          if (custom !== undefined) return <Fragment key={run.start}>{custom}</Fragment>;
+          const index = blankIndex + tableOffset;
+          const wrap = (field: ReactNode) => <Fragment key={run.start}>{blanks?.wrapBlank ? blanks.wrapBlank(index, field) : field}</Fragment>;
+          const custom = blanks?.renderOf?.(index);
+          if (custom !== undefined) return wrap(custom);
           if (blanks && blanks.drop && blanks.modeOf?.(blankIndex + tableOffset) !== 'input') {
-            const index = blankIndex + tableOffset;
             const dropId = blanks.drop.idOf(index);
-            return (
+            return wrap(
               // ★ 2026-09-28：槽的**画法**搬去了 `worksheet-blank-slot.tsx`
               //（表格里的空现在也能是槽 —— 两处必须长得一样）。
               <BlankSlot
-                key={run.start}
                 run={run}
                 gapBefore={adjacentBlank}
-                width={blanks.widthOf?.(index) !== undefined ? `${blanks.widthOf(index)}em` : `${Math.max(3, run.end - run.start, inputWidthCh(blanks.values[index] ?? '') + 2)}ch`}
+                width={promptBlankWidth(blanks.widthOf?.(index), run.end - run.start, blanks.values[index])}
                 value={blanks.values[index] ?? ''}
                 label={`第 ${index + 1} 空`}
                 wrong={blanks.wrongOf?.(index) ?? false}
@@ -214,7 +216,6 @@ export function PromptText({ text, runs, placeholder, blanks, table }: PromptTex
             );
           }
           if (blanks) {
-            const index = blankIndex + tableOffset;
             // ★ 2026-09-29（教师）：**答错不再是一枚红叉**，而是把这个框里的字改成
             // 暗红 + 删除线。原来那个 `inline-block` 的包裹层是为了让「框 + 叉」整体换行，
             // 叉没了它也就没用了（`<input>` 自己就是 `inline-block`，换行行为一样）。
@@ -226,11 +227,11 @@ export function PromptText({ text, runs, placeholder, blanks, table }: PromptTex
             // ⚠️ 框仍然是 `<input>`（学生得能改），而 `.worksheet-blank-input:disabled` 写的是
             //    `color: inherit` ⇒ 禁用态不会用 UA 的灰色盖掉这层暗红。
             const wrong = blanks.wrongOf?.(index) ?? false;
-            return (
+            return wrap(
               <BlankInput
-                key={run.start}
                 value={blanks.values[index] ?? ''}
                 disabled={blanks.disabled}
+                wrong={wrong}
                 // 读屏要能说清是哪一格（空与空之间可能隔着好几行题干）。
                 // ★ 答错时把「答错了」并进来：删除线对读屏是无声的（原来那枚红叉自带
                 // `aria-label="答错了"`，换形状时那条信息不能丢）。
@@ -250,7 +251,7 @@ export function PromptText({ text, runs, placeholder, blanks, table }: PromptTex
                   // 用 `inputWidthCh` 算（那一行算术有用例）。
                   // ⚠️ 同时**不小于占位那一段**（`run.end - run.start`）——
                   // 空着的时候要与那串下划线一样宽，否则一填字版面就跳。
-                  width: blanks.widthOf?.(index) !== undefined ? `${blanks.widthOf(index)}em` : `${Math.max(3, run.end - run.start, inputWidthCh(blanks.values[index] ?? '') + 2)}ch`,
+                  width: promptBlankWidth(blanks.widthOf?.(index), run.end - run.start, blanks.values[index]),
                   marginInlineStart: adjacentBlank ? '0.5em' : undefined,
                 }}
               />

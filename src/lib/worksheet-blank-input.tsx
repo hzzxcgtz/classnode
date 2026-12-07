@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type TextareaHTMLAttributes } from 'react';
 
 /** Keep the configured width while growing vertically with the answer. */
-export function BlankInput(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function BlankInput({ wrong, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { wrong?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const element = ref.current;
@@ -17,5 +17,8 @@ export function BlankInput(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [props.value]);
-  return <textarea {...props} ref={ref} rows={1} style={{lineHeight:1.45, resize:'none', overflow:'hidden', verticalAlign:'middle', whiteSpace:'pre-wrap', overflowWrap:'anywhere', maxWidth:'100%', boxSizing:'border-box', ...props.style}} />;
+  return <textarea {...props} ref={ref} rows={1} data-blank-wrong={wrong || undefined}
+    style={{ lineHeight: 1.45, resize: 'none', overflow: 'hidden', verticalAlign: 'middle', whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere', maxWidth: '100%', boxSizing: 'border-box', ...props.style,
+      color: `var(--theme-blank-ink, ${props.style?.color || 'inherit'})` }} />;
 }

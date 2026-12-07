@@ -1,5 +1,7 @@
 'use client';
 
+import { ThemePart, ThemePartsContext } from '@/components/worksheet-theme-parts';
+import { useContext } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearSelection,
@@ -109,7 +111,17 @@ export function OrderBody({ node, draft, onChange, disabled }: OrderBodyProps) {
 
   // ⚠️ 依赖是 `shown`：这一次手势里它不会变（拖动中不写 draft），但渲染之间会，
   // 所以它必须进依赖 —— 否则回调闭包里留着的是上一份顺序。
+  const detachedParts = useContext(ThemePartsContext)?.placement.parts;
+  const freeSlots = Boolean(detachedParts && Object.keys(detachedParts).some(key => key.startsWith('order:')));
   const onDragMove = useCallback((point: DragPoint) => {
+    if (freeSlots) {
+      const element = itemEls.current[point.id];
+      if (element) {
+        element.style.transition = 'none';
+        element.style.transform = `translate(${Math.round(point.dx)}px, ${Math.round(point.dy)}px)`;
+      }
+      return;
+    }
     const from = shown.indexOf(point.id);
     if (from < 0) return;
     if (!geomRef.current || geomRef.current.from !== from) {
@@ -147,7 +159,7 @@ export function OrderBody({ node, draft, onChange, disabled }: OrderBodyProps) {
     });
     appliedRef.current = shifts;
     toRef.current = to;
-  }, [shown]);
+  }, [shown, freeSlots]);
 
   const drag = usePointerDrag({
     disabled,
@@ -165,12 +177,12 @@ export function OrderBody({ node, draft, onChange, disabled }: OrderBodyProps) {
       // 点同一条 ⇒ 取消（`tapSource` 的往返：点 A → 点 A 取消 → 点 B 改选）。
       setSelection(tapSource(selection, id));
     },
-    onDrop: (sourceId) => {
+    onDrop: (sourceId, targetId) => {
       // 🔴 落点用**让位算出来的那个**（`toRef`），不用 `elementFromPoint` 那个 `targetId`：
       // 屏幕上让位让到哪一格，松手就该落在哪一格。两个值一旦不同，学生看到的是
       // 「明明让到这儿了，却落到别处」。
       const from = shown.indexOf(sourceId);
-      const to = toRef.current;
+      const to = freeSlots && targetId ? shown.indexOf(targetId) : toRef.current;
       const next = reorder(shown, from, to);
       setSelection(clearSelection());
       // 收掉跟手与让位写下的行内样式（不清的话，重排之后被让位过的那几项
@@ -194,7 +206,7 @@ export function OrderBody({ node, draft, onChange, disabled }: OrderBodyProps) {
 
   return (
     <ol className={styles.orderList}>
-      {shown.map(id => {
+      {shown.map((id, position) => {
         const picked = selection.kind === 'item' && selection.id === id;
         const dragging = drag.draggingId === id;
         // ★ 2026-09-26：**不再画「落点高亮」**（原 `orderItemOver`）。
@@ -203,7 +215,7 @@ export function OrderBody({ node, draft, onChange, disabled }: OrderBodyProps) {
         // `toRef`（让位算出来的落点）是**两份各自独立的判据**，它们会对不上。
         // 与其画一个可能与落点不符的高亮，不如只留让位这一份真相。
         return (
-          <li className={styles.orderRow} key={id}>
+          <li className={styles.orderRow} key={id}><ThemePart part={`order:${position}`} label={`排序位置 ${position + 1}`}>
             <button
               type="button"
               className={`${styles.orderItem} ${styles.dragSource}${picked ? ` ${styles.orderItemSelected}` : ''}${dragging ? ` ${styles.orderItemDragging}` : ''}`}
@@ -219,7 +231,7 @@ export function OrderBody({ node, draft, onChange, disabled }: OrderBodyProps) {
                   : <span className={styles.placeholder}>（这一条还没写）</span>}
               </span>
             </button>
-          </li>
+          </ThemePart></li>
         );
       })}
     </ol>

@@ -18,6 +18,7 @@ import {
   insertPromptText,
   normalizePromptLink,
   normalizePastedText,
+  promptBlankWidth,
   isPlainRuns,
   rangeColor,
   rangeHasKey,
@@ -38,7 +39,7 @@ import {
 } from '@/lib/worksheet-presentation';
 import { TABLE_MARK_TEXT, tableMarkIndex, createTable, readTableFor, MAX_TABLE_ROWS, MAX_TABLE_COLS, MAX_TABLE_BLANKS, tableBlankCount, tableBlankIds, cellAtSlot, cellTextRuns, setCellContent, setCellBlank } from '@/lib/worksheet-table';
 import { hasPromptBlankSlots, isChoiceQuestion, newBlankId, readBlankAnswers } from './worksheet-editor-core';
-import { caretOffset, placeSelection, renderRunsInto, selectedRange, promptLinksMatch, promptModelText, promptOffsetAtPoint, promptNodeOffset, normalizePromptCaret } from './prompt-rich-text';
+import { caretOffset, editorInkNeedsBackdrop, placeSelection, renderRunsInto, selectedRange, promptLinksMatch, promptModelText, promptOffsetAtPoint, promptNodeOffset, normalizePromptCaret } from './prompt-rich-text';
 import { fillPromptPatch, atomicPromptDeletion, movePromptBlank, blankStepTarget, promptCaretStep } from '@/lib/worksheet-fill-edit';
 import { fixedBlankWidth, fillSettingsFor, blankSlots } from '@/lib/worksheet-fill-modes';
 import { MathInsertDialog } from './math-insert-dialog';
@@ -872,12 +873,21 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
       const id = blank.dataset.blankId;
       const number = slots.findIndex(slot => slot.id === id) + 1;
       const width = fixedBlankWidth(settings[number - 1]);
-      if (width !== undefined) {
+      const mode = settings[number - 1]?.mode ?? 'text';
+      if (mode !== 'audio' && !blank.closest('[data-table-mark]')) {
+        blank.dataset.promptBlankMode = mode;
+        blank.style.setProperty('font-size', fontSize, 'important');
+        blank.style.width = promptBlankWidth(width, blank.textContent?.length ?? 0);
+        blank.style.minWidth = '0';
+        blank.style.maxWidth = '100%';
+      } else if (width !== undefined) {
+        delete blank.dataset.promptBlankMode;
         blank.style.setProperty('font-size', fontSize, 'important');
         blank.style.width = `${width}em`;
         blank.style.minWidth = '0';
         blank.style.maxWidth = '100%';
       } else {
+        delete blank.dataset.promptBlankMode;
         blank.style.removeProperty('font-size');
         blank.style.removeProperty('width');
         blank.style.removeProperty('min-width');
@@ -979,7 +989,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
                 aria-label="任务描述文字颜色"
                 title={toolbar.canFormat ? '文字颜色' : '请先选中表格中的文字'}
               >
-                <span className="worksheet-editor-color-letter" style={{ color: toolbar.color }}>A</span>
+                <span className="worksheet-editor-color-letter" data-editor-light-ink={editorInkNeedsBackdrop(toolbar.color) || undefined} style={{ color: toolbar.color }}>A</span>
                 <b style={{ backgroundColor: toolbar.color }} aria-hidden="true" />
               </button>
               {colorOpen && (
@@ -1132,6 +1142,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
           role="textbox"
           aria-multiline="true"
           aria-label={fieldLabel}
+          data-prompt-fill={supportsBlankSlots || undefined}
           data-empty={node.prompt.length === 0 ? '1' : undefined}
           data-placeholder={basicFormatting ? `填写${fieldLabel}` : descriptionOnly ? '说明学生需要在下面的表格中完成什么。' : supportsBlankSlots ? '输入任务描述；选中文字或放置光标后，点击“插入填空”。' : '请填写任务描述，告诉学生要做什么。'}
           onFocus={onEditingFocus}

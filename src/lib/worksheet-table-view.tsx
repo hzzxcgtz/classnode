@@ -48,6 +48,7 @@ export interface TableBlankBinding {
   stableColumns?: boolean;
   values: string[];
   renderOf?: (index: number) => ReactNode | undefined;
+  wrapBlank?: (index: number, field: ReactNode) => ReactNode;
   /** 表格里第 0 个空在 `values` 里的下标（= `blankLayout(node).tableBase`）。 */
   base: number;
   onChange: (index: number, value: string) => void;
@@ -69,6 +70,10 @@ export interface TableBlankBinding {
     /** 紧跟在槽后面的内容（「右侧选词」那一串候选词）。 */
     after?: (index: number) => ReactNode;
   };
+}
+
+function wrapBlank(blanks: TableBlankBinding | undefined, index: number, field: ReactNode) {
+  return blanks?.wrapBlank ? blanks.wrapBlank(index, field) : field;
 }
 
 export interface WorksheetTableViewProps {
@@ -145,7 +150,7 @@ export function WorksheetTableView({ table, blanks, fitContainer = false }: Work
                     <TableCellFrame cell={cell}>
                     {isBlank ? (
                       <Fragment>
-                        {blanks?.renderOf?.(globalIndex) !== undefined ? blanks.renderOf(globalIndex) : blanks && blanks.drop && blanks.modeOf?.(globalIndex) !== 'input' ? (
+                        {wrapBlank(blanks, globalIndex, blanks?.renderOf?.(globalIndex) !== undefined ? blanks.renderOf(globalIndex) : blanks && blanks.drop && blanks.modeOf?.(globalIndex) !== 'input' ? (
                           /* ★ 2026-09-28：这一格是**落点槽**（右侧选词 / 下方选词）——
                              与题干里那种槽**同一个组件**（`BlankSlot`），所以两处长得一样。
                              ⚠️ 宽度给 `100%`：表格里的槽跟着格子走（题干里那个跟着占位文字走）。 */
@@ -171,6 +176,7 @@ export function WorksheetTableView({ table, blanks, fitContainer = false }: Work
                               aria-label={blankAriaLabel(label, wrong)}
                               value={blanks.values[globalIndex] ?? ''}
                               disabled={blanks.disabled}
+                              wrong={wrong}
                               onChange={(event) => blanks.onChange(globalIndex, event.target.value)}
                               // 与题干输入、选择填空槽走同一个最终样式：学生填写的内容恒为
                               // 600 字重；答错时再由同一函数叠加暗红色与删除线。
@@ -192,13 +198,13 @@ export function WorksheetTableView({ table, blanks, fitContainer = false }: Work
                           >
                             {' '}
                           </span>
-                        )}
+                        ))}
                       </Fragment>
                     ) : (
                       // 空格子也要占住那一行的高度（否则整行会被压扁）
                       // ★ 2026-09-30：单元格里的字走题面那**同一个**渲染器（`PromptText`），
                       // 所以单元格里能写公式。⚠️ **不传 `runs`** —— 单元格是纯文本。
-                      cell.text === '' ? ' ' : <span className="worksheet-table-cell-content"><PromptText text={cell.text} runs={cellTextRuns(cell)} placeholder="" blanks={blanks ? {...blanks,values:blanks.values.slice(blanks.base+cellBase),onChange:(index,value)=>blanks.onChange(blanks.base+cellBase+index,value),renderOf:blanks.renderOf ? index=>blanks.renderOf?.(blanks.base+cellBase+index) : undefined,widthOf:blanks.widthOf ? index=>blanks.widthOf?.(blanks.base+cellBase+index) : undefined,wrongOf:blanks.wrongOf ? index=>blanks.wrongOf?.(blanks.base+cellBase+index) ?? false : undefined,modeOf:blanks.modeOf ? index=>blanks.modeOf!(blanks.base+cellBase+index) : undefined,drop:blanks.drop ? {...blanks.drop,idOf:index=>blanks.drop!.idOf(blanks.base+cellBase+index),onPlace:index=>blanks.drop!.onPlace(blanks.base+cellBase+index),after:blanks.drop.after ? index=>blanks.drop!.after?.(blanks.base+cellBase+index) : undefined} : undefined} : undefined}/></span>
+                      cell.text === '' ? ' ' : <span className="worksheet-table-cell-content"><PromptText text={cell.text} runs={cellTextRuns(cell)} placeholder="" blanks={blanks ? {...blanks,values:blanks.values.slice(blanks.base+cellBase),onChange:(index,value)=>blanks.onChange(blanks.base+cellBase+index,value),wrapBlank:blanks.wrapBlank ? (index,field)=>blanks.wrapBlank!(blanks.base+cellBase+index,field) : undefined,renderOf:blanks.renderOf ? index=>blanks.renderOf?.(blanks.base+cellBase+index) : undefined,widthOf:blanks.widthOf ? index=>blanks.widthOf?.(blanks.base+cellBase+index) : undefined,wrongOf:blanks.wrongOf ? index=>blanks.wrongOf?.(blanks.base+cellBase+index) ?? false : undefined,modeOf:blanks.modeOf ? index=>blanks.modeOf!(blanks.base+cellBase+index) : undefined,drop:blanks.drop ? {...blanks.drop,idOf:index=>blanks.drop!.idOf(blanks.base+cellBase+index),onPlace:index=>blanks.drop!.onPlace(blanks.base+cellBase+index),after:blanks.drop.after ? index=>blanks.drop!.after?.(blanks.base+cellBase+index) : undefined} : undefined} : undefined}/></span>
                     )}
                     </TableCellFrame>
                   </td>

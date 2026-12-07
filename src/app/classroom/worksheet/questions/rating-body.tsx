@@ -1,6 +1,7 @@
 'use client';
+import { ThemePart, ThemePartsContext } from '@/components/worksheet-theme-parts';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
-import { useId, useState, type CSSProperties } from 'react';
+import { useContext, useId, useState, type CSSProperties } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import type { AnswerDraft } from '@/lib/worksheet-answer-value';
 import { ratingConfig, ratingCommentLength, ratingDimensionRows } from '@/lib/worksheet-rating';
@@ -51,29 +52,40 @@ export function RatingBody({ node, draft, disabled, rewardStyle, onChange }: {
   const commentDescription = descriptionStart < 0 ? '' : commentPrompt.slice(descriptionStart + 1);
   const titleRuns = commentRuns.filter(run => run.start < commentTitle.length).map(run => ({ ...run, end: Math.min(run.end, commentTitle.length) }));
   const descriptionRuns = commentRuns.filter(run => run.end > descriptionStart + 1).map(run => ({ ...run, start: Math.max(0, run.start - descriptionStart - 1), end: run.end - descriptionStart - 1 }));
+  const onTheme = useContext(ThemePartsContext) !== null;
+  const dimensions = ratingDimensionRows(config).map((dimension, i) => {
+    const label = dimension.text || `评价维度 ${i + 1}`;
+    const title = <PromptText text={label} runs={readPromptRuns(dimension.runs, label)} placeholder={null} />;
+    const choices = dimension.isLeaf ? <RatingChoices label={label}
+      value={draft.maxStars === config.maxStars ? draft.ratings[dimension.id] || 0 : 0}
+      max={config.maxStars} rewardStyle={style} disabled={disabled} onChange={next => {
+        const ratings = { ...(draft.maxStars === config.maxStars ? draft.ratings : {}) };
+        if (next) ratings[dimension.id] = next;
+        else delete ratings[dimension.id];
+        onChange({ ...draft, maxStars: config.maxStars, ratings });
+      }} /> : null;
+    return { dimension, label, title, choices };
+  });
   return <div className={ratingStyles.body}>
-    <div className={ratingStyles.tableFrame}>
+    {onTheme ? dimensions.map(({ dimension, label, title, choices }) => (
+      <ThemePart key={dimension.id} part={`rating:${dimension.id}`} label={label}>
+        <div>{title}{choices}</div>
+      </ThemePart>
+    )) : <div className={ratingStyles.tableFrame}>
       <table className={ratingStyles.table} style={{ '--rating-scale-width': `${Math.max(80, config.maxStars * 36 + 12)}px` } as CSSProperties}>
         <colgroup><col /><col className={ratingStyles.ratingColumn} /></colgroup>
         <thead><tr><th scope="col">评价维度</th><th scope="col">你的评价</th></tr></thead>
-        <tbody>{ratingDimensionRows(config).map((dimension, i) => {
-          const value = draft.maxStars === config.maxStars ? draft.ratings[dimension.id] || 0 : 0;
-          const label = dimension.text || `评价维度 ${i + 1}`;
-          if (!dimension.isLeaf) return <tr key={dimension.id} className={ratingStyles.groupRow}><th colSpan={2} style={{ '--rating-depth': dimension.depth } as CSSProperties}><PromptText text={label} runs={readPromptRuns(dimension.runs, label)} placeholder={null} /></th></tr>;
+        <tbody>{dimensions.map(({ dimension, title, choices }) => {
+          const depth = { '--rating-depth': dimension.depth } as CSSProperties;
+          if (!choices) return <tr key={dimension.id} className={ratingStyles.groupRow}><th colSpan={2} style={depth}>{title}</th></tr>;
           return <tr key={dimension.id}>
-            <th scope="row" style={{ '--rating-depth': dimension.depth } as CSSProperties}><PromptText text={label} runs={readPromptRuns(dimension.runs, label)} placeholder={null} /></th>
-            <td className={ratingStyles.ratingCell}><RatingChoices label={label} value={value} max={config.maxStars}
-              rewardStyle={style} disabled={disabled} onChange={next => {
-                const ratings = { ...(draft.maxStars === config.maxStars ? draft.ratings : {}) };
-                if (next) ratings[dimension.id] = next;
-                else delete ratings[dimension.id];
-                onChange({ ...draft, maxStars: config.maxStars, ratings });
-              }} /></td>
+            <th scope="row" style={depth}>{title}</th>
+            <td className={ratingStyles.ratingCell}>{choices}</td>
           </tr>;
         })}</tbody>
       </table>
-    </div>
-    {config.commentEnabled && <div className={ratingStyles.comment}>
+    </div>}
+    {config.commentEnabled && <ThemePart part="comment" label="文字评价"><div className={ratingStyles.comment}>
       <div className={ratingStyles.commentHeading}>
         <label htmlFor={commentId}>
           <PromptText text={commentTitle} runs={titleRuns} placeholder={null} />
@@ -87,6 +99,6 @@ export function RatingBody({ node, draft, disabled, rewardStyle, onChange }: {
         placeholder="写下你的观察、感受或建议"
         onChange={event => onChange({ ...draft, text: event.target.value })} />
       <p id={`${commentId}-hint`} className={ratingStyles.commentHint}>{config.minCommentLength > 1 ? `请至少填写 ${config.minCommentLength} 字，空格和换行不计入字数。` : '请填写文字感想后提交。'}</p>
-    </div>}
+    </div></ThemePart>}
   </div>;
 }

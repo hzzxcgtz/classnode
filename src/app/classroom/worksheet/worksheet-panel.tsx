@@ -1,4 +1,6 @@
 'use client';
+import { WorksheetThemeImage } from '@/components/worksheet-theme-image';
+import { ThemePart, ThemePartsContext, themeInk, themePosition, type ThemeLayoutControls } from '@/components/worksheet-theme-parts';
 import { WorksheetDirectory } from './worksheet-directory';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 
@@ -11,7 +13,7 @@ import { normalizeGeneration, type WorksheetGeneration } from './worksheet-gener
 import { subscribeWorksheetAnalysisUpdated } from './worksheet-socket-bus';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 import { getStudentSessionAuthorization } from '@/lib/api';
 import { getApiBaseUrl } from '@/lib/api-base';
 import { effectiveGroupWorksheet } from '@/lib/classroom-material';
@@ -67,6 +69,7 @@ import { QuestionReward, RewardBurst, RewardTotal } from './reward-badge';
 import { ResultGlyph } from './result-glyph';
 import { WorksheetStatusIcon } from '@/components/worksheet-status-icon';
 import styles from './worksheet.module.css';
+import themeStyles from '../../../components/worksheet-theme-image.module.css';
 
 
 /**
@@ -387,12 +390,14 @@ export interface WorksheetQuestionListProps {
    * `false` —— 但让它**显式**写出来，比留一个默认值更能防止学生端那条路忘传。
    */
   answersLocked: boolean;
+  themeEditor?: ThemeLayoutControls & { stageRef: Ref<HTMLDivElement>; selectionOutline: ReactNode; zoom: number };
 }
 
 export function WorksheetQuestionList({
   worksheetId,
   getGeneration,
   groups,
+  themeEditor,
   drafts,
   statuses,
   submitting,
@@ -420,6 +425,7 @@ export function WorksheetQuestionList({
   // 两个都叫 locked 会让 `controlsDisabled` 那一行读不出是哪一条在起作用。
   answersLocked: classroomLocked,
 }: WorksheetQuestionListProps) {
+  const [activeOverlay, setActiveOverlay] = useState<string | null>(null);
   const [pendingCanvas, setPendingCanvas] = useState<Record<string, boolean>>({});
   if (groups.length === 0) {
     return (
@@ -444,28 +450,13 @@ export function WorksheetQuestionList({
   const hiddenQuestionCount = view.hiddenCount;
 
   return (
-    <div className={styles.questions} data-interactive={interactive ? '1' : '0'} data-review-only={reviewOnly || undefined}>
-      {visibleGroups.map((group, groupIndex) => (
-        // ⚠️ `key` 用下标 + 标题：散题那几段的 `title` 恒为 `null`，拿它当 key 会撞。
-        // 段本身不重排（页面上唯一会重排的是小题，而它们各自按 `node.id` 作 key）。
-        // ★ 2026-09-26（教师）：「题目要**装在**任务容器里」—— 原来只有一个标题 + 一串平铺的卡，
-        // 标题看起来像它自己也是一道题（而它没有提交，只是看着像）。
-        // 隐藏已填写的主题标题时也保留容器。
-        <div
-          className={styles.group}
-          data-container={group.title || group.titleHidden ? '1' : '0'}
-          key={`${groupIndex}:${group.title ?? ''}`}
-          data-worksheet-group={group.items[0]?.node.id}
-        >
-          {group.title && <h3 className={styles.groupTitle}>{group.title}</h3>}
-          {/* ★ 2026-09-25（教师裁定）：任务的**描述** —— 例如「读下面的材料，回答 1–3 题」。
-              它挂在任务上（`data.description`），不是题目的一部分。 */}
-          {group.description && <div className={styles.groupDescription}>
-            {group.description.split(/\r?\n/).filter(paragraph => paragraph.trim()).map((paragraph, index) => (
-              <p key={index}>{paragraph.trim()}</p>
-            ))}
-          </div>}
-          {group.items.map(({ node, heading }) => {
+    <div className={styles.questions} data-theme-editor={themeEditor ? '1' : undefined} data-interactive={interactive ? '1' : '0'} data-review-only={reviewOnly || undefined}>
+      {visibleGroups.map((group, groupIndex) => {
+        const layout = group.themeLayout;
+        const placements = new Map(layout?.placements.map(placement => [placement.questionId, placement]));
+        const placedItems = group.items.filter(({ node }) => placements.has(node.id));
+        const renderQuestion = ({ node, heading, label }: AnswerableGroup['items'][number]) => {
+          const placement = placements.get(node.id);
         // 🔴 `raw`（学生动过没有）与 `draft`（屏幕上画什么）**是两件事**，别合并：
         //   · `draft` = `raw ?? emptyDraftFor(node)` —— 负责**渲染**。排序题的起点是一列
         //     排好的条目（`data.items` 的顺序），所以「还没碰过」也不能画成空的；
@@ -684,92 +675,7 @@ export function WorksheetQuestionList({
         // 🔴 **视觉上仍然没有编号与题型文字**（教师裁定）—— 它不进视觉、不影响那条裁定。
         // 加它的理由：去掉那个题号徽章时，顺带把这一题在页面里唯一的身份一起删了 ——
         // 读屏用户听到的只有「题干 + 控件」，说不出自己在做哪一题。
-        return (
-          <section
-            className={styles.question}
-            data-state={state}
-            data-worksheet-question={node.id}
-            data-question-type={canvas ? 'image-canvas' : node.type}
-            data-region-match={matchChoices.length > 0 || undefined}
-            key={node.id}
-            aria-label={`${heading} ${canvas ? '图文题' : questionTypeLabel(node.type)}`}
-          >
-            {interactive && questionRewardEnabled && reward && gradeStates?.[node.id] === 'correct' && (rewardBursts?.[node.id] ?? 0) > 0 ? (
-              <RewardBurst
-                key={`${node.id}:${rewardBursts?.[node.id]}`}
-                scale={reward}
-                score={currentScore}
-              />
-            ) : null}
-            {/* ★ 2026-09-26：「选择填空」的作答**跨了题干与题干下方**（空在题干里、
-                待选词在下面），而**拖拽的手势状态必须在一个组件里**（见
-                `choice-blank-answer.tsx` 的文件头）⇒ 这一段整个交给它。
-                🔴 所以这里要**跳过**下面那两块 —— 否则题干会画两遍。 */}
-            {(node.type === 'choice-blank' || node.type === 'fill-blank') ? (
-              <ChoiceBlankAnswer
-                worksheetId={worksheetId}
-                localOnly={previewOnly}
-                node={node}
-                draft={fillDraft ?? { kind: 'fill', texts: [] }}
-                disabled={controlsDisabled}
-                onChange={(next) => onChange?.(node, next)}
-                // ★ 2026-09-27：答错的空的正确答案（**只这一题**；服务端只发答错的那几格）。
-                wrongBlankIndexes={wrongBlankIndexes?.[node.id]}
-                correctBlanks={correctBlanks?.[node.id]}
-                // 图标 + **别名**一起给（那一行左边是「图标 别名」，见组件里的注释）
-                leadingIcon={<>{questionIcon}<span className={styles.typeNickname}>{questionTypeNickname(node.type)}</span></>}
-                status={questionMeta}
-              />
-            ) : (<>
-            {/* ★ 2026-09-26：题干的渲染**只有这一份实现**了（`PromptText`）。
-                在此之前这里画一次、教师编辑页折叠时另画一次，两份都不会因为另一份改了
-                而报错。样式（粗细 / 斜 / 下划线 / 着重号 / 颜色）由 `promptRunStyle` 给，
-                本组件的 `.prompt` 只管基线（字号 / 行高 / 换行 / 默认色）。 */}
-            {/* ★ 2026-09-28（教师，图 49）：这一行只放两样 —— 左边题型图标 + 别名，
-                右边结果条；**题干正文挪到下一行**（原来三样挤一行，题干被夹在中间）。 */}
-            <div className={styles.questionLead}>
-              {questionIcon}
-              <span className={styles.typeNickname}>{canvas ? '图文题' : questionTypeNickname(node.type)}</span>
-              {questionMeta}
-            </div>
-            {!canvas && <div className={`${styles.prompt}${node.type === 'rating' ? ` ${styles.ratingPrompt}` : ''}`}>
-              {/* ★ 2026-09-27（教师）：「学生页面中，如果是多选题的话，要在题干前面自动加上
-                  『多选』这样的提示文字。」
-                  🔴 判据是**共享的那一份** `isMultipleChoice`（`@/lib/worksheet-questions`，
-                      编辑页的「多选」开关用的是同一个函数对象 —— 有一条同一性用例钉着）。
-                      在这里自己写一遍 `node.type === 'multi-choice'` 就会漏掉旧数据：那批多选
-                      长在 `single-choice` 上（`data.choiceMode === 'multiple'`），
-                      症状是**老卷子不显示提示、新卷子显示**，而两边都不报错。
-                  ⚠️ 贴在题干**行内最前面**（不是单独一行）：它是一个前缀标签，不是一段说明 ——
-                      单开一行会在题干与选项之间插进一个元素，而这一屏的层次是「题干 > 其它」。
-                  ⚠️ 不加 `aria-hidden`：**「这题不止一个答案」正是学生要听到的信息**
-                      （本仓那条「图标化只减视觉宽度、不减无障碍信息」的同一条纪律）。 */}
-              {isMultipleChoice(node) && <span className={styles.multiHint}>多选</span>}
-              <PromptText
-                text={node.prompt}
-                runs={promptRuns}
-                placeholder={<span className={styles.placeholder}>（尚未填写任务要求）</span>}
-                // ★ 2026-09-26：填空题的空**就在题干里**（教师裁定），所以输入框由题干
-                // 这一份渲染器画 —— 而不是像原来那样在题干**下面**再画一排。
-                // ⚠️ 绑定**恒给**（不是「有草稿才给」）：教师端的「学生端预览」走的是
-                // 同一个组件、`drafts` 是空的，那里也要看到**同样的输入框**（规格 §6.3：
-                // 教师看到的就是学生看到的）。没草稿时值是空的、并且 disabled。
-                blanks={node.type === 'fill-blank' ? blankBinding : undefined}
-              />
-            </div>}
-            {!canvas && promptImage && (
-              <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />
-            )}
-
-            {canvasUnavailable ? <p className={styles.cardNote}>这道图文题暂时无法加载，请告诉老师检查学习单。</p>
-              : canvas ? <ImageCanvasTask key={getGeneration?.(node.id)} canvas={canvas} node={node} onChange={part => onChange?.(node, part)}
-              worksheetId={worksheetId} previewOnly={previewOnly} getGeneration={getGeneration ? () => getGeneration(node.id) : undefined}
-              onBusyChange={busy => setPendingCanvas(current => ({ ...current, [node.id]: busy }))}
-              draft={draft} disabled={controlsDisabled || Boolean(submitting[node.id])}>{input}</ImageCanvasTask>
-              : input(node, draft, part => onChange?.(node, part))}
-            {composite && !locked && <p className={styles.cardNote}>已完成 {completeRegions} / {widgets.length} 个作答区</p>}
-            </>)}
-
+        const actions = (<>
             {(interactive || reviewOnly) && !canvasTask && <AiReviewFeedback reason={aiReferenceScore?.comment || (feedbackReady ? latestReview?.reason : null)} advice={studentAdvice || (feedbackReady ? latestReview?.advice : null)} review={latestReview} />}
 
             {/* 「提交本题」内联在每题下方，**不做固定底栏**（规格 §3-AC）。
@@ -825,11 +731,153 @@ export function WorksheetQuestionList({
               </div>;
               return feedbackReady && latestReview && <AiReviewFeedback reason={latestReview.reason} advice={latestReview.advice} review={latestReview} />;
             })()}
+        </>);
+        const question = (
+          <section
+            className={styles.question}
+            data-state={state}
+            data-worksheet-question={node.id}
+            tabIndex={group.themeLayout ? -1 : undefined}
+            data-question-type={canvas ? 'image-canvas' : node.type}
+            data-region-match={matchChoices.length > 0 || undefined}
+            key={node.id}
+            aria-label={`${heading} ${canvas ? '图文题' : questionTypeLabel(node.type)}`}
+          >
+            {group.themeLayout && !placement && <span className={styles.themeQuestionNumber}>第 {label} 题</span>}
+            {!placement && interactive && questionRewardEnabled && reward && gradeStates?.[node.id] === 'correct' && (rewardBursts?.[node.id] ?? 0) > 0 ? (
+              <RewardBurst
+                key={`${node.id}:${rewardBursts?.[node.id]}`}
+                scale={reward}
+                score={currentScore}
+              />
+            ) : null}
+            {/* ★ 2026-09-26：「选择填空」的作答**跨了题干与题干下方**（空在题干里、
+                待选词在下面），而**拖拽的手势状态必须在一个组件里**（见
+                `choice-blank-answer.tsx` 的文件头）⇒ 这一段整个交给它。
+                🔴 所以这里要**跳过**下面那两块 —— 否则题干会画两遍。 */}
+            {(node.type === 'choice-blank' || node.type === 'fill-blank') ? (
+              <ChoiceBlankAnswer
+                worksheetId={worksheetId}
+                localOnly={previewOnly}
+                node={node}
+                draft={fillDraft ?? { kind: 'fill', texts: [] }}
+                disabled={controlsDisabled}
+                onChange={(next) => onChange?.(node, next)}
+                // ★ 2026-09-27：答错的空的正确答案（**只这一题**；服务端只发答错的那几格）。
+                wrongBlankIndexes={wrongBlankIndexes?.[node.id]}
+                correctBlanks={correctBlanks?.[node.id]}
+                // 图标 + **别名**一起给（那一行左边是「图标 别名」，见组件里的注释）
+                leadingIcon={<>{questionIcon}<span className={styles.typeNickname}>{questionTypeNickname(node.type)}</span></>}
+                status={placement ? undefined : questionMeta}
+              />
+            ) : (<>
+            {/* ★ 2026-09-26：题干的渲染**只有这一份实现**了（`PromptText`）。
+                在此之前这里画一次、教师编辑页折叠时另画一次，两份都不会因为另一份改了
+                而报错。样式（粗细 / 斜 / 下划线 / 着重号 / 颜色）由 `promptRunStyle` 给，
+                本组件的 `.prompt` 只管基线（字号 / 行高 / 换行 / 默认色）。 */}
+            {/* ★ 2026-09-28（教师，图 49）：这一行只放两样 —— 左边题型图标 + 别名，
+                右边结果条；**题干正文挪到下一行**（原来三样挤一行，题干被夹在中间）。 */}
+            <div className={styles.questionLead}>
+              {questionIcon}
+              <span className={styles.typeNickname}>{canvas ? '图文题' : questionTypeNickname(node.type)}</span>
+              {!placement && questionMeta}
+            </div>
+            {!canvas && <ThemePart part="prompt" label="题干"><div className={`${styles.prompt}${node.type === 'rating' ? ` ${styles.ratingPrompt}` : ''}`}>
+              {/* ★ 2026-09-27（教师）：「学生页面中，如果是多选题的话，要在题干前面自动加上
+                  『多选』这样的提示文字。」
+                  🔴 判据是**共享的那一份** `isMultipleChoice`（`@/lib/worksheet-questions`，
+                      编辑页的「多选」开关用的是同一个函数对象 —— 有一条同一性用例钉着）。
+                      在这里自己写一遍 `node.type === 'multi-choice'` 就会漏掉旧数据：那批多选
+                      长在 `single-choice` 上（`data.choiceMode === 'multiple'`），
+                      症状是**老卷子不显示提示、新卷子显示**，而两边都不报错。
+                  ⚠️ 贴在题干**行内最前面**（不是单独一行）：它是一个前缀标签，不是一段说明 ——
+                      单开一行会在题干与选项之间插进一个元素，而这一屏的层次是「题干 > 其它」。
+                  ⚠️ 不加 `aria-hidden`：**「这题不止一个答案」正是学生要听到的信息**
+                      （本仓那条「图标化只减视觉宽度、不减无障碍信息」的同一条纪律）。 */}
+              {isMultipleChoice(node) && <span className={styles.multiHint}>多选</span>}
+              <PromptText
+                text={node.prompt}
+                runs={promptRuns}
+                placeholder={<span className={styles.placeholder}>（尚未填写任务要求）</span>}
+                // ★ 2026-09-26：填空题的空**就在题干里**（教师裁定），所以输入框由题干
+                // 这一份渲染器画 —— 而不是像原来那样在题干**下面**再画一排。
+                // ⚠️ 绑定**恒给**（不是「有草稿才给」）：教师端的「学生端预览」走的是
+                // 同一个组件、`drafts` 是空的，那里也要看到**同样的输入框**（规格 §6.3：
+                // 教师看到的就是学生看到的）。没草稿时值是空的、并且 disabled。
+                blanks={node.type === 'fill-blank' ? blankBinding : undefined}
+              />
+            </div></ThemePart>}
+            {!canvas && promptImage && <ThemePart part="image" label="配图">
+              <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />
+            </ThemePart>}
+
+            {canvasUnavailable ? <p className={styles.cardNote}>这道图文题暂时无法加载，请告诉老师检查学习单。</p>
+              : canvas ? <ThemePart part="answer" label="作答区"><ImageCanvasTask key={getGeneration?.(node.id)} canvas={canvas} node={node} onChange={part => onChange?.(node, part)}
+              worksheetId={worksheetId} previewOnly={previewOnly} getGeneration={getGeneration ? () => getGeneration(node.id) : undefined}
+              onBusyChange={busy => setPendingCanvas(current => ({ ...current, [node.id]: busy }))}
+              draft={draft} disabled={controlsDisabled || Boolean(submitting[node.id])}>{input}</ImageCanvasTask></ThemePart>
+              : ['single-choice', 'multi-choice', 'true-false', 'match', 'order', 'categorize', 'rating'].includes(node.type)
+                ? input(node, draft, part => onChange?.(node, part))
+                : <ThemePart part="answer" label="作答区">{input(node, draft, part => onChange?.(node, part))}</ThemePart>}
+            {composite && !locked && <p className={styles.cardNote}>已完成 {completeRegions} / {widgets.length} 个作答区</p>}
+            </>)}
+
+            {!placement && actions}
           </section>
           );
-          })}
+          if (!placement) return { question, footer: null };
+          const overlay = <div key={node.id} className={themeStyles.overlayQuestion} style={{ ...themePosition(placement, placement.offset), ...themeInk(placement.color) }}
+            data-theme-ink={Boolean(placement.color) || undefined}
+            data-theme-question={node.id}
+            data-theme-active={activeOverlay === node.id || themeEditor?.isQuestionSelected(node.id) || undefined}>
+            <ThemePartsContext.Provider value={{ placement, heading, controls: themeEditor, active: activeOverlay === node.id }}>
+
+              {question}
+            </ThemePartsContext.Provider>
+          </div>;
+          const showFooter = !themeEditor && !previewOnly && (interactive || reviewOnly);
+          return { question: overlay, footer: showFooter ? (
+            <div key={node.id} className={styles.themeQuestionFooter}>
+              <span className={styles.themeQuestionNumber}>第 {label} 题</span>
+              {questionMeta}
+              {actions}
+            </div>
+          ) : null };
+        };
+        const overlays = placedItems.map(renderQuestion);
+        return (
+        <div
+          className={styles.group}
+          data-container={group.title || group.titleHidden || group.themeLayout ? '1' : '0'}
+          key={`${groupIndex}:${group.title ?? ''}`}
+          data-worksheet-group={group.items[0]?.node.id}
+        >
+          {group.title && <h3 className={styles.groupTitle}>{group.title}</h3>}
+          {/* ★ 2026-09-25（教师裁定）：任务的**描述** —— 例如「读下面的材料，回答 1–3 题」。
+              它挂在任务上（`data.description`），不是题目的一部分。 */}
+          {group.description && <div className={styles.groupDescription}>
+            {group.description.split(/\r?\n/).filter(paragraph => paragraph.trim()).map((paragraph, index) => (
+              <p key={index}>{paragraph.trim()}</p>
+            ))}
+          </div>}
+          {layout && <WorksheetThemeImage layout={layout} stageRef={themeEditor?.stageRef} editorZoom={themeEditor?.zoom}>
+            {overlays.map(item => item.question)}
+            {themeEditor?.selectionOutline}
+          </WorksheetThemeImage>}
+          {!themeEditor && placedItems.length > 1 && <nav className={styles.themeQuestionPicker} aria-label="底图题目">
+            {placedItems.map(({ node, label }) => <button type="button" key={node.id} className={styles.themeQuestionPickerButton}
+              aria-pressed={activeOverlay === node.id} onClick={event => {
+                setActiveOverlay(node.id);
+                const sections = event.currentTarget.closest('[data-worksheet-group]')?.querySelectorAll<HTMLElement>('[data-worksheet-question]');
+                const section = sections && [...sections].find(element => element.dataset.worksheetQuestion === node.id);
+                section?.focus({ preventScroll: true });
+              }}>第 {label} 题</button>)}
+          </nav>}
+          {overlays.map(item => item.footer)}
+          {!themeEditor && group.items.filter(({ node }) => !placements.has(node.id)).map(item => renderQuestion(item).question)}
         </div>
-      ))}
+        );
+      })}
       {hiddenQuestionCount > 0 && (
         <div className={styles.lockedTail}>
           <span aria-hidden="true">🔒</span>

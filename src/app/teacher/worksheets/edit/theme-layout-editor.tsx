@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconTextOutline, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -735,7 +735,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                     aria-pressed={sameHalo && targetHalo} disabled={uploading}
                     aria-label="描边" title="描边：给文字加一圈光晕，照片背景上更清楚"
                     onClick={() => updateStyle({ halo: sameHalo && targetHalo ? undefined : true })}>
-                    <IconShadow size={16} aria-hidden="true" />
+                    <IconTextOutline size={16} aria-hidden="true" />
                   </button>
                   <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
                     aria-label="恢复样式" title="恢复样式"

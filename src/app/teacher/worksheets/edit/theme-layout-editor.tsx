@@ -426,6 +426,25 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
   }
 
+  // ★ 2026-12-08（教师）：「主题底图放在这里又占地方、又突兀」。
+  // 还没上传底图时不再画一整块带边框的面板，只留一个和「添加任务」同款的虚线小按钮。
+  if (!layout) {
+    return <div className={styles.themeEmpty}>
+      <label className={styles.themeEmptyAdd} data-disabled={uploading || undefined}>
+        <IconPhoto size={15} aria-hidden="true" />
+        <span>{uploading ? '正在上传…' : '添加主题底图'}</span>
+        <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading}
+          aria-label="添加主题底图"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) void upload(file);
+            event.target.value = '';
+          }} />
+      </label>
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
+    </div>;
+  }
+
   return <div className={styles.editor}
     onClick={event => {
       if (event.target instanceof HTMLElement && event.target.closest('[data-theme-stage]')

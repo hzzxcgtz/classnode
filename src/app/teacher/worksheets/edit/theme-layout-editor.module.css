@@ -1,12 +1,58 @@
 .editor {
   display: grid;
   gap: 10px;
-  margin: 0 0 16px;
+  /* 与下面的题目卡之间由 `.worksheet-editor-task-body` 的 gap 负责 —— 这里再加外边距
+     会变成「底图面板」与题目之间一块明显空档（教师 2026-12-08 报的那处）。 */
+  margin: 0;
   padding: 12px;
   border: 1px solid #d6e0eb;
   border-radius: 12px;
   background: #f9fbfd;
   color: #293e54;
+}
+
+/* 还没有底图时只留一个虚线小按钮，不再占一整块面板。 */
+.themeEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.themeEmptyAdd {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px dashed #c8d7e6;
+  border-radius: 7px;
+  background: transparent;
+  color: #6a8198;
+  font-size: .76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .15s ease-out, background-color .15s ease-out, color .15s ease-out;
+}
+
+.themeEmptyAdd:hover {
+  border-color: #91b2ce;
+  background: #f2f7fc;
+  color: #31567b;
+}
+
+.themeEmptyAdd[data-disabled] {
+  opacity: .6;
+  cursor: wait;
+}
+
+.themeEmptyAdd input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: inherit;
 }
 
 .header,

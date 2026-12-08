@@ -112,7 +112,11 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
                 alt={option.text.trim() ? '' : `选项 ${option.key} 配图`} />
             )}
             <span className={styles.optionKey} data-theme-mark={compactChoice || undefined} aria-hidden={node.type === 'true-false' || undefined}>
-              <span>{optionBadge(node.type, option.key)}</span>
+              {/* ★ 2026-12-08（教师）：底图上的选择题选中时，用勾**盖住字母**；
+                  不再给整行加白卡 —— 那会把相邻选项压住，也太抢眼。 */}
+              {compactChoice && checked
+                ? <IconCheck size={16} stroke={3} aria-hidden="true" />
+                : <span>{optionBadge(node.type, option.key)}</span>}
             </span>
             {/* ★ 2026-09-29（教师）：「选择题那个红叉也改掉吧」⇒ 与填空**同一条规则**：
                 他选中而答错的那一项，**文字**改成暗红 + 删除线，不再在旁边画一枚红叉。

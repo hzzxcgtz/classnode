@@ -4022,14 +4022,8 @@
   border-radius: 6px;
 }
 
-/* 选中态按“常规选项卡”画：整行一块半透明白底 + 实心钥匙，底图再花也看得出。
-   ⚠️ 选中行强制深墨文字：白底上必须可读，不能让底图那个浅色主题墨色跟上来。 */
-.questions [data-theme-stage] .option.optionSelected[data-theme-choice] {
-  background: rgb(255 255 255 / 92%);
-  color: #142337;
-  box-shadow: 0 4px 14px rgb(15 23 42 / 18%), inset 0 0 0 1px rgb(47 107 79 / 35%);
-}
-
+/* 选中态**只动钥匙**：实心方块 + 覆盖字母的勾，不加整行底、不加投影 ——
+   原来那块白卡会压住相邻选项，也太抢眼。底图再花，实心钥匙上的勾也一眼可见。 */
 .questions [data-theme-stage] .optionSelected[data-theme-choice] .optionKey {
   color: #fff;
   background: #2f6b4f;

@@ -397,6 +397,16 @@
   cursor: wait;
 }
 
+/* 整题可选区域（卡片空白 + 部件内容 + 卡片外的自由部件）统一手型光标。
+   ⚠️ 拖拽项/输入框自己有 grab/text 光标，会覆盖这里的继承值。 */
+.editor [data-theme-stage] [data-theme-question] {
+  cursor: pointer;
+}
+
+.editor [data-theme-stage] > [data-theme-part] {
+  cursor: pointer;
+}
+
 .editor [data-theme-stage] :is([data-theme-part], [data-theme-question]) {
   pointer-events: none;
 }

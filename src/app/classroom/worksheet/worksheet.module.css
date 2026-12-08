@@ -4163,13 +4163,13 @@
 }
 
 .questions [data-theme-stage] .matchHandle {
-  width: 11px;
-  height: 11px;
-  border: 1.5px solid currentColor;
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
   border-radius: 50%;
-  background: transparent;
+  background: var(--theme-glass, var(--theme-surface, rgb(255 255 255 / 10%)));
   color: inherit;
-  opacity: .75;
+  opacity: .8;
 }
 
 .questions [data-theme-stage] .matchHandle::before {
@@ -4177,16 +4177,16 @@
 }
 
 .questions [data-theme-stage] .matchHandle::after {
-  top: 2.5px;
-  left: 2.5px;
-  width: 4px;
-  height: 4px;
+  top: 3px;
+  left: 3px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: currentColor;
 }
 
-.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -6px; }
-.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle { left: -6px; }
+.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -7px; }
+.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle { left: -7px; }
 
 .questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle {
   color: #a95550;

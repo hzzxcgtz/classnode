@@ -116,12 +116,17 @@ async function seed(prisma: PrismaClient, webappCount: number) {
   return { cls, student, agent, webapps };
 }
 
-/** N 份学习单 —— 与 `seed` 的网页同形（题目结构不是本文件关心的事，给个空壳即可）。 */
+/** N 份学习单 —— 题目结构不是本文件关心的事，但**至少要有一道可作答的题**：
+ *  课堂创建现在会拦「空壳学习单」（学生进课堂无事可做），空 `nodes` 不再是一个合法夹具。 */
 async function seedWorksheets(prisma: PrismaClient, count: number) {
   const worksheets = [];
   for (let i = 0; i < count; i++) {
     worksheets.push(await prisma.worksheet.create({
-      data: { title: `学习单${i + 1}`, content: { schemaVersion: 1, nodes: [] }, settings: {} },
+      data: {
+        title: `学习单${i + 1}`,
+        content: { schemaVersion: 1, nodes: [{ id: 'q_1', type: 'short-answer', prompt: '写一写', inputMode: 'keyboard', data: {} }] },
+        settings: {},
+      },
     }));
   }
   return worksheets;
@@ -1301,4 +1306,27 @@ test('编辑本地网页可分别开启设备权限，端口按网页保留', as
   assert.ok(first.mediaPort && second.mediaPort && first.mediaPort !== second.mediaPort);
   assert.equal((await server.put(`/api/webapps/${camera.id}`, { cameraEnabled: false })).status, 200);
   assert.equal((await db.prisma.webapp.findUniqueOrThrow({ where: { id: camera.id } })).mediaPort, first.mediaPort);
+});
+
+test('标准模式：没有可作答题目的学习单 ⇒ 400（学生进课堂无事可做）', async (t) => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const { cls } = await seed(db.prisma, 0);
+  const server = await startServer(t, db.prisma);
+  const empty = await db.prisma.worksheet.create({
+    data: { title: '空壳学习单', content: { schemaVersion: 1, nodes: [] }, settings: {} },
+  });
+
+  const standard = await server.post('/api/classroom/create', { classIds: [cls.id], worksheetIds: [empty.id] });
+  const standardBody = await standard.json() as { error?: string };
+  assert.equal(standard.status, 400, JSON.stringify(standardBody));
+  assert.match(standardBody.error ?? '', /还没有可作答的题目/);
+
+  // 高级模式的组级学习单走同一条判据（不是只在标准模式长了一个洞）。
+  const advanced = await server.post('/api/classroom/create-advanced', {
+    classId: cls.id, groups: [{ name: '甲组', worksheetId: empty.id }],
+  });
+  const advancedBody = await advanced.json() as { error?: string };
+  assert.equal(advanced.status, 400, JSON.stringify(advancedBody));
+  assert.match(advancedBody.error ?? '', /还没有可作答的题目/);
 });

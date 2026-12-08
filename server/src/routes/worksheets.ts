@@ -581,8 +581,15 @@ function normalizeNode(
   };
 }
 
-/** 校验并归一化 `content`。返回中文错误串（不合法时）。 */
-function parseContent(raw: unknown): { ok: true; content: WorksheetContent } | { ok: false; error: string } {
+/**
+ * 归一化 + 校验题目树。
+ *
+ * `draft = true` 时**只做结构校验**（`normalizeNode`：题型、id、字段类型、资源和安全边界），
+ * 跳过 `validateQuestion` 的完整性校验（空题干、缺答案、选项不够……）。自动保存必须
+ * 随时落库，完整性交给编辑器的「待补全清单」和课堂入口的可用性检查。
+ * ⚠️ 不传 `draft` 的调用方仍是严格模式 —— 导入/旧客户端的行为不变。
+ */
+function parseContent(raw: unknown, draft = false): { ok: true; content: WorksheetContent } | { ok: false; error: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, error: 'content 必须是对象' };
   }
@@ -599,10 +606,12 @@ function parseContent(raw: unknown): { ok: true; content: WorksheetContent } | {
 
   // ⚠️ 校验跑在**归一化之后的树**上（`flattenQuestions` 递归展开），不是在原始 JSON 上：
   // 原始树里的 `children` 可能是任何东西，只有归一化过的节点形状才与判分/下发路径同构。
-  for (const node of flattenQuestions({ schemaVersion: 1, nodes })) {
-    for (const message of validateQuestion(node)) {
-      const prompt = node.prompt.trim();
-      errors.push(prompt ? `「${prompt.slice(0, 20)}」：${message}` : `${message}`);
+  if (!draft) {
+    for (const node of flattenQuestions({ schemaVersion: 1, nodes })) {
+      for (const message of validateQuestion(node)) {
+        const prompt = node.prompt.trim();
+        errors.push(prompt ? `「${prompt.slice(0, 20)}」：${message}` : `${message}`);
+      }
     }
   }
   if (errors.length > 0) return { ok: false, error: errors.join('；') };
@@ -792,6 +801,43 @@ router.get('/', async (req, res) => {
   }
 });
 
+/**
+ * 课堂入口的可用性检查。
+ *
+ * 草稿可以带着未完成项保存，但课堂里要发给学生 —— 这里回答两件事：
+ *   · `usable`：有没有**可作答的题目**（空壳单学生进去无事可做 ⇒ 创建课堂时硬拦）；
+ *   · `issues`：`validateQuestion` 的完整性提示（缺题干、缺答案……）。
+ *     这些**不拦**课堂创建，只用于在选单时提前告知；老师仍可选择使用。
+ *
+ * ⚠️ 与 `parseContent(…, draft)` 是**两层**：那个管“能不能落库”，这个管“能不能上课”。
+ * 两边的判断都来自 `worksheet-questions.ts` 的同一套函数，不另写一份。
+ */
+router.get('/:id/readiness', async (req, res) => {
+  try {
+    const prisma: PrismaClient = req.app.get('prisma');
+    const worksheet = await prisma.worksheet.findUnique({
+      where: { id: req.params.id }, select: { title: true, content: true },
+    });
+    if (!worksheet) return res.status(404).json({ error: '学习单不存在' });
+    const nodes = (worksheet.content as unknown as WorksheetContent).nodes ?? [];
+    const issues: string[] = [];
+    if (flattenAnswerable(nodes).length === 0) issues.push('还没有可作答的题目');
+    for (const node of flattenQuestions({ schemaVersion: 1, nodes })) {
+      for (const message of validateQuestion(node)) {
+        const prompt = node.prompt.trim();
+        issues.push(prompt ? `「${prompt.slice(0, 20)}」：${message}` : message);
+      }
+    }
+    res.json({
+      usable: flattenAnswerable(nodes).length > 0,
+      issues: [...new Set(issues)].slice(0, 20),
+    });
+  } catch (error) {
+    console.error('[worksheets] 读取学习单可用性失败:', error);
+    res.status(500).json({ error: '读取学习单可用性失败' });
+  }
+});
+
 /** 详情：含完整 `content`（编辑器要它）。 */
 router.get('/:id', async (req, res) => {
   try {
@@ -867,7 +913,7 @@ router.post('/import', (req, res, next) => {
     if (!req.file) return res.status(400).json({ error: '请选择一个 .classworksheet 文件' });
     const design = readWorksheetPackage(req.file.buffer);
     const title = readTitle(design.title);
-    const parsed = parseContent(design.content);
+    const parsed = parseContent(design.content, true);
     const curriculumError = worksheetCurriculumError(design.settings, false);
     if (!title || !parsed.ok || curriculumError) {
       return res.status(400).json({ error: !title ? '学习单标题不能为空' : !parsed.ok ? parsed.error : curriculumError });
@@ -912,7 +958,7 @@ router.post('/', async (req, res) => {
 
     const curriculumError = worksheetCurriculumError(body.settings, false);
     if (curriculumError) return res.status(400).json({ error: curriculumError });
-    const parsed = parseContent(body.content);
+    const parsed = parseContent(body.content, body.draft === true);
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
 
     // A refresh can interrupt the response after an automatic creation was committed.
@@ -971,7 +1017,7 @@ router.put('/:id', async (req, res) => {
       data.description = readDescription(body.description) ?? null;
     }
     if (body.content !== undefined) {
-      const parsed = parseContent(body.content);
+      const parsed = parseContent(body.content, body.draft === true);
       if (!parsed.ok) return res.status(400).json({ error: parsed.error });
       data.schemaVersion = parsed.content.schemaVersion;
       data.content = parsed.content as unknown as Prisma.InputJsonValue;

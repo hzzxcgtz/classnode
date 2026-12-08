@@ -187,7 +187,7 @@ test('Phase 5: 三种课堂快照排除已移出学生和外班学生，历史�
   const kept = await prisma.student.create({ data: { classId: klass.id, name: '保留' } });
   const otherClass = await prisma.class.create({ data: { name: '外班' } });
   const outsider = await prisma.student.create({ data: { classId: otherClass.id, name: '外班同学' } });
-  const worksheet = await prisma.worksheet.create({ data: { title: '学习单', content: { schemaVersion: 1, nodes: [] }, settings: {} } });
+  const worksheet = await prisma.worksheet.create({ data: { title: '学习单', content: { schemaVersion: 1, nodes: [{ id: 'q_1', type: 'short-answer', prompt: '写一写', inputMode: 'keyboard', data: {} }] }, settings: {} } });
   await post(`/api/classes/${klass.id}/students/${student.id}/remove`);
   // 故意模拟旧版本遗留的脏分组，证明创建时的二次归属检查真的生效。
   await prisma.classGroup.create({ data: { classId: klass.id, name: '甲组', studentIds: JSON.stringify([student.id, kept.id, outsider.id]) } });

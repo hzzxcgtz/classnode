@@ -384,6 +384,24 @@ function classroomMaterialError(counts: ClassroomMaterialCounts): string | null 
 }
 
 /**
+ * 课堂里要用的学习单至少要有一道**可作答的题目**。
+ *
+ * 草稿允许带着未完成项保存（缺题干、缺答案都行），但整份空壳发进课堂，
+ * 学生进来后无事可做 —— 这是「用的时候才硬拦」里唯一真正致命的一条。
+ * 其余完整性（缺答案、缺年级学科）只提示，不挡创建。
+ */
+async function worksheetUsableError(prisma: PrismaClient, worksheetId: string | null): Promise<string | null> {
+  if (!worksheetId) return null;
+  const worksheet = await prisma.worksheet.findUnique({
+    where: { id: worksheetId }, select: { title: true, content: true },
+  });
+  if (!worksheet) return null;
+  const nodes = (worksheet.content as unknown as WorksheetContent | null)?.nodes ?? [];
+  if (flattenAnswerable(nodes).length > 0) return null;
+  return `「${worksheet.title}」还没有可作答的题目，学生进入课堂后没有内容可写。请先在学习单里补全，或换一份。`;
+}
+
+/**
  * 关联材料**单选**：一个课堂只关联一个探究网页（P2.3），课堂级的学习单同理（P1 §4）。
  *
  * 表结构不动（`ClassroomWebapp` / `ClassroomWorksheet` 仍是多对多，只是每个课堂最多留一行）。
@@ -509,6 +527,8 @@ router.post('/create', async (req, res) => {
     if (!webapp.ok) return res.status(400).json({ error: webapp.error });
     const worksheet = await resolveSingleMaterialId(prisma, worksheetIds, 'worksheet', 'create');
     if (!worksheet.ok) return res.status(400).json({ error: worksheet.error });
+    const worksheetUsable = await worksheetUsableError(prisma, worksheet.id);
+    if (worksheetUsable) return res.status(400).json({ error: worksheetUsable });
 
     // ③ 三件套「至少一项」。智能体不是必填 —— 只选网页、只选学习单同样能建课堂。
     //    🔴 学习单数的是**课堂级的那一份**（0 或 1）：这个模式下全班共用一套材料，
@@ -709,6 +729,12 @@ router.post('/create-advanced', async (req, res) => {
       'worksheet',
     );
     if (!groupWorksheetCheck.ok) return res.status(400).json({ error: groupWorksheetCheck.error });
+    for (const worksheetId of new Set(normalizedGroups
+      .map(group => group.worksheetId)
+      .filter((id): id is string => id !== null))) {
+      const unusable = await worksheetUsableError(prisma, worksheetId);
+      if (unusable) return res.status(400).json({ error: unusable });
+    }
 
     // 三件套「至少一项」——走**同一个**判据，但数的是**真的配了的材料数**。
     // ⚠️ 用「组的数量」冒充会让「所有组都不配」的空课堂建出来（见 `classroomMaterialError`

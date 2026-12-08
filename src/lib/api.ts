@@ -599,12 +599,15 @@ export const api = {
   // 新建 / 复制 / 更新都回**完整详情**（含 `content`）。列表页拿到它只是为了「确实建好了」，
   // 真正要读内容的是编辑器；列表刷新一律重新拉列表，不要拿这个返回值去拼列表项
   // —— 它没有 `questionCount` / `classroomCount`（见 `WorksheetDetail` 的注释）。
-  createWorksheet: (data: { creationId?: string; title: string; description?: string | null; content?: WorksheetContent; settings?: WorksheetSettings }) =>
+  createWorksheet: (data: { creationId?: string; title: string; description?: string | null; content?: WorksheetContent; settings?: WorksheetSettings; draft?: boolean }) =>
     request<WorksheetDetail>('/api/worksheets', { method: 'POST', body: JSON.stringify(data) }),
   // 部分更新：`content` 传了就**整体替换**（题目树没有「按 id 打补丁」的语义）。
-  updateWorksheet: (id: string, data: { title?: string; description?: string | null; content?: WorksheetContent; settings?: WorksheetSettings }) =>
+  updateWorksheet: (id: string, data: { title?: string; description?: string | null; content?: WorksheetContent; settings?: WorksheetSettings; draft?: boolean }) =>
     request<WorksheetDetail>(`/api/worksheets/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteWorksheet: (id: string) => request(`/api/worksheets/${id}`, { method: 'DELETE' }),
+  /** 课堂入口的可用性检查：草稿可以保存，但发给学生前要知道还差什么。 */
+  getWorksheetReadiness: (id: string) =>
+    request<{ usable: boolean; issues: string[] }>(`/api/worksheets/${id}/readiness`),
   // 复制一份：服务端**只复制内容，不复制关系**（课堂关联与作答都不带过来），
   // 所以副本一定是一份「还没人用过」的学习单 —— 这也正是它作为删除守卫出路的原因。
   duplicateWorksheet: (id: string) =>

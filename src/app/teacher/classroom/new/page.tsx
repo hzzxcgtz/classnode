@@ -217,6 +217,7 @@ export default function NewClassroomPage() {
    * 课堂级初始留空和选择「不使用」都会提交为空，高级模式则保留显式选择。
    */
   const [selectedWorksheetId, setSelectedWorksheetId] = useState('');
+  const [worksheetReadiness, setWorksheetReadiness] = useState<{ usable: boolean; issues: string[] } | null>(null);
   const [worksheets, setWorksheets] = useState<WorksheetSummary[]>([]);
   /**
    * 与 `webappLoadError` 逐条同构：学习单列表加载失败**不阻断创建**，但必须说出来 ——
@@ -544,6 +545,16 @@ export default function NewClassroomPage() {
       if (mountedRef.current) setSaving(false);
     }
   };
+
+  useEffect(() => {
+    let active = true;
+    setWorksheetReadiness(null);
+    if (!selectedWorksheetId) return;
+    void api.getWorksheetReadiness(selectedWorksheetId)
+      .then(result => { if (active) setWorksheetReadiness(result); })
+      .catch(() => { if (active) setWorksheetReadiness(null); });
+    return () => { active = false; };
+  }, [selectedWorksheetId]);
 
   const selectedClass = classes.find((classItem) => classItem.id === selectedClassId);
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId);
@@ -925,6 +936,17 @@ export default function NewClassroomPage() {
             {/* 拿不全时如实说。`pageSize: 100` 是服务端上限 ⇒ 超过 100 份时下拉里只有前 100 份，
                 不写这一句，「这里就是全部」这个假信号会让教师找不到自己刚建的那一份。
                 ⚠️ 这一份提示**同时**渲染在高级模式那一块里（同一个变量），原因见它的定义。 */}
+            {selectedWorksheetId && worksheetReadiness && !worksheetReadiness.usable && (
+              <div role="alert" style={{ marginTop: 8, padding: '10px 12px', background: '#faf0ee', border: '1px solid #f0d3cd', borderRadius: 8, fontSize: '0.8rem', color: '#9c4238', lineHeight: 1.6 }}>
+                这份学习单还没有可作答的题目，学生进入课堂后没有内容可写。请先在学习单里补全，或换一份。
+              </div>
+            )}
+            {selectedWorksheetId && worksheetReadiness?.usable && worksheetReadiness.issues.length > 0 && (
+              <div style={{ marginTop: 8, padding: '10px 12px', background: '#fdf6ec', border: '1px solid #f0dfc6', borderRadius: 8, fontSize: '0.8rem', color: '#8a5a1f', lineHeight: 1.6 }}>
+                这份学习单还有 {worksheetReadiness.issues.length} 项未完成（仍可使用）：{worksheetReadiness.issues[0]}
+                {worksheetReadiness.issues.length > 1 ? ' 等' : ''}
+              </div>
+            )}
             {worksheetTruncationHint}
           </div>
 

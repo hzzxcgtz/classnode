@@ -588,12 +588,12 @@ function WorksheetEditorBody() {
             {editor.issues.length > 0 && (
               <div className="worksheet-editor-issues" ref={issuesRef}>
                 <button type="button" className="worksheet-editor-issues-toggle" aria-expanded={issuesOpen}
-                  title="草稿已保存；补全后就能在课堂里使用" onClick={() => setIssuesOpen(open => !open)}>
+                  title="草稿已保存；点击查看还差什么" onClick={() => setIssuesOpen(open => !open)}>
                   {editor.issues.length} 项待补全
                 </button>
                 {issuesOpen && (
                   <div className="worksheet-editor-issues-popover" role="dialog" aria-label="待补全项">
-                    <p className="worksheet-editor-issues-note">草稿已保存；补全后就能在课堂里使用。</p>
+                    <p className="worksheet-editor-issues-note">草稿已经保存；标「去补全」的项建议在上课前补上。</p>
                     <ul>
                       {editor.issues.map(issue => (
                         <li key={issue.key} data-severity={issue.severity}>

@@ -1272,3 +1272,45 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
   assert.equal(await target.prisma.worksheet.count(), 1);
   assert.equal(fs.readdirSync(path.join(targetUploads, 'chat')).length, 2);
 });
+
+test('草稿模式：draft=true 允许保存未完成题目，readiness 报告可用性与待补项', async (t) => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const server = await startServer(t, db.prisma);
+
+  const draftContent = structuredClone(SAMPLE_CONTENT);
+  draftContent.nodes[0].prompt = '';
+  const created = await server.post('/api/worksheets', {
+    title: '草稿', content: draftContent, settings: SAMPLE_SETTINGS, draft: true,
+  });
+  const createdBody = await created.json() as { id?: string; error?: string };
+  assert.equal(created.status, 200, JSON.stringify(createdBody));
+
+  // 阴性对照：不带 `draft` 的调用仍是严格模式 —— 放开的是「自动保存」这一条路，不是整张 API。
+  const strict = await server.post('/api/worksheets', { title: '严格', content: draftContent, settings: SAMPLE_SETTINGS });
+  assert.equal(strict.status, 400, '不带 draft 时仍按完整性拒收');
+
+  const readiness = await server.get(`/api/worksheets/${createdBody.id}/readiness`);
+  const readinessBody = await readiness.json() as { usable: boolean; issues: string[] };
+  assert.equal(readiness.status, 200, JSON.stringify(readinessBody));
+  assert.equal(readinessBody.usable, true, '有题目就可用：缺题干只是待补项，不应判成不可用');
+  assert.ok(readinessBody.issues.some(issue => /任务要求不能为空/.test(issue)), JSON.stringify(readinessBody.issues));
+});
+
+test('readiness：没有任何题目的学习单不可用', async (t) => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const server = await startServer(t, db.prisma);
+
+  const created = await server.post('/api/worksheets', {
+    title: '空壳', content: { schemaVersion: 1, nodes: [] }, settings: SAMPLE_SETTINGS, draft: true,
+  });
+  const createdBody = await created.json() as { id?: string; error?: string };
+  assert.equal(created.status, 200, JSON.stringify(createdBody));
+
+  const readiness = await server.get(`/api/worksheets/${createdBody.id}/readiness`);
+  const readinessBody = await readiness.json() as { usable: boolean; issues: string[] };
+  assert.equal(readiness.status, 200, JSON.stringify(readinessBody));
+  assert.equal(readinessBody.usable, false);
+  assert.ok(readinessBody.issues.includes('还没有可作答的题目'), JSON.stringify(readinessBody.issues));
+});

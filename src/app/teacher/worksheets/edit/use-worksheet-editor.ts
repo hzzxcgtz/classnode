@@ -3,7 +3,7 @@ import type { FillLayout } from '@/lib/worksheet-fill-layout';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { collectWorksheetIssues, firstBlockingIssue } from './worksheet-issues';
+import { collectWorksheetIssues } from './worksheet-issues';
 import { api } from '@/lib/api';
 import { HttpError } from '@/lib/http-error';
 // ★ 2026-09-26：新题的**默认分值**（1 / 0）—— 学习单级那两档不再参与判分之后，
@@ -308,10 +308,11 @@ export function useWorksheetEditor({ id, onNotice }: {
       setSaveStatus({ kind: 'blocked', message, promptQuestionId });
       if (manual) callbacksRef.current.onNotice({ message, type: 'error', promptQuestionId });
     };
-    const blocking = firstBlockingIssue(collectWorksheetIssues({
+    // 完整性不再挡保存：有必填项没填时以**草稿**落库（`draft` 让服务端跳过完整性校验，
+    // 结构校验仍然保留）。清单由 `issues` 驱动，编辑器和课堂入口各自呈现。
+    const draft = collectWorksheetIssues({
       ...currentRef.current.fields, rejectedPoints: pointInput,
-    }));
-    if (blocking) return blocked(blocking.message, blocking.questionId);
+    }).some(issue => issue.severity === 'blocking');
     savingRef.current = true;
     setSaveStatus({ kind: 'saving' });
     try {
@@ -320,8 +321,8 @@ export function useWorksheetEditor({ id, onNotice }: {
         setLocalWriteFailed(!writeDraft(null));
       }
       const saved = currentId
-        ? await api.updateWorksheet(currentId, next)
-        : await api.createWorksheet({ ...next, creationId: creationIdRef.current });
+        ? await api.updateWorksheet(currentId, { ...next, draft })
+        : await api.createWorksheet({ ...next, creationId: creationIdRef.current, draft });
 
       const baseline = snapshotsOf(currentId ? next : payloadOf(fieldsFromDetail(saved)));
       if (!mountedRef.current || loadedIdRef.current !== currentId) return;

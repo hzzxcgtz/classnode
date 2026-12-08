@@ -3155,9 +3155,7 @@ export interface WorksheetDraft extends WorksheetEditorFields {
   rejectedPoints?: Record<string, RejectedPointInput>;
 }
 
-export function draftKeyFor(worksheetId: string | null): string {
-  return `worksheet-draft:${worksheetId ?? 'new'}`;
-}
+export { draftKeyFor } from '../../../../lib/worksheet-draft.ts';
 
 /**
  * 一个节点**能不能当题目用**。这是 `parseDraft` 与 `normalizeLoadedContent` 共用的守卫。

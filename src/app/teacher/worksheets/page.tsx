@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { IconUpload } from '@tabler/icons-react';
 import { Pagination, TeacherEmptyState, TeacherLoadingState, TeacherPageHeader, Toast } from '@/lib/components';
 import type { WorksheetSummary, WorksheetUsage } from '@/lib/types';
+import { discardNewWorksheetDraft } from '@/lib/worksheet-draft';
 import { WorksheetCard } from './worksheet-card';
 import { WorksheetDeleteBlockedDialog, WorksheetUsageDialog } from './worksheet-overlays';
 import { useWorksheetList } from './use-worksheet-list';
@@ -70,6 +71,22 @@ export default function WorksheetsPage() {
   }, []);
 
   /**
+   * 「新建学习单」= 全空白。
+   *
+   * 🔴 新建草稿（`worksheet-draft:new`）只有一份槽位：上一次点「新建」后写了一半就离开，
+   * 再点「新建」时编辑器会把那份草稿恢复出来 —— 屏幕上就是上一次的内容。这里在跳转前
+   * 主动丢弃它。刷新编辑页仍会恢复草稿（那是崩溃/误刷的保护），只有主动点「新建」才丢弃。
+   */
+  function startNewWorksheet() {
+    try {
+      discardNewWorksheetDraft(window.localStorage);
+    } catch {
+      // 连 localStorage 都拿不到时直接进空白编辑器。
+    }
+    router.push(editorHref());
+  }
+
+  /**
    * 「没有学习单」与「筛没了」是两件事，文案必须分开 —— 后者是教师自己搜出来的，
    * 得给他一条回去的路。这与网页页的判据同源。
    */
@@ -88,7 +105,7 @@ export default function WorksheetsPage() {
           <IconUpload size={16} aria-hidden="true" />
           {busyOperation === 'import' ? '导入中…' : '导入学习单'}
         </button>
-        <button className="btn btn-primary" onClick={() => router.push(editorHref())}>
+        <button className="btn btn-primary" onClick={startNewWorksheet}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
           新建学习单
         </button>
@@ -130,7 +147,7 @@ export default function WorksheetsPage() {
             icon={<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4" /><rect x="9" y="2" width="6" height="4" rx="1" /><path d="M8 11l1.5 1.5L12 10" /><path d="M8 17l1.5 1.5L12 16" /><line x1="15" y1="12" x2="17" y2="12" /><line x1="15" y1="18" x2="17" y2="18" /></svg>}
             title="还没有学习单"
             description="做一份学习单，学生就能在课堂上直接作答，作答进度会汇总到课堂看板。"
-            action={<button className="btn btn-primary" onClick={() => router.push(editorHref())}>新建第一份学习单</button>}
+            action={<button className="btn btn-primary" onClick={startNewWorksheet}>新建第一份学习单</button>}
           />
         )
       ) : (

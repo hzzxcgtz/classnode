@@ -857,7 +857,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                       title={stashed ? '移至图上：恢复上次位置和样式' : '移至图上'}
                       aria-label={`将第 ${label} 题移至图上`}
                       onClick={() => moveToImage(question.id)}>
-                      <IconPhotoUp size={14} aria-hidden="true" />
+                      <IconPhotoUp size={16} aria-hidden="true" />
                     </button>
                   ) : <em className={styles.pendingTag} title="该题型不能移至图上">不支持</em>}
                 </div>

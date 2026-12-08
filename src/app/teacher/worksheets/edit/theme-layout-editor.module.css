@@ -436,18 +436,18 @@
 
 .unplaceButton {
   position: absolute;
-  top: -10px;
-  inset-inline-end: -10px;
+  top: -13px;
+  inset-inline-end: -13px;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 1px solid #bcd3e7;
   border-radius: 50%;
   background: #fff;
   color: #3f6488;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 20%);
+  box-shadow: 0 2px 5px rgb(15 23 42 / 24%);
   pointer-events: auto;
   cursor: pointer;
 }

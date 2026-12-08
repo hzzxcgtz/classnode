@@ -307,7 +307,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
           event.stopPropagation();
           onUnplace(selection.questionId);
         }}>
-        <IconPhotoDown size={14} aria-hidden="true" />
+        <IconPhotoDown size={16} aria-hidden="true" />
       </button>}
       {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
       {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}

@@ -664,8 +664,19 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     }}
     onPointerLeave={() => setHoverQuestionId(null)}
     onClick={event => {
-      if (event.target instanceof HTMLElement && event.target.closest('[data-theme-stage]')
-        && !event.target.closest('[data-theme-part-grip], [data-theme-resize-handle]')) setSelection(null);
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target?.closest('[data-theme-stage]')) return;
+      // 点部件/把手的点击阶梯由它们自己处理（带 data-theme-part-grip / resize-handle）。
+      if (target.closest('[data-theme-part-grip], [data-theme-resize-handle]')) return;
+      // 题目卡片里的空白、或悬停预选框内的空白，都算「选中整题」。
+      const questionId = target.closest<HTMLElement>('[data-theme-question]')?.dataset.themeQuestion
+        ?? hoverQuestionId;
+      if (questionId) {
+        setSelection({ questionId });
+        onSelect(questionId);
+        return;
+      }
+      setSelection(null);
     }}
     onKeyDown={event => {
       if (event.key !== 'Escape' || !selection) return;

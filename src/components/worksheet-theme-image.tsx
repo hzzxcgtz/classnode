@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { ThemeStageContext, themeContrastInk, themeInk } from './worksheet-theme-parts';
+import { ThemeStageContext, themeContrastInk, themeInk, themeTokens } from './worksheet-theme-parts';
 import type { ReactNode, Ref } from 'react';
 import type { WorksheetThemeLayout } from '../../server/src/services/worksheet-theme-layout';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
@@ -105,7 +105,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
   const stageContent = <div ref={attachStage} className={styles.stage} data-theme-stage
     style={{ ...(editorZoom === undefined ? { maxWidth: fitWidth } : {
       width: `${10000 / editorZoom}%`, margin: 0, transform: `scale(${editorZoom / 100})`, transformOrigin: 'top left',
-    }), ...themeInk(themeContrastInk(layout.contrast)) }}>
+    }), ...themeInk(themeContrastInk(layout.contrast)), ...themeTokens(layout.contrast) }}>
       <img src={worksheetAssetUrl(layout.imageUrl)} width={layout.width} height={layout.height}
         alt="主题配图" className={styles.image} draggable={false} />
       <ThemeStageContext.Provider value={stage}>{children}</ThemeStageContext.Provider>

@@ -4025,8 +4025,8 @@
 /* 选中态**只动钥匙**：实心方块 + 覆盖字母的勾，不加整行底、不加投影 ——
    原来那块白卡会压住相邻选项，也太抢眼。底图再花，实心钥匙上的勾也一眼可见。 */
 .questions [data-theme-stage] .optionSelected[data-theme-choice] .optionKey {
-  color: #fff;
-  background: #2f6b4f;
+  color: var(--theme-accent-ink, #fff);
+  background: var(--theme-accent, #2f6b4f);
   box-shadow: 0 2px 6px rgb(15 23 42 / 22%);
 }
 
@@ -4056,8 +4056,7 @@
   background: transparent;
   border: 0;
   /* 主题上的作答区：只留一条墨色底线（随着主题墨色深浅自适应）。 */
-  border-bottom: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
+  border-bottom: 1px solid var(--theme-border, currentColor);
   border-radius: 0;
   box-shadow: none;
   text-shadow: inherit;
@@ -4070,8 +4069,8 @@
 /* 底图上的填空：半透明浅底 + **墨色下划线**，不再是一整块白框 + 内描边。
    下划线走 currentColor ⇒ 深色底图上自动变浅线、浅色底图上是深线。 */
 .questions [data-theme-stage] :is(:global(.worksheet-blank-input), [data-worksheet-blank-slot]) {
-  --theme-blank-surface: rgb(255 255 255 / 14%);
-  --theme-blank-underline: 2px solid currentColor;
+  --theme-blank-surface: var(--theme-surface-strong, rgb(255 255 255 / 14%));
+  --theme-blank-underline: 2px solid var(--theme-border, currentColor);
   --theme-blank-shadow: none;
   --theme-blank-radius: 3px;
   --theme-blank-height: 1.65em;
@@ -4109,21 +4108,21 @@
 .questions [data-theme-stage] .orderList,
 .questions [data-theme-stage] .categorizeWrap {
   padding: 8px 10px;
-  border: 1px solid currentColor;
-  border-radius: 12px;
+  border: 1px solid var(--theme-border, currentColor);
+  border-radius: var(--theme-radius, 9px);
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side] {
   padding: 7px 10px;
-  border: 1px solid currentColor;
-  border-radius: 9px;
+  border: 1px solid var(--theme-border, currentColor);
+  border-radius: var(--theme-radius, 9px);
   background: transparent;
   cursor: grab;
   transition: background-color .15s ease-out, border-color .15s ease-out;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:hover {
-  background: rgb(255 255 255 / 10%);
+  background: var(--theme-surface, rgb(255 255 255 / 10%));
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:active {
@@ -4131,12 +4130,12 @@
 }
 
 .questions [data-theme-stage] .matchItemSelected[data-match-side] {
-  border-color: #2f6b4f;
-  background: rgb(255 255 255 / 14%);
+  border-color: var(--theme-accent, #2f6b4f);
+  background: var(--theme-surface-strong, rgb(255 255 255 / 14%));
 }
 
 .questions [data-theme-stage] .matchItem.dropActive[data-match-side] {
-  border-color: #2f6b4f;
+  border-color: var(--theme-accent, #2f6b4f);
   border-style: dashed;
 }
 
@@ -4167,18 +4166,18 @@
 .questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before { border-radius: 6px 0 0 6px; }
 
 .questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::before {
-  background: #2f6b4f;
+  background: var(--theme-accent, #2f6b4f);
   opacity: 1;
 }
 
 .questions [data-theme-stage] .matchLine {
-  stroke: #2f6b4f;
+  stroke: var(--theme-accent, #2f6b4f);
   stroke-width: 2.5;
   filter: drop-shadow(0 0 1px rgb(255 255 255 / 85%));
 }
 
 .questions [data-theme-stage] .matchGhostLine {
-  stroke: #2f6b4f;
+  stroke: var(--theme-accent, #2f6b4f);
   filter: drop-shadow(0 0 1px rgb(255 255 255 / 85%));
 }
 

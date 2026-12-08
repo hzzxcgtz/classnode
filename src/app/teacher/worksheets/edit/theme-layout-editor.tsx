@@ -28,6 +28,9 @@ interface Drag {
   partPosition?: ThemePartPosition;
   source?: HTMLElement;
   sourceBounds?: DOMRect;
+  /** 整题拖动开始时卡片与底图的矩形：用来在松手时把卡吸附回边界内。 */
+  cardBounds?: DOMRect;
+  stageBounds?: DOMRect;
   ghost?: HTMLElement;
   moved: boolean;
 }
@@ -230,9 +233,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     const source = part ? event.currentTarget.closest<HTMLElement>('[data-theme-part]') ?? undefined : undefined;
     const block = source?.getBoundingClientRect();
     const partPosition = part && placement ? measurePart(source, placement, part) : undefined;
+    const stageBounds = stageRef.current?.getBoundingClientRect();
+    const cardBounds = !part && placement && stageRef.current
+      ? [...stageRef.current.querySelectorAll<HTMLElement>('[data-theme-question]')]
+        .find(element => element.dataset.themeQuestion === questionId)?.getBoundingClientRect()
+      : undefined;
     dragRef.current = {
       id: questionId, pointerId: event.pointerId, part, origin: placement ? partPosition ?? placement.offset ?? zero : undefined,
-      partPosition, source, sourceBounds: block,
+      partPosition, source, sourceBounds: block, cardBounds, stageBounds,
       startX: event.clientX, startY: event.clientY, placement, moved: false,
     };
     suppressClick.current = false;
@@ -250,6 +258,31 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         x: round(drag.origin ? drag.origin.x + (event.clientX - drag.startX) / rect.width : (event.clientX - rect.left) / rect.width),
         y: round(drag.origin ? drag.origin.y + (event.clientY - drag.startY) / rect.height : (event.clientY - rect.top) / rect.height),
       },
+    };
+  }
+
+  /**
+   * 整题松手时吸附回底图边界：卡片放得下就整张留在底图内，放不下就贴左上角。
+   * 用开始拖动时量到的卡片矩形 + 指针位移换算，避免依赖拖动预览的异步渲染。
+   */
+  function boundaryPlacement(drag: Drag, placement: ThemeQuestionPlacement): ThemeQuestionPlacement {
+    const stage = drag.stageBounds;
+    const card = drag.cardBounds;
+    if (drag.part || !stage || !card || !drag.origin) return placement;
+    const dx = (placement.x - drag.origin.x) * stage.width;
+    const dy = (placement.y - drag.origin.y) * stage.height;
+    const left = card.left + dx;
+    const top = card.top + dy;
+    const clampedLeft = card.width >= stage.width
+      ? stage.left
+      : Math.max(stage.left, Math.min(left, stage.right - card.width));
+    const clampedTop = card.height >= stage.height
+      ? stage.top
+      : Math.max(stage.top, Math.min(top, stage.bottom - card.height));
+    return {
+      ...placement,
+      x: round(placement.x + (clampedLeft - left) / stage.width),
+      y: round(placement.y + (clampedTop - top) / stage.height),
     };
   }
 
@@ -319,7 +352,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     suppressClick.current = true;
     const point = getPoint(event, drag);
     if (point && (drag.placement || point.inside)) {
-      place(point.placement, drag.part, drag.partPosition);
+      place(boundaryPlacement(drag, point.placement), drag.part, drag.partPosition);
       setSelection({ questionId: drag.id, part: drag.part });
       onSelect(drag.id);
     }

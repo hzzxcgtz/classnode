@@ -32,6 +32,24 @@ export function themeContrastInk(contrast?: import('../../server/src/services/wo
   return contrast === 'dark-background' ? '#ffffff' : contrast === 'light-background' ? DEFAULT_THEME_INK : undefined;
 }
 
+/**
+ * 主题的视觉 token：所有题型共用一套表面/边框/强调色，深底与浅底各自取值。
+ *  - 边框走 `currentColor`（墨色），深底白框、浅底深框；
+ *  - 强调色在深底用浅绿、浅底用深绿，保证选中/连线在两种底上都看得见；
+ *  - 半透明白**只做提亮**，不用它当唯一边界（浅底上会消失）。
+ */
+export function themeTokens(contrast?: import('../../server/src/services/worksheet-theme-layout').ThemeContrast): CSSProperties {
+  const dark = contrast === 'dark-background';
+  return {
+    '--theme-accent': dark ? '#8fd6b4' : '#2f6b4f',
+    '--theme-accent-ink': dark ? '#142337' : '#ffffff',
+    '--theme-surface': 'rgb(255 255 255 / 10%)',
+    '--theme-surface-strong': 'rgb(255 255 255 / 16%)',
+    '--theme-border': 'currentColor',
+    '--theme-radius': '9px',
+  } as CSSProperties;
+}
+
 export const DEFAULT_THEME_INK = '#142337';
 
 export function themeInk(color?: string): CSSProperties | undefined {

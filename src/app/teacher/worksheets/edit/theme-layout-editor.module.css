@@ -195,6 +195,16 @@
   font-size: .8125rem;
 }
 
+.layoutWarning {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid #f0dcb4;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: #8a5a00;
+  font-size: .75rem;
+}
+
 .tray {
   display: grid;
   gap: 6px;

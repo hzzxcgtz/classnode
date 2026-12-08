@@ -376,9 +376,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   const selectedPart = selection?.part;
   const styledPlacement = selection ? placements.get(selection.questionId) : undefined;
-  // 旧布局没有 mode：有拆开的部件就按「自由」打开，保持原来的位置不被误读成卡片。
-  const layoutMode = layout?.mode
-    ?? (layout?.placements.some(item => item.parts && Object.keys(item.parts).length > 0) ? 'free' : 'card');
   /** 只有自由摆放的部件有左边缘可钉（行内部件没有独立坐标）。 */
   const canResizeFromLeft = Boolean(selectedPart && styledPlacement?.parts?.[selectedPart]?.width !== undefined);
   // 选择即范围：选中整题 = 全部部件；选中某个部件 = 只改这个部件。
@@ -502,20 +499,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
   }
 
-  /** 卡片模式 = 整题移动/调宽；自由模式才允许单独选中与拖动部件。 */
-  function setLayoutMode(next: 'card' | 'free') {
-    if (!layout || layoutMode === next) return;
-    setCardResizing(null);
-    setResizing(null);
-    if (selection?.part) setSelection({ questionId: selection.questionId });
-    const hasParts = layout.placements.some(item => item.parts && Object.keys(item.parts).length > 0);
-    const placements = next === 'card'
-      ? layout.placements.map(item => item.parts ? { ...item, parts: undefined } : item)
-      : layout.placements;
-    onChange({ ...layout, mode: next, placements });
-    setNotice(next === 'card' && hasParts ? '已合并成整题卡片（可用撤销恢复）。' : '');
-  }
-
   // ★ 2026-12-08（教师）：「主题底图放在这里又占地方、又突兀」。
   // 还没上传底图时不再画一整块带边框的面板，只留一个和「添加任务」同款的虚线小按钮。
   if (!layout) {
@@ -551,12 +534,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     <div className={styles.header}>
       <div className={styles.headerLead}>
         <span className={styles.heading}><IconPhoto size={18} aria-hidden="true" />主题底图</span>
-        {layout && <div className={styles.modeSwitch} role="group" aria-label="布局模式">
-          <button type="button" data-active={layoutMode === 'card' || undefined} aria-pressed={layoutMode === 'card'}
-            title="整题移动、整题调宽" onClick={() => setLayoutMode('card')}>卡片</button>
-          <button type="button" data-active={layoutMode === 'free' || undefined} aria-pressed={layoutMode === 'free'}
-            title="可以单独移动、调宽题干/选项等部件" onClick={() => setLayoutMode('free')}>自由</button>
-        </div>}
       </div>
       <div className={styles.actions}>
         <label className={styles.upload} data-disabled={uploading || undefined}
@@ -586,6 +563,9 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               <div className={styles.formatField}>
                 <span>作用于</span>
                 <strong className={styles.styleTarget}>{targetLabel}</strong>
+                {selectedPart && selection && <button type="button" className={styles.scopeWhole}
+                  title="选中整张题卡（拖动/调宽整题）"
+                  onClick={() => setSelection({ questionId: selection.questionId })}>整题</button>}
               </div>
               {targetParts.length > 0 ? (
                 <>
@@ -648,14 +628,12 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           dragHandle: (questionId, label, part) => {
             const placement = placements.get(questionId);
             const selected = selection?.questionId === questionId;
-            // 卡片模式：所有部件上的抓手都只负责**整题**的拖动/选中。
-            // 自由模式：每个部件**直接**可选、可拖，不再先选整题再点第二次。
-            const freeMode = layoutMode === 'free';
+            // 没有模式：点/拖部件直接作用于该部件；选中整题后（Esc 或样式栏「整题」）
+            // 再拖部件才是移动整张卡。
             const selectedPart = selected ? selection?.part : undefined;
-            const gripMode = freeMode
-              ? (selectedPart === part ? 'part' : undefined)
-              : (!selected ? undefined : !selectedPart ? 'whole' : selectedPart === part ? 'part' : undefined);
-            const movePart = freeMode ? part : gripMode === 'part' ? part : undefined;
+            const wholeSelected = selected && !selectedPart;
+            const gripMode = !selected ? undefined : wholeSelected ? 'whole' : selectedPart === part ? 'part' : undefined;
+            const movePart = wholeSelected ? undefined : part;
             return <button type="button" className={styles.partGrip} data-theme-part-grip data-selection={gripMode}
               disabled={uploading || !placement} aria-label={gripMode === 'whole' ? `整题已选中，选取${label}` : `选取${label}`}
               aria-pressed={Boolean(gripMode)}
@@ -664,7 +642,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               onKeyDown={event => { if (placement && gripMode) nudge(event, placement, movePart); }}
               onClick={event => {
                 if (suppressClick.current && event.detail !== 0) return;
-                  setSelection({ questionId, part: freeMode ? part : undefined });
+                  setSelection({ questionId, part });
                 onSelect(questionId);
               }} />;
           },

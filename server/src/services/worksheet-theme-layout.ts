@@ -37,9 +37,6 @@ export interface ThemeQuestionPlacement extends ThemePoint {
 
 export type ThemeContrast = 'light-background' | 'dark-background';
 
-/** 编辑器里的布局模式：卡片 = 整题移动/调宽；自由 = 可单独调整部件。 */
-export type ThemeLayoutMode = 'card' | 'free';
-
 export interface WorksheetThemeLayout {
   version: 1;
   imageUrl: string;
@@ -47,7 +44,6 @@ export interface WorksheetThemeLayout {
   height: number;
   placements: ThemeQuestionPlacement[];
   contrast?: ThemeContrast;
-  mode?: ThemeLayoutMode;
 }
 
 interface ThemeNode {
@@ -109,10 +105,9 @@ const DESIGN_IMAGE = /^\/uploads\/chat\/chat-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-
 export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
   const value = node.data?.themeLayout;
   if (node.type !== 'task' || !value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { version, imageUrl, width, height, placements, contrast, mode } = value as Record<string, unknown>;
+  const { version, imageUrl, width, height, placements, contrast } = value as Record<string, unknown>;
   if (version !== 1 || typeof imageUrl !== 'string' || !DESIGN_IMAGE.test(imageUrl)
     || (contrast !== undefined && contrast !== 'light-background' && contrast !== 'dark-background')
-    || (mode !== undefined && mode !== 'card' && mode !== 'free')
     || !isDimension(width) || !isDimension(height) || !Array.isArray(placements)) return null;
 
   const children = Array.isArray(node.children) ? node.children : [];
@@ -208,5 +203,5 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
     publicPlacements.push(placement);
   }
   return { version, imageUrl, width, height, placements: publicPlacements,
-    ...(contrast ? { contrast } : {}), ...(mode ? { mode } : {}) };
+    ...(contrast ? { contrast } : {}) };
 }

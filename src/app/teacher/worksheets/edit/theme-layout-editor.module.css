@@ -71,33 +71,6 @@
   gap: 8px;
 }
 
-/* 卡片 / 自由 布局模式切换。 */
-.modeSwitch {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid #dbe4ee;
-  border-radius: 8px;
-  background: #f4f7fa;
-}
-
-.modeSwitch button {
-  min-height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #64748b;
-  font: inherit;
-  font-size: .72rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.modeSwitch button[data-active] {
-  background: #fff;
-  color: #2f4a63;
-  box-shadow: 0 1px 2px rgb(30 51 76 / 12%);
-}
 
 .header,
 .trayHeading {
@@ -543,6 +516,19 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.scopeWhole {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #3f6a92;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .styleTarget {

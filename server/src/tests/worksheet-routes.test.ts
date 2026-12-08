@@ -1185,7 +1185,7 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
     partStyles: { prompt: { textSize: 18.5, widthPercent: 150 }, image: { imageOpacity: 80 }, 'option:A': { textSize: 'large' }, 'option:B': { widthPercent: 200 } }, parts: {
     prompt: { x: 0.2, y: 0.3 }, 'option:A': { x: 0.55, y: 0.4 }, 'option:B': { x: 1.2, y: -0.3, width: 0.2, flow: { width: 8, height: 2.75 } },
   } }];
-  const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', mode: 'free', placements };
+  const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', placements };
   const theme = {
     id: 'theme', type: 'task', prompt: '观察', inputMode: 'keyboard',
     data: { themeLayout: { ...themeLayout, privateField: 'discarded' } },
@@ -1202,7 +1202,6 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
 
   for (const invalid of [
     { ...themeLayout, version: 2 },
-    { ...themeLayout, mode: 'auto' },
     { ...themeLayout, placements: [{ ...placements[0], widthPercent: 45 }] },
     { ...themeLayout, placements: [{ ...placements[0], widthPercent: 120.5 }] },
     { ...themeLayout, contrast: 'unknown' },

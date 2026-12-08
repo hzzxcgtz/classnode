@@ -543,8 +543,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 10px;
+  padding: 8px 12px;
   border: 1px solid #dce5ef;
   border-radius: 10px;
   background: #fff;
@@ -558,22 +558,16 @@
 
 .styleBarIntro {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  align-items: center;
   padding-inline-end: 12px;
   border-inline-end: 1px solid #e6edf4;
   white-space: nowrap;
 }
 
 .styleBarIntro strong {
-  color: #31506b;
-  font-size: .78rem;
+  color: #7c8fa3;
+  font-size: .7rem;
   font-weight: 650;
-}
-
-.styleBarIntro span {
-  color: #8a9aab;
-  font-size: .66rem;
 }
 
 .styleBar .inkToolbar {
@@ -583,7 +577,7 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  gap: 8px 18px;
+  gap: 6px 14px;
   align-items: center;
 }
 
@@ -609,38 +603,6 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-}
-
-.alignGroup {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid #d5e0ec;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.alignButton {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-}
-
-.alignButton[data-active] {
-  background: #e8f1fa;
-  color: #2f5b82;
-}
-
-.alignButton:disabled {
-  opacity: .5;
-  cursor: default;
 }
 
 .haloToggle {
@@ -678,6 +640,11 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
+}
+
+.styleBar .inkSwatch {
+  width: 22px;
+  height: 22px;
 }
 
 .styleTarget {

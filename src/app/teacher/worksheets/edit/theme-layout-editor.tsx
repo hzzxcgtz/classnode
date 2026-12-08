@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconAlignCenter, IconAlignLeft, IconAlignRight, IconCheck, IconChevronDown, IconGripVertical, IconPalette, IconPhoto, IconPlus, IconRefresh, IconRotate, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconGripVertical, IconPalette, IconPhoto, IconPlus, IconRefresh, IconRotate, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -400,11 +400,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const sameSize = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.textSize === targetStyle?.textSize);
   const targetWeight = targetStyle?.weight;
   const sameWeight = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.weight === targetWeight);
-  const targetAlign = targetStyle?.align;
-  const sameAlign = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.align === targetAlign);
   const targetHalo = targetStyle?.halo === true;
   const sameHalo = targetParts.length > 0 && targetParts.every(key => Boolean(styledPlacement?.partStyles?.[key]?.halo) === targetHalo);
-  const activeAlign = sameAlign ? targetAlign ?? 'left' : undefined;
   const visibleColor = (sameColor ? targetColor : undefined) ?? styledPlacement?.color ?? themeContrastInk(layout?.contrast) ?? DEFAULT_THEME_INK;
   const canResetStyle = targetParts.some(key => styledPlacement?.partColors?.[key]
     || styledPlacement?.partStyles?.[key]?.textSize || styledPlacement?.partStyles?.[key]?.weight
@@ -580,9 +577,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {layout && <>
       <div className={styles.styleBar}>
-        <div className={styles.styleBarIntro}>
+        <div className={styles.styleBarIntro} title="只影响这张底图，不改变题目内容">
           <strong>底图样式</strong>
-          <span>只影响图文主题</span>
         </div>
         <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
           {selection && styledPlacement ? (
@@ -629,21 +625,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                       <IconChevronDown size={14} aria-hidden="true" />
                     </span>
                   </label>
-                  <div className={styles.formatField} role="group" aria-label="对齐">
-                    <span>对齐</span>
-                    <div className={styles.alignGroup}>
-                      {([
-                        ['left', '左对齐', IconAlignLeft],
-                        ['center', '居中对齐', IconAlignCenter],
-                        ['right', '右对齐', IconAlignRight],
-                      ] as const).map(([value, label, Icon]) => (
-                        <button key={value} type="button" className={styles.alignButton}
-                          data-active={activeAlign === value || undefined} aria-pressed={activeAlign === value}
-                          aria-label={label} title={label} disabled={uploading}
-                          onClick={() => updateStyle({ align: value })}><Icon size={15} aria-hidden="true" /></button>
-                      ))}
-                    </div>
-                  </div>
                   <button type="button" className={styles.haloToggle} data-active={sameHalo && targetHalo || undefined}
                     aria-pressed={sameHalo && targetHalo} disabled={uploading}
                     title="给文字加一圈柔光，照片背景上更清楚"

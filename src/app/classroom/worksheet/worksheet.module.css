@@ -4022,49 +4022,26 @@
   border-radius: 6px;
 }
 
-/* 选中态：整行描一圈强调色 + 右上角小勾；字母保留、不加整块白卡，
-   既比实心字母块轻，又不会压住相邻选项。 */
-.questions [data-theme-stage] .option[data-theme-choice] {
+/* 选中态：字母保留，把一支强调色的勾**压在字母上**（像老师批改时打的勾），
+   不再加整行描边或实心块，选项文字和相邻行都不受影响。 */
+.questions [data-theme-stage] .optionKey {
   position: relative;
 }
 
-.questions [data-theme-stage] .optionSelected[data-theme-choice] {
-  box-shadow: inset 0 0 0 1.5px var(--theme-accent, #2f6b4f);
-  background: var(--theme-surface, rgb(255 255 255 / 10%));
-  border-radius: 10px;
-}
-
-.questions [data-theme-stage] .optionSelected[data-theme-choice] .optionKey {
-  color: var(--theme-accent, #2f6b4f);
-  background: transparent;
-  box-shadow: none;
-}
-
-.questions [data-theme-stage] .optionCornerCheck {
+.questions [data-theme-stage] .optionStamp {
   position: absolute;
-  top: -6px;
-  inset-inline-end: -6px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--theme-accent, #2f6b4f);
-  color: var(--theme-accent-ink, #fff);
-  box-shadow: 0 1px 3px rgb(15 23 42 / 30%);
+  top: 50%;
+  left: 50%;
+  width: calc(28px * var(--theme-render-scale, 1));
+  height: calc(28px * var(--theme-render-scale, 1));
+  transform: translate(-50%, -50%) rotate(-8deg);
+  color: var(--theme-accent, #2f6b4f);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(15 23 42 / 30%));
 }
 
-.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] {
-  box-shadow: inset 0 0 0 1.5px #b91c1c;
-}
-
-.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionKey {
+.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionStamp {
   color: #b91c1c;
-}
-
-.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionCornerCheck {
-  background: #a34640;
-  color: #fff;
 }
 
 .option[data-theme-choice] .optionInput:focus-visible ~ .optionKey {

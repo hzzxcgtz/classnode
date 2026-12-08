@@ -4022,26 +4022,21 @@
   border-radius: 6px;
 }
 
-/* 选中态：字母保留，把一支强调色的勾**压在字母上**（像老师批改时打的勾），
-   不再加整行描边或实心块，选项文字和相邻行都不受影响。 */
+/* 选中态：回到「字母框带底色」，颜色用蓝色（不用主题绿），字母保留、白色。 */
 .questions [data-theme-stage] .optionKey {
   position: relative;
 }
 
-.questions [data-theme-stage] .optionStamp {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: calc(28px * var(--theme-render-scale, 1));
-  height: calc(28px * var(--theme-render-scale, 1));
-  transform: translate(-50%, -50%) rotate(-8deg);
-  color: var(--theme-accent, #2f6b4f);
-  pointer-events: none;
-  filter: drop-shadow(0 1px 1px rgb(15 23 42 / 30%));
+.questions [data-theme-stage] .optionSelected[data-theme-choice] .optionKey {
+  color: #fff;
+  background: #2f6fb0;
+  border-radius: 9px;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 25%);
 }
 
-.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionStamp {
-  color: #b91c1c;
+.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionKey {
+  color: #fff;
+  background: #a34640;
 }
 
 .option[data-theme-choice] .optionInput:focus-visible ~ .optionKey {

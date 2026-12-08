@@ -47,6 +47,8 @@ export interface WorksheetThemeLayout {
   width: number;
   height: number;
   placements: ThemeQuestionPlacement[];
+  /** 已移出图外的题目：保留上一次的摆放/样式，移回图上时原样还原。 */
+  stash?: ThemeQuestionPlacement[];
   contrast?: ThemeContrast;
 }
 
@@ -106,10 +108,98 @@ function recordEntries(value: unknown) {
 // Theme backgrounds are worksheet design assets uploaded by the teacher.
 const DESIGN_IMAGE = /^\/uploads\/chat\/chat-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:png|jpg|webp)$/i;
 
+function readPlacement(entry: unknown, questionId: string, childType: string): ThemeQuestionPlacement | null {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const { x, y, offset, widthPercent, parts, color, partColors, partStyles } = entry as Record<string, unknown>;
+  if (!isFraction(x) || !isFraction(y) || !isThemePlaceable(childType)) return null;
+  const placement: ThemeQuestionPlacement = { questionId, x, y };
+  if (offset !== undefined) {
+    if (!offset || typeof offset !== 'object' || !('x' in offset) || !('y' in offset)
+      || !isCoordinate(offset.x) || !isCoordinate(offset.y)) return null;
+    placement.offset = { x: offset.x, y: offset.y };
+  }
+  if (widthPercent !== undefined) {
+    if (typeof widthPercent !== 'number' || !Number.isInteger(widthPercent)
+      || widthPercent < THEME_PART_WIDTH.min || widthPercent > THEME_PART_WIDTH.max) return null;
+    placement.widthPercent = widthPercent;
+  }
+  if (parts !== undefined) {
+    const entries = recordEntries(parts);
+    if (!entries) return null;
+    const coordinates: Record<string, ThemePartPosition> = {};
+    for (const [key, point] of entries) {
+      if (LEGACY_PART_KEY.test(key)) continue;
+      if (!point || typeof point !== 'object' || !isCoordinate(point.x) || !isCoordinate(point.y)) return null;
+      const position = { x: point.x, y: point.y } as ThemePartPosition;
+      if ('width' in point) {
+        if (!isFraction(point.width) || point.width <= 0) return null;
+        position.width = point.width;
+      } else if (!isFraction(point.x) || !isFraction(point.y)) {
+        return null;
+      }
+      if ('flow' in point) {
+        if (!position.width || !point.flow || typeof point.flow !== 'object') return null;
+        const { width, height } = point.flow as Record<string, unknown>;
+        if (typeof width !== 'number' || !Number.isFinite(width) || width < 0
+          || typeof height !== 'number' || !Number.isFinite(height) || height < 0) return null;
+        position.flow = { width, height };
+      }
+      coordinates[key] = position;
+    }
+    placement.parts = coordinates;
+  }
+  if (color !== undefined) {
+    if (typeof color !== 'string' || !HEX_COLOR.test(color)) return null;
+    placement.color = color.toLowerCase();
+  }
+  if (partColors !== undefined) {
+    const entries = recordEntries(partColors);
+    if (!entries) return null;
+    const colors: Record<string, string> = {};
+    for (const [key, value] of entries) {
+      if (LEGACY_PART_KEY.test(key)) continue;
+      if (typeof value !== 'string' || !HEX_COLOR.test(value)) return null;
+      colors[key] = value.toLowerCase();
+    }
+    placement.partColors = colors;
+  }
+  if (partStyles !== undefined) {
+    const entries = recordEntries(partStyles);
+    if (!entries) return null;
+    const styles: Record<string, ThemePartStyle> = {};
+    for (const [key, value] of entries) {
+      if (LEGACY_PART_KEY.test(key)) continue;
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+      const { textSize, imageOpacity, widthPercent, weight, align, halo } = value as Record<string, unknown>;
+      if (textSize !== undefined && (key === 'image'
+        || (textSize !== 'small' && textSize !== 'large' && !isThemeFontSize(textSize)))) return null;
+      if (imageOpacity !== undefined && (key !== 'image' || (imageOpacity !== 60 && imageOpacity !== 80))) return null;
+      if (widthPercent !== undefined && (typeof widthPercent !== 'number' || !Number.isInteger(widthPercent)
+        || widthPercent < THEME_PART_WIDTH.min || widthPercent > THEME_PART_WIDTH.max)) return null;
+      if (weight !== undefined && weight !== 'normal' && weight !== 'semibold' && weight !== 'bold') return null;
+      if (align !== undefined && align !== 'left' && align !== 'center' && align !== 'right') return null;
+      if (halo !== undefined && typeof halo !== 'boolean') return null;
+      if (textSize !== undefined || imageOpacity !== undefined || widthPercent !== undefined
+        || weight !== undefined || align !== undefined || halo !== undefined) {
+        styles[key] = {
+          ...(textSize !== undefined ? { textSize } : {}),
+          ...(imageOpacity !== undefined ? { imageOpacity } : {}),
+          ...(widthPercent !== undefined ? { widthPercent } : {}),
+          ...(weight !== undefined ? { weight } : {}),
+          ...(align !== undefined ? { align } : {}),
+          ...(halo !== undefined ? { halo } : {}),
+        };
+      }
+    }
+    if (Object.keys(styles).length) placement.partStyles = styles;
+  }
+  return placement;
+}
+
 export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
   const value = node.data?.themeLayout;
   if (node.type !== 'task' || !value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { version, imageUrl, width, height, placements, contrast } = value as Record<string, unknown>;
+  const { version, imageUrl, width, height, placements, stash, contrast } = value as Record<string, unknown>;
   if (version !== 1 || typeof imageUrl !== 'string' || !DESIGN_IMAGE.test(imageUrl)
     || (contrast !== undefined && contrast !== 'light-background' && contrast !== 'dark-background')
     || !isDimension(width) || !isDimension(height) || !Array.isArray(placements)) return null;
@@ -125,94 +215,37 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
   const publicPlacements: ThemeQuestionPlacement[] = [];
   for (const entry of placements) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-    const { questionId, x, y, offset, widthPercent, parts, color, partColors, partStyles } = entry as Record<string, unknown>;
-    if (typeof questionId !== 'string' || !remainingIds.delete(questionId) || !isFraction(x) || !isFraction(y)) return null;
+    const { questionId } = entry as Record<string, unknown>;
+    if (typeof questionId !== 'string' || !remainingIds.delete(questionId)) return null;
     // 不支持的题型：忽略这条摆放（题目回到图下），而不是让整份布局失效 ——
     // 这样旧数据里残留的评级/绘图/图文题摆放会被自然清掉。
-    if (!isThemePlaceable(childTypes.get(questionId) ?? '')) continue;
-    const placement: ThemeQuestionPlacement = { questionId, x, y };
-    if (offset !== undefined) {
-      if (!offset || typeof offset !== 'object' || !('x' in offset) || !('y' in offset)
-        || !isCoordinate(offset.x) || !isCoordinate(offset.y)) return null;
-      placement.offset = { x: offset.x, y: offset.y };
-    }
-    if (widthPercent !== undefined) {
-      if (typeof widthPercent !== 'number' || !Number.isInteger(widthPercent)
-        || widthPercent < THEME_PART_WIDTH.min || widthPercent > THEME_PART_WIDTH.max) return null;
-      placement.widthPercent = widthPercent;
-    }
-    if (parts !== undefined) {
-      const entries = recordEntries(parts);
-      if (!entries) return null;
-      const coordinates: Record<string, ThemePartPosition> = {};
-      for (const [key, point] of entries) {
-        if (LEGACY_PART_KEY.test(key)) continue;
-        if (!point || typeof point !== 'object' || !isCoordinate(point.x) || !isCoordinate(point.y)) return null;
-        const position = { x: point.x, y: point.y } as ThemePartPosition;
-        if ('width' in point) {
-          if (!isFraction(point.width) || point.width <= 0) return null;
-          position.width = point.width;
-        } else if (!isFraction(point.x) || !isFraction(point.y)) {
-          return null;
-        }
-        if ('flow' in point) {
-          if (!position.width || !point.flow || typeof point.flow !== 'object') return null;
-          const { width, height } = point.flow as Record<string, unknown>;
-          if (typeof width !== 'number' || !Number.isFinite(width) || width < 0
-            || typeof height !== 'number' || !Number.isFinite(height) || height < 0) return null;
-          position.flow = { width, height };
-        }
-        coordinates[key] = position;
-      }
-      placement.parts = coordinates;
-    }
-    if (color !== undefined) {
-      if (typeof color !== 'string' || !HEX_COLOR.test(color)) return null;
-      placement.color = color.toLowerCase();
-    }
-    if (partColors !== undefined) {
-      const entries = recordEntries(partColors);
-      if (!entries) return null;
-      const colors: Record<string, string> = {};
-      for (const [key, value] of entries) {
-        if (LEGACY_PART_KEY.test(key)) continue;
-        if (typeof value !== 'string' || !HEX_COLOR.test(value)) return null;
-        colors[key] = value.toLowerCase();
-      }
-      placement.partColors = colors;
-    }
-    if (partStyles !== undefined) {
-      const entries = recordEntries(partStyles);
-      if (!entries) return null;
-      const styles: Record<string, ThemePartStyle> = {};
-      for (const [key, value] of entries) {
-        if (LEGACY_PART_KEY.test(key)) continue;
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-        const { textSize, imageOpacity, widthPercent, weight, align, halo } = value as Record<string, unknown>;
-        if (textSize !== undefined && (key === 'image'
-          || (textSize !== 'small' && textSize !== 'large' && !isThemeFontSize(textSize)))) return null;
-        if (imageOpacity !== undefined && (key !== 'image' || (imageOpacity !== 60 && imageOpacity !== 80))) return null;
-        if (widthPercent !== undefined && (typeof widthPercent !== 'number' || !Number.isInteger(widthPercent)
-          || widthPercent < THEME_PART_WIDTH.min || widthPercent > THEME_PART_WIDTH.max)) return null;
-        if (weight !== undefined && weight !== 'normal' && weight !== 'semibold' && weight !== 'bold') return null;
-        if (align !== undefined && align !== 'left' && align !== 'center' && align !== 'right') return null;
-        if (halo !== undefined && typeof halo !== 'boolean') return null;
-        if (textSize !== undefined || imageOpacity !== undefined || widthPercent !== undefined
-          || weight !== undefined || align !== undefined || halo !== undefined) {
-          styles[key] = {
-            ...(textSize !== undefined ? { textSize } : {}),
-            ...(imageOpacity !== undefined ? { imageOpacity } : {}),
-            ...(widthPercent !== undefined ? { widthPercent } : {}),
-            ...(weight !== undefined ? { weight } : {}),
-            ...(align !== undefined ? { align } : {}),
-            ...(halo !== undefined ? { halo } : {}),
-          };
-        }
-      }
-      if (Object.keys(styles).length) placement.partStyles = styles;
-    }
+    const childType = childTypes.get(questionId) ?? '';
+    if (!isThemePlaceable(childType)) continue;
+    const placement = readPlacement(entry, questionId, childType);
+    if (!placement) return null;
     publicPlacements.push(placement);
   }
+
+  // 移出图外的题目保留上次的设置；坏条目直接丢弃，不让整份布局失效。
+  const placedIds = new Set(publicPlacements.map(item => item.questionId));
+  const stashed: ThemeQuestionPlacement[] = [];
+  if (stash !== undefined) {
+    if (!Array.isArray(stash)) return null;
+    const seen = new Set<string>();
+    for (const entry of stash) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const { questionId } = entry as Record<string, unknown>;
+      if (typeof questionId !== 'string' || seen.has(questionId) || placedIds.has(questionId)) continue;
+      const childType = childTypes.get(questionId);
+      if (childType === undefined || !isThemePlaceable(childType)) continue;
+      const placement = readPlacement(entry, questionId, childType);
+      if (!placement) continue;
+      seen.add(questionId);
+      stashed.push(placement);
+    }
+  }
+
   return { version, imageUrl, width, height, placements: publicPlacements,
+    ...(stashed.length ? { stash: stashed } : {}),
     ...(contrast ? { contrast } : {}) };
 }

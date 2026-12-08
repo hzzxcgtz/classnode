@@ -188,6 +188,32 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     onChange({ ...layout, placements: [...layout.placements.filter(item => item.questionId !== placement.questionId), next] });
   }
 
+  /** 移出图外：保留这次摆放的全部设置，放到 stash 里，下次移回时原样还原。 */
+  function unplace(questionId: string) {
+    if (!layout) return;
+    const placement = placements.get(questionId);
+    if (!placement) return;
+    const stash = [...(layout.stash ?? []).filter(item => item.questionId !== questionId), placement];
+    onChange({
+      ...layout,
+      placements: layout.placements.filter(item => item.questionId !== questionId),
+      stash,
+    });
+  }
+
+  function restoreFromStash(questionId: string): boolean {
+    if (!layout) return false;
+    const placement = layout.stash?.find(item => item.questionId === questionId);
+    if (!placement) return false;
+    const stash = (layout.stash ?? []).filter(item => item.questionId !== questionId);
+    onChange({
+      ...layout,
+      placements: [...layout.placements, placement],
+      ...(stash.length ? { stash } : { stash: undefined }),
+    });
+    return true;
+  }
+
   function placeGroup(questionId: string, parts: Record<string, ThemePartPosition>) {
     if (!layout) return;
     const old = placements.get(questionId);
@@ -773,7 +799,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           selectionOutline: <ThemeSelectionOutline selection={styledPlacement ? selection : null}
             hoverQuestionId={placing ? null : hoverQuestionId}
             onUnplace={questionId => {
-              onChange({ ...layout, placements: layout.placements.filter(item => item.questionId !== questionId) });
+              unplace(questionId);
               setSelection(null);
               setHoverQuestionId(null);
             }}
@@ -830,14 +856,20 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           <div className={styles.pendingList}>
             {unplaced.map(({ node: question, label }) => {
               const placeable = isThemePlaceable(question.type);
+              const stashed = (layout.stash ?? []).some(item => item.questionId === question.id);
               return (
                 <button key={question.id} type="button" className={styles.pendingChip}
                   disabled={uploading || !placeable}
                   data-active={placing === question.id || undefined}
                   data-unsupported={!placeable || undefined}
-                  title={placeable ? '移至图上：点击后在底图上选位置' : '该题型不能移至图上'}
+                  title={placeable ? (stashed ? '移至图上：恢复上次位置和样式' : '移至图上：点击后在底图上选位置') : '该题型不能移至图上'}
                   onClick={() => {
                     if (!placeable) return;
+                    if (restoreFromStash(question.id)) {
+                      setSelection({ questionId: question.id });
+                      onSelect(question.id);
+                      return;
+                    }
                     setPlacing(question.id);
                     onSelect(question.id);
                   }}>

@@ -1185,7 +1185,11 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
     partStyles: { prompt: { textSize: 18.5, widthPercent: 150 }, image: { imageOpacity: 80 }, 'option:A': { textSize: 'large', weight: 'bold', align: 'center', halo: true }, 'option:B': { widthPercent: 200 } }, parts: {
     prompt: { x: 0.2, y: 0.3 }, 'option:A': { x: 0.55, y: 0.4 }, 'option:B': { x: 1.2, y: -0.3, width: 0.2, flow: { width: 8, height: 2.75 } },
   } }];
-  const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', placements };
+  // 移出图外的题目保留上次的摆放/样式，重新移回时原样还原。
+  const stash = [{ questionId: second.id, x: 0.4, y: 0.4,
+    partStyles: { prompt: { textSize: 12 } },
+    parts: { prompt: { x: 0.4, y: 0.4, width: 0.2, flow: { width: 6, height: 2 } } } }];
+  const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', placements, stash };
   const theme = {
     id: 'theme', type: 'task', prompt: '观察', inputMode: 'keyboard',
     data: { themeLayout: { ...themeLayout, privateField: 'discarded' } },

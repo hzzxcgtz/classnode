@@ -31,6 +31,8 @@ interface Drag {
   /** 整题拖动开始时卡片与底图的矩形：用来在松手时把卡吸附回边界内。 */
   cardBounds?: DOMRect;
   stageBounds?: DOMRect;
+  /** 「所有选项」拖动：整组一起平移。 */
+  group?: { base: Record<string, ThemePartPosition> };
   ghost?: HTMLElement;
   moved: boolean;
 }
@@ -124,6 +126,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [selection, setSelection] = useState<ThemeSelection | null>(null);
   const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number; dx?: number } | null>(null);
   const [cardResizing, setCardResizing] = useState<{ questionId: string; width: number; dx?: number } | null>(null);
+  const [groupLive, setGroupLive] = useState<{ questionId: string; base: Record<string, ThemePartPosition>; dx: number; dy: number } | null>(null);
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
@@ -185,6 +188,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     onChange({ ...layout, placements: [...layout.placements.filter(item => item.questionId !== placement.questionId), next] });
   }
 
+  function placeGroup(questionId: string, parts: Record<string, ThemePartPosition>) {
+    if (!layout) return;
+    const old = placements.get(questionId);
+    if (!old) return;
+    onChange({ ...layout, placements: layout.placements.map(item => item.questionId === questionId
+      ? { ...item, parts: { ...item.parts, ...parts } } : item) });
+  }
+
   function unplace(questionId: string) {
     if (!layout || !placements.has(questionId)) return;
     onChange({ ...layout, placements: layout.placements.filter(item => item.questionId !== questionId) });
@@ -231,6 +242,19 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     const source = part ? event.currentTarget.closest<HTMLElement>('[data-theme-part]') ?? undefined : undefined;
     const block = source?.getBoundingClientRect();
     const partPosition = part && placement ? measurePart(source, placement, part) : undefined;
+    const groupDrag = Boolean(part?.startsWith('option:') && selection?.questionId === questionId && selection.part === 'options');
+    let group: Drag['group'];
+    if (groupDrag && placement && stageRef.current) {
+      const base: Record<string, ThemePartPosition> = {};
+      for (const element of stageRef.current.querySelectorAll<HTMLElement>('[data-theme-part^="option:"][data-theme-owner]')) {
+        if (element.dataset.themeOwner !== questionId || element.closest('[data-theme-drag-preview]')) continue;
+        const key = element.dataset.themePart;
+        if (!key) continue;
+        const position = measurePart(element, placement, key);
+        if (position) base[key] = position;
+      }
+      if (Object.keys(base).length) group = { base };
+    }
     const stageBounds = stageRef.current?.getBoundingClientRect();
     const cardBounds = !part && placement && stageRef.current
       ? [...stageRef.current.querySelectorAll<HTMLElement>('[data-theme-question]')]
@@ -238,7 +262,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       : undefined;
     dragRef.current = {
       id: questionId, pointerId: event.pointerId, part, origin: placement ? partPosition ?? placement.offset ?? zero : undefined,
-      partPosition, source, sourceBounds: block, cardBounds, stageBounds,
+      partPosition, source, sourceBounds: block, cardBounds, stageBounds, group,
       startX: event.clientX, startY: event.clientY, placement, moved: false,
     };
     suppressClick.current = false;
@@ -326,6 +350,18 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     }
     drag.moved = true;
     setTrayHover(overTray(event));
+    if (drag.group && drag.part) {
+      const point = getPoint(event, drag);
+      if (point) {
+        setGroupLive({
+          questionId: drag.id,
+          base: drag.group.base,
+          dx: point.placement.x - (drag.origin?.x ?? 0),
+          dy: point.placement.y - (drag.origin?.y ?? 0),
+        });
+      }
+      return;
+    }
     if (drag.part) {
       movePartPreview(event, drag);
       return;
@@ -340,6 +376,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     drag?.source?.removeAttribute('data-theme-moving-source');
     dragRef.current = null;
     setLive(null);
+    setGroupLive(null);
     setTrayHover(false);
   }
 
@@ -357,8 +394,19 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     }
     const point = getPoint(event, drag);
     if (point && (drag.placement || point.inside)) {
-      place(boundaryPlacement(drag, point.placement), drag.part, drag.partPosition);
-      setSelection({ questionId: drag.id, part: drag.part });
+      if (drag.group) {
+        const dx = point.placement.x - (drag.origin?.x ?? 0);
+        const dy = point.placement.y - (drag.origin?.y ?? 0);
+        const parts: Record<string, ThemePartPosition> = {};
+        for (const [key, position] of Object.entries(drag.group.base)) {
+          parts[key] = { ...position, x: round(position.x + dx), y: round(position.y + dy) };
+        }
+        placeGroup(drag.id, parts);
+        setSelection({ questionId: drag.id, part: 'options' });
+      } else {
+        place(boundaryPlacement(drag, point.placement), drag.part, drag.partPosition);
+        setSelection({ questionId: drag.id, part: drag.part });
+      }
       onSelect(drag.id);
     }
   }
@@ -502,6 +550,16 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     // `dx` 是中心位移（把手已经折半），直接叠加。
     if (dx) next.offset = { x: round((placement.offset?.x ?? 0) + dx), y: placement.offset?.y ?? 0 };
     return next;
+  }
+
+  /** 「所有选项」拖动预览：整组按同一偏移量平移。 */
+  function withGroupLive(placement: ThemeQuestionPlacement) {
+    if (!groupLive) return placement;
+    const parts = { ...placement.parts };
+    for (const [key, position] of Object.entries(groupLive.base)) {
+      parts[key] = { ...position, x: round(position.x + groupLive.dx), y: round(position.y + groupLive.dy) };
+    }
+    return { ...placement, parts };
   }
 
   /** 整题卡片的宽度预览（与提交走同一套换算）。 */
@@ -649,7 +707,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       })), themeLayout: live ? { ...layout, placements: [
         ...layout.placements.filter(item => item.questionId !== live.questionId),
         editPlacement(placements.get(live.questionId), live),
-      ] } : cardResizing ? { ...layout, placements: layout.placements.map(item =>
+      ] } : groupLive ? { ...layout, placements: layout.placements.map(item =>
+        item.questionId === groupLive.questionId ? withGroupLive(item) : item) } : cardResizing ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === cardResizing.questionId ? withCardResizing(item) : item) } : resizing ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom, onZoom: setZoom,

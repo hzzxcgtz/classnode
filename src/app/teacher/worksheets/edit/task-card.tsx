@@ -5,6 +5,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { TrashIcon } from './editor-icons';
+import { IconList, IconPhoto } from '@tabler/icons-react';
 
 /**
  * ★ 2026-09-25：**任务容器**（规格 §六 的两级信息架构）。
@@ -99,6 +100,7 @@ export function TaskCard({
       <header className="worksheet-editor-task-head">
         <span className="worksheet-editor-theme-index">主题 {index + 1}</span>
         <span className={`worksheet-editor-theme-kind${isImageTheme ? ' is-image' : ''}`}>
+          {isImageTheme ? <IconPhoto size={12} aria-hidden="true" /> : <IconList size={12} aria-hidden="true" />}
           {isImageTheme ? '图文主题' : '普通主题'}
         </span>
         {/*

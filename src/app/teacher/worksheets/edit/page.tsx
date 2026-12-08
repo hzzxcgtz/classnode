@@ -1,7 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconList, IconPhoto, IconPlus } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -692,7 +692,6 @@ function WorksheetEditorBody() {
               }
 
               const task = block.task;
-              const taskTotals = scoreSummary(task.node.children, inheritedPoints);
               const taskActive = activeTaskId === task.node.id;
               const taskTitle = task.node.prompt.trim() || `主题 ${blockIndex + 1}`;
               const taskCollapsed = collapsedTaskIds.has(task.node.id);
@@ -719,12 +718,14 @@ function WorksheetEditorBody() {
                       >
                         <span>
                           <strong>{taskTitle}</strong>
-                          <em>{taskTotals.questions} 项任务 · 满分 {taskTotals.maxScore}</em>
+                          <span className={`worksheet-editor-theme-kind${task.node.data.themeLayout ? ' is-image' : ''}`}>
+                            {task.node.data.themeLayout
+                              ? <IconPhoto size={12} aria-hidden="true" />
+                              : <IconList size={12} aria-hidden="true" />}
+                            {task.node.data.themeLayout ? '图文主题' : '普通主题'}
+                          </span>
                         </span>
                       </button>
-                      <span className={`worksheet-editor-theme-kind${task.node.data.themeLayout ? ' is-image' : ''}`}>
-                        {task.node.data.themeLayout ? '图文主题' : '普通主题'}
-                      </span>
                       <button
                         type="button"
                         className="worksheet-editor-drag-handle"

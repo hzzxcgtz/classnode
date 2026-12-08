@@ -1,23 +1,55 @@
 'use client';
 
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ThemeStageContext, themeContrastInk, themeInk } from './worksheet-theme-parts';
 import type { ReactNode, Ref } from 'react';
 import type { WorksheetThemeLayout } from '../../server/src/services/worksheet-theme-layout';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import styles from './worksheet-theme-image.module.css';
 
-export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolbar, children }: {
+export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolbar, onEditorZoom, children }: {
   layout: WorksheetThemeLayout;
   stageRef?: Ref<HTMLDivElement>;
   editorZoom?: number;
   editorToolbar?: ReactNode;
+  /** 滚轮 / 双指缩放（编辑器把 zoom 存在上层，这里只上报目标值）。 */
+  onEditorZoom?: (zoom: number) => void;
   children: ReactNode;
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
   const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null);
+  const zoomRef = useRef(editorZoom);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
+  useEffect(() => { zoomRef.current = editorZoom; }, [editorZoom]);
+
+  /**
+   * 滚轮 / 触控板双指缩放：围绕指针锚定（鼠标下的那一点在缩放前后不动）。
+   * 🔴 必须用原生监听 + `passive: false`：React 的 onWheel 在部分浏览器里是 passive，
+   * `preventDefault()` 会被忽略，滚轮会连带滚动整页。
+   */
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    const zoomTo = onEditorZoom;
+    if (!workspace || editorZoom === undefined || !zoomTo) return;
+    function onWheel(event: WheelEvent) {
+      if (!event.deltaY) return;
+      const target = event.target as Element | null;
+      if (target?.closest?.('input, select, textarea, [data-theme-workspace-bar]')) return;
+      const current = zoomRef.current;
+      if (current === undefined) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+      // 触控板双指（ctrl+wheel）步长更细；鼠标滚轮一格约 10%。
+      const next = Math.max(50, Math.min(200,
+        Math.round(current * Math.exp(-event.deltaY * unit * (event.ctrlKey ? 0.002 : 0.0015)))));
+      if (next === current) return;
+      event.preventDefault();
+      zoomTo?.(next);
+    }
+    workspace.addEventListener('wheel', onWheel, { passive: false });
+    return () => workspace.removeEventListener('wheel', onWheel);
+  }, [editorZoom, onEditorZoom]);
 
   /**
    * 空白画布上按住拖动 = **自由平移**整个内容（不受滚动范围限制）。
@@ -65,7 +97,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
     </div>;
   return <div className={styles.frame}>
     {editorZoom === undefined ? stageContent : <div className={styles.workspace} data-theme-workspace
-      data-panning={panning || undefined}
+      ref={workspaceRef} data-panning={panning || undefined}
       onPointerDown={panStart} onPointerMove={panMove} onPointerUp={panEnd}
       onPointerCancel={panEnd} onLostPointerCapture={panEnd}
       onDoubleClick={event => {

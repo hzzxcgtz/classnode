@@ -580,6 +580,10 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {layout && <>
       <div className={styles.styleBar}>
+        <div className={styles.styleBarIntro}>
+          <strong>底图样式</strong>
+          <span>只影响图文主题</span>
+        </div>
         <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
           {selection && styledPlacement ? (
             <>

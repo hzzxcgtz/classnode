@@ -483,6 +483,26 @@
   box-shadow: 0 4px 12px rgb(30 51 76 / 6%);
 }
 
+.styleBarIntro {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-inline-end: 12px;
+  border-inline-end: 1px solid #e6edf4;
+  white-space: nowrap;
+}
+
+.styleBarIntro strong {
+  color: #31506b;
+  font-size: .78rem;
+  font-weight: 650;
+}
+
+.styleBarIntro span {
+  color: #8a9aab;
+  font-size: .66rem;
+}
+
 .styleBar .inkToolbar {
   flex: 1 1 auto;
   min-height: 0;

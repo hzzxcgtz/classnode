@@ -7759,6 +7759,41 @@ tr:hover td {
   background: #f8fafc;
 }
 
+/* 内容格式默认收起：只留一个「内容格式」开关和范围说明，不占一行工具栏。 */
+.worksheet-editor-format-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid #d5e0ec;
+  border-radius: 6px;
+  background: #fff;
+  color: #456179;
+  font: inherit;
+  font-size: .75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.worksheet-editor-format-toggle svg {
+  transition: transform .15s ease-out;
+}
+
+.worksheet-editor-format-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.worksheet-editor-format-scope {
+  color: #8496a8;
+  font-size: .7rem;
+  white-space: nowrap;
+}
+
+.worksheet-editor-formatbar[data-collapsed] > :not(.worksheet-editor-prompt-heading):not(.worksheet-editor-format-toggle):not(.worksheet-editor-format-scope) {
+  display: none;
+}
+
 .worksheet-editor-tool-group {
   display: inline-flex;
   align-items: center;

@@ -222,6 +222,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
         : '粘贴一整道填空题（括号与下划线会认成填空域）';
   const {uploading, error: uploadError, dragging: fileOver, upload: uploadImage, dropProps} = useImageUpload(node.id, url => onDataChange({promptImageUrl: url}));
   const [toolbar, setToolbar] = useState<ToolbarState>(NO_SELECTION);
+  const [formatbarOpen, setFormatbarOpen] = useState(false);
   /**
    * 颜色那个自定义下拉开着没有。
    *
@@ -951,6 +952,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
         <div
           className="worksheet-editor-formatbar"
           aria-label={`${fieldLabel}${basicFormatting ? '文字格式' : '工具'}`}
+          data-collapsed={formatbarOpen ? undefined : ''}
           // ⚠️ 捕获阶段：要在**任何**控件把焦点拿走之前量。理由见 `pendingRangeRef`。
           onMouseDownCapture={() => {
             const el = editableRef.current;
@@ -961,6 +963,19 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
           }}
         >
           {heading && <div className="worksheet-editor-prompt-heading">{heading}</div>}
+          <button
+            type="button"
+            className="worksheet-editor-format-toggle"
+            aria-expanded={formatbarOpen}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => setFormatbarOpen(open => !open)}
+          >
+            内容格式
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <span className="worksheet-editor-format-scope">普通学习单与图文主题同时生效</span>
           <div className="worksheet-editor-tool-group" role="group" aria-label="文字样式">
             {BOOLEAN_BUTTONS.map(button => (
               <button

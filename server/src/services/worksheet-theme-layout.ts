@@ -19,7 +19,7 @@ export interface ThemePartStyle {
   halo?: boolean;
 }
 
-export const THEME_PART_WIDTH = { min: 50, max: 400, step: 10, standard: 100 };
+export const THEME_PART_WIDTH = { min: 10, max: 400, step: 10, standard: 100 };
 export const THEME_FONT_SIZE = { min: 6, max: 144 };
 
 export function isThemeFontSize(value: unknown): value is number {

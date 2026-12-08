@@ -1202,7 +1202,7 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
 
   for (const invalid of [
     { ...themeLayout, version: 2 },
-    { ...themeLayout, placements: [{ ...placements[0], widthPercent: 45 }] },
+    { ...themeLayout, placements: [{ ...placements[0], widthPercent: 5 }] },
     { ...themeLayout, placements: [{ ...placements[0], widthPercent: 120.5 }] },
     { ...themeLayout, contrast: 'unknown' },
     { ...themeLayout, imageUrl: 'https://example.invalid/image.png' },

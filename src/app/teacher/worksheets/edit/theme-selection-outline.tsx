@@ -279,9 +279,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
 
   return <div ref={outline} className={styles.selectionOutline}
     data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
-    {/* 整题：左右把手常驻（左侧钉住右边缘）；部件：跟随 `leftAnchored`；所有选项：只框不调宽。 */}
-    {selection && selection.part !== 'options' && (selection.part
-      ? <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>
-      : <>{widthGrip('left')}{widthGrip('right')}</>)}
+    {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
+    {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}
   </div>;
 }

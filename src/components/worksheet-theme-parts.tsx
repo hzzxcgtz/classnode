@@ -45,6 +45,9 @@ export function themeTokens(contrast?: import('../../server/src/services/workshe
     '--theme-accent-ink': dark ? '#142337' : '#ffffff',
     '--theme-surface': 'rgb(255 255 255 / 10%)',
     '--theme-surface-strong': 'rgb(255 255 255 / 16%)',
+    // 有底色的浅框：深底图用白玻璃，浅底图用深玻璃，两边都看得见。
+    '--theme-glass': dark ? 'rgb(255 255 255 / 12%)' : 'rgb(20 35 55 / 7%)',
+    '--theme-glass-border': dark ? 'rgb(255 255 255 / 26%)' : 'rgb(20 35 55 / 16%)',
     '--theme-border': 'currentColor',
     '--theme-radius': '9px',
     '--theme-halo': dark

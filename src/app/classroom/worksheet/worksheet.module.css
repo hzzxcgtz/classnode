@@ -4116,29 +4116,30 @@
   border-radius: var(--theme-radius, 9px);
 }
 
-/* 连线题（主题层重设计）：不再是「白底大盒子」，而是两列带下划线的行；
-   连接口是环形小点，选中/已连用低饱和红，和选择题的选中态同一套颜色。 */
+/* 连线题（主题层）：每个左/右项是有底色的浅框（深底白玻璃、浅底深玻璃），
+   连接口是环形小点；选中/已连用低饱和红，和选择题同一套颜色。 */
 .questions [data-theme-stage] .matchGrid {
   gap: 24px;
 }
 
 .questions [data-theme-stage] .matchColumn {
-  gap: 2px;
+  gap: 8px;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side] {
   min-height: 44px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--theme-border, currentColor);
-  background: transparent;
+  padding: 6px 12px;
+  border: 1px solid var(--theme-glass-border, var(--theme-border, currentColor));
+  border-radius: 10px;
+  background: var(--theme-glass, var(--theme-surface, rgb(255 255 255 / 10%)));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 10%);
   cursor: grab;
-  transition: background-color .15s ease-out, border-color .15s ease-out;
+  transition: background-color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:hover {
-  background: var(--theme-surface, rgb(255 255 255 / 8%));
+  border-color: var(--theme-glass-border, var(--theme-border, currentColor));
+  box-shadow: 0 2px 6px rgb(15 23 42 / 16%);
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:active {
@@ -4146,19 +4147,19 @@
 }
 
 .questions [data-theme-stage] .matchItemSelected[data-match-side] {
-  border-bottom-color: #a95550;
-  background: rgb(169 85 80 / 12%);
-  box-shadow: inset 0 -2px 0 #a95550;
+  border-color: #a95550;
+  background: rgb(169 85 80 / 18%);
+  box-shadow: 0 2px 6px rgb(120 50 45 / 20%);
 }
 
 .questions [data-theme-stage] .matchItemLinked[data-match-side] {
-  border-bottom-color: rgb(169 85 80 / 35%);
+  border-color: rgb(169 85 80 / 45%);
 }
 
 .questions [data-theme-stage] .matchItem.dropActive[data-match-side] {
-  border-bottom-color: #a95550;
-  border-bottom-style: dashed;
-  background: var(--theme-surface, rgb(255 255 255 / 8%));
+  border-color: #a95550;
+  border-style: dashed;
+  background: rgb(169 85 80 / 12%);
 }
 
 .questions [data-theme-stage] .matchHandle {

@@ -12595,3 +12595,18 @@ tr:hover td {
 .worksheet-editor-color-letter[data-editor-light-ink] {
   padding-inline: 2px;
 }
+/* 主题字重是整块展示覆盖：题干 run 的内联 font-weight 只能靠 !important 盖住。 */
+[data-theme-stage] [data-theme-weight='normal'],
+[data-theme-stage] [data-theme-weight='normal'] * {
+  font-weight: 400 !important;
+}
+
+[data-theme-stage] [data-theme-weight='semibold'],
+[data-theme-stage] [data-theme-weight='semibold'] * {
+  font-weight: 600 !important;
+}
+
+[data-theme-stage] [data-theme-weight='bold'],
+[data-theme-stage] [data-theme-weight='bold'] * {
+  font-weight: 700 !important;
+}

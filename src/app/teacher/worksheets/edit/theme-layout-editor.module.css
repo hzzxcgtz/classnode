@@ -197,6 +197,11 @@
 
 /* 标题与操作分成左右两组：标题带数量徽标，操作靠右聚拢，
    不再像原来那样被 space-between 均匀撒在整行上。 */
+.tray[data-drop] {
+  border-color: #7aa7cc;
+  background: #eef6fd;
+}
+
 .trayTitle {
   display: inline-flex;
   align-items: center;
@@ -253,63 +258,6 @@
 }
 
 /* 选中已上图题目的操作收进「更多」，不再和图下题目混在同一排。 */
-.moreMenu {
-  position: relative;
-  flex: none;
-}
-
-.moreSummary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid #d5e0ec;
-  border-radius: 8px;
-  background: #fff;
-  color: #4a6278;
-  font-size: .75rem;
-  font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-
-.moreSummary::-webkit-details-marker {
-  display: none;
-}
-
-.moreBody {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  display: grid;
-  gap: 2px;
-  min-width: 150px;
-  padding: 4px;
-  border: 1px solid #d8e2ec;
-  border-radius: 9px;
-  background: #fff;
-  box-shadow: 0 8px 20px rgb(27 48 74 / 12%);
-  z-index: 20;
-}
-
-.moreBody button {
-  display: block;
-  width: 100%;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #3d566d;
-  font: inherit;
-  font-size: .78rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-.moreBody button:hover {
-  background: #eef4fa;
-}
-
 .row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -643,8 +591,8 @@
 }
 
 .styleBar .inkSwatch {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
 .styleTarget {
@@ -773,7 +721,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   min-height: 32px;
 }
 

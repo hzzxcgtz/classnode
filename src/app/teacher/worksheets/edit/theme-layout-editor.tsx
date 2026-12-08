@@ -136,6 +136,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const [trayOpen, setTrayOpen] = useState(true);
+  const [trayHover, setTrayHover] = useState(false);
 
   useEffect(() => () => { requestRef.current += 1; }, []);
   useEffect(() => { currentNode.current = node; }, [node]);
@@ -195,6 +196,11 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   function unplace(questionId: string) {
     if (!layout || !placements.has(questionId)) return;
     onChange({ ...layout, placements: layout.placements.filter(item => item.questionId !== questionId) });
+  }
+
+  /** 拖到「图下题目」区域 = 移回图下（原来那条「更多 → 移回图下」的替代）。 */
+  function overTray(event: { clientX: number; clientY: number }) {
+    return Boolean((document.elementFromPoint(event.clientX, event.clientY) as Element | null)?.closest('[data-theme-tray]'));
   }
 
   function placeByButton(questionId: string) {
@@ -327,6 +333,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       setSelection({ questionId: drag.id, part: drag.part });
     }
     drag.moved = true;
+    setTrayHover(overTray(event));
     if (drag.part) {
       movePartPreview(event, drag);
       return;
@@ -341,14 +348,21 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     drag?.source?.removeAttribute('data-theme-moving-source');
     dragRef.current = null;
     setLive(null);
+    setTrayHover(false);
   }
 
   function end(event: PointerEvent<HTMLButtonElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    const dropOnTray = drag.moved && Boolean(drag.placement) && overTray(event);
     resetDrag();
     if (!drag.moved) return;
     suppressClick.current = true;
+    if (dropOnTray) {
+      unplace(drag.id);
+      setSelection(null);
+      return;
+    }
     const point = getPoint(event, drag);
     if (point && (drag.placement || point.inside)) {
       place(boundaryPlacement(drag, point.placement), drag.part, drag.partPosition);
@@ -593,7 +607,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               {targetParts.length > 0 ? (
                 <>
                   <div className={styles.formatField} role="group" aria-label="文字颜色">
-                    <span>文字颜色</span>
+                    <span>颜色</span>
                     <div className={styles.inkSwatches}>
                       {INK_PRESETS.map(({ name, color }) => <button key={color} type="button"
                         className={styles.inkSwatch} style={{ backgroundColor: color, color: color === '#ffffff' || color === '#ffe2a1' ? '#142337' : '#ffffff' }}
@@ -627,36 +641,18 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   </label>
                   <button type="button" className={styles.haloToggle} data-active={sameHalo && targetHalo || undefined}
                     aria-pressed={sameHalo && targetHalo} disabled={uploading}
-                    title="给文字加一圈柔光，照片背景上更清楚"
-                    onClick={() => updateStyle({ halo: sameHalo && targetHalo ? undefined : true })}>底衬</button>
+                    title="给文字加一圈描边，照片背景上更清楚"
+                    onClick={() => updateStyle({ halo: sameHalo && targetHalo ? undefined : true })}>描边</button>
                   <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
+                    aria-label="恢复样式" title="恢复样式"
                     onClick={() => updateStyle({ color: undefined, textSize: undefined, weight: undefined, align: undefined, halo: undefined })}>
-                    <IconRotate size={15} aria-hidden="true" />恢复样式
+                    <IconRotate size={15} aria-hidden="true" />
                   </button>
                 </>
               ) : <p className={styles.styleHint}>配图没有文字样式。</p>}
             </>
           ) : <p className={styles.styleHint}>选中底图上的题目或部件后，可调整文字颜色与字号。</p>}
         </div>
-        {styledPlacement && (
-          <details className={styles.moreMenu}>
-            <summary className={styles.moreSummary}>更多</summary>
-            <div className={styles.moreBody}>
-              <button type="button" onClick={event => {
-                event.currentTarget.closest('details')?.removeAttribute('open');
-                unplace(styledPlacement.questionId);
-                setSelection(null);
-              }}>移回图下</button>
-              {styledPlacement.parts && Object.keys(styledPlacement.parts).length > 0 && (
-                <button type="button" onClick={event => {
-                  event.currentTarget.closest('details')?.removeAttribute('open');
-                  onChange({ ...layout, placements: layout.placements.map(item =>
-                    item.questionId === styledPlacement.questionId ? { ...item, parts: undefined } : item) });
-                }}>合并为整题</button>
-              )}
-            </div>
-          </details>
-        )}
         <div className={styles.zoomControls} role="group" aria-label="画布缩放">
           <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
             disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>
@@ -707,7 +703,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               }} />;
           },
         }} />
-      <div className={styles.tray} data-open={trayOpen || undefined}>
+      <div className={styles.tray} data-open={trayOpen || undefined}
+        data-theme-tray data-drop={trayHover || undefined}>
         <div className={styles.trayHeading}>
           <button type="button" className={styles.trayToggle} aria-expanded={trayOpen}
             title={trayOpen ? '收起图下题目' : '展开图下题目'} onClick={() => setTrayOpen(open => !open)}>
@@ -726,7 +723,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             </select>}
           </div>
         </div>
-        {trayOpen && unplaced.length === 0 && <p className={styles.hint}>当前没有图下题目。</p>}
+        {trayOpen && unplaced.length === 0 && <p className={styles.hint}>当前没有图下题目。把画布上的题目拖到这里可以移回。</p>}
         {trayOpen && unplaced.map(({ node: question, label }) => {
           const placeable = isThemePlaceable(question.type);
           return (

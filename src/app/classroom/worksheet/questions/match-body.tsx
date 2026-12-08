@@ -73,17 +73,10 @@ interface MatchLine {
   y2: number;
 }
 
-/**
- * 连线端点量在半圆的**外沿中点**（不是圆心）：线从框线外的半圆尖出去，
- * 视觉上就是「框线 → 半圆 → 线」的连接。
- */
+/** Measure the visible dot center, including the protruding connector. */
 function connectionPoint(el: HTMLElement) {
   const rect = (el.querySelector<HTMLElement>('[data-match-handle]') ?? el).getBoundingClientRect();
-  const side = el.dataset.matchSide;
-  return {
-    x: side === 'left' ? rect.right : side === 'right' ? rect.left : rect.left + rect.width / 2,
-    y: rect.top + rect.height / 2,
-  };
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
 /**

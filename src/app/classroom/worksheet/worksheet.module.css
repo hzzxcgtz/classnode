@@ -4133,6 +4133,7 @@
   border-radius: 8px;
   background: rgb(21 25 40 / 82%);
   color: #eef1f9;
+  --match-fill: rgb(21 25 40 / 82%);
   box-shadow: 0 2px 8px rgb(2 5 16 / 22%);
   cursor: grab;
   transition: background-color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out;
@@ -4153,6 +4154,7 @@
 .questions [data-theme-stage] .matchItemSelected[data-match-side] {
   border-color: #e2b45c;
   background: rgb(45 38 28 / 82%);
+  --match-fill: rgb(45 38 28 / 82%);
   box-shadow: inset 0 0 0 1px rgb(226 180 92 / 38%), 0 2px 8px rgb(2 5 16 / 20%);
 }
 
@@ -4164,62 +4166,17 @@
   border-color: #e2b45c;
   border-style: dashed;
   background: rgb(45 38 28 / 72%);
+  --match-fill: rgb(45 38 28 / 72%);
 }
 
-/* 连接口按参考图的细节：
-   ① 框线在端口处长出一个半圆（和框线同色，内部是卡片的深色）；
-   ② 半圆里坐一个实心圆点，圆点外留一圈深色缝；
-   ③ 线接在半圆外沿，和圆点对齐。 */
-.questions [data-theme-stage] .matchHandle {
-  width: 20px;
-  height: 20px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  opacity: 1;
-}
-
-.questions [data-theme-stage] .matchHandle::before {
-  top: 0;
-  width: 10px;
-  height: 20px;
-  box-sizing: border-box;
-  border: 1.5px solid rgb(255 255 255 / 32%);
-  background: rgb(21 25 40 / 96%);
-}
-
+/* 端口用回最早那版连线题的实现：条目边缘探出的小半圆（7×12）+ 6px 圆点。
+   这里不再重画端口，只覆盖主题的底色和圆点颜色，几何全交给基础样式。 */
 .questions [data-theme-stage] .matchHandle::after {
-  display: block;
-  top: 6px;
-  left: 6px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
   background: #8f9ab4;
-  box-shadow: 0 0 0 2px rgb(21 25 40 / 96%);
-}
-
-.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -10px; }
-.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle { left: -10px; }
-.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before {
-  right: 0;
-  border-left: 0;
-  border-radius: 0 10px 10px 0;
-}
-.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before {
-  left: 0;
-  border-right: 0;
-  border-radius: 10px 0 0 10px;
-}
-
-.questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::before {
-  border-color: #f0d49a;
-  background: rgb(45 38 28 / 96%);
 }
 
 .questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::after {
   background: #e2b45c;
-  box-shadow: 0 0 0 2px rgb(45 38 28 / 96%);
 }
 
 .questions [data-theme-stage] .matchLine {

@@ -25,11 +25,15 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const panLayerRef = useRef<HTMLDivElement | null>(null);
   const pageRef = useRef<HTMLDivElement | null>(null);
-  const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number; moved: boolean } | null>(null);
+  const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number; moved: boolean; pageRect?: DOMRect; workspaceRect?: DOMRect } | null>(null);
   const zoomRef = useRef(editorZoom);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
   useEffect(() => { zoomRef.current = editorZoom; }, [editorZoom]);
+  // 100%（适配宽度）时底图完整可见，不需要也不允许平移；缩回 100% 时回正。
+  useEffect(() => {
+    if (editorZoom !== undefined && editorZoom <= 100) setPan({ x: 0, y: 0 });
+  }, [editorZoom]);
 
   /**
    * 普通滚轮 = 滚动页面；Ctrl/⌘ + 滚轮（触控板捏合）= 缩放底图内容。
@@ -130,7 +134,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
    * 横向就没有可滚的空间 —— 老师拖起来会变成“只能上下动”。
    */
   function panStart(event: ReactPointerEvent<HTMLDivElement>) {
-    if (editorZoom === undefined || event.button !== 0 || !event.isPrimary) return;
+    if (editorZoom === undefined || editorZoom <= 100 || event.button !== 0 || !event.isPrimary) return;
     // 触屏保留原生行为（单指拖动留给系统滚动），自定义抓手只服务鼠标/触控笔。
     if (event.pointerType === 'touch') return;
     const target = event.target as Element | null;
@@ -141,6 +145,8 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
     panRef.current = {
       pointerId: event.pointerId, x: event.clientX, y: event.clientY,
       originX: pan.x, originY: pan.y, moved: false,
+      pageRect: pageRef.current?.getBoundingClientRect(),
+      workspaceRect: workspaceRef.current?.getBoundingClientRect(),
     };
   }
 
@@ -154,7 +160,19 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
       setPanning(true);
       event.currentTarget.setPointerCapture(event.pointerId);
     }
-    setPan({ x: drag.originX + event.clientX - drag.x, y: drag.originY + event.clientY - drag.y });
+    let x = drag.originX + event.clientX - drag.x;
+    let y = drag.originY + event.clientY - drag.y;
+    // 放大后平移也别把底图拖丢：任何方向至少留 80px 可见。
+    if (drag.pageRect && drag.workspaceRect) {
+      const MIN = 80;
+      const minX = drag.originX + drag.workspaceRect.left + MIN - drag.pageRect.right;
+      const maxX = drag.originX + drag.workspaceRect.right - MIN - drag.pageRect.left;
+      const minY = drag.originY + drag.workspaceRect.top + MIN - drag.pageRect.bottom;
+      const maxY = drag.originY + drag.workspaceRect.bottom - MIN - drag.pageRect.top;
+      if (minX <= maxX) x = Math.max(minX, Math.min(maxX, x));
+      if (minY <= maxY) y = Math.max(minY, Math.min(maxY, y));
+    }
+    setPan({ x, y });
   }
 
   function panEnd(event: ReactPointerEvent<HTMLDivElement>) {
@@ -167,7 +185,6 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
     if (typeof stageRef === 'function') stageRef(element);
     else if (stageRef) stageRef.current = element;
   }, [stageRef]);
-  const fitWidth = `${62 * layout.width / layout.height}vh`;
   const stageContent = <div ref={attachStage} className={styles.stage} data-theme-stage
     style={{ ...(editorZoom === undefined ? {
       // 学生端/预览：底图铺满学习单内容区，不再按 62vh 的宽度缩成一张小图。
@@ -181,7 +198,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
     </div>;
   return <div className={styles.frame}>
     {editorZoom === undefined ? stageContent : <div className={styles.workspace} data-theme-workspace
-      ref={workspaceRef} data-panning={panning || undefined}
+      ref={workspaceRef} data-panning={panning || undefined} data-pannable={editorZoom > 100 || undefined}
       onPointerDown={panStart} onPointerMove={panMove} onPointerUp={panEnd}
       onPointerCancel={panEnd} onLostPointerCapture={panEnd}
       onDoubleClick={event => {
@@ -193,7 +210,8 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
       {editorToolbar && <div className={styles.workspaceBar} data-theme-workspace-bar>{editorToolbar}</div>}
       <div className={styles.panLayer} ref={panLayerRef} style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}>
         <div className={styles.zoomedPage} ref={pageRef} style={{
-          width: `calc(min(100%, ${fitWidth}) * ${editorZoom / 100})`,
+          // 100% = 铺满编辑区宽度（与学生端一致）；放大后才溢出、才需要平移。
+          width: `calc(100% * ${editorZoom / 100})`,
           aspectRatio: `${layout.width} / ${layout.height}`,
         }}>{stageContent}</div>
       </div>

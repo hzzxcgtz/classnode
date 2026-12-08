@@ -44,16 +44,7 @@ const INK_PRESETS = [
 const round = (value: number) => Math.round(value * 10000) / 10000;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const zero: ThemePoint = { x: 0, y: 0 };
-const STYLE_GROUP_LABELS: Record<string, string> = {
-  prompt: '题干', image: '配图', answer: '作答区', pool: '待选词',
-  option: '选项', order: '排序板', match: '连线板', zone: '归类板',
-};
-
 const FONT_SIZES = [6, 7, 8, 9, 10, 10.5, 11, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72, 96, 120, 144];
-
-function styleGroup(part: string) {
-  return part.split(':', 1)[0];
-}
 
 function FontSizeField({ size, mixed, disabled, onChange }: {
   size?: ThemePartStyle['textSize'];
@@ -406,13 +397,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         || key === selectedPart
         || (optionsGroupSelected && key.startsWith('option:')))
     : [];
-  const targetLabel = optionsGroupSelected
-    ? '所有选项'
-    : selectedPart
-      ? selectedPart.startsWith('option:')
-        ? `选项 ${selectedPart.slice('option:'.length)}`
-        : STYLE_GROUP_LABELS[styleGroup(selectedPart)] ?? selectedPart
-      : '整题';
   const targetStyle = styledPlacement?.partStyles?.[targetParts[0]];
   const targetColor = styledPlacement?.partColors?.[targetParts[0]];
   const sameColor = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partColors?.[key] === targetColor);
@@ -599,13 +583,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
           {selection && styledPlacement ? (
             <>
-              <div className={styles.formatField}>
-                <span>作用于</span>
-                <strong className={styles.styleTarget}>{targetLabel}</strong>
-                {selectedPart && selection && <button type="button" className={styles.scopeWhole}
-                  title="选中整张题卡（拖动/调宽整题）"
-                  onClick={() => setSelection({ questionId: selection.questionId })}>整题</button>}
-              </div>
               {targetParts.length > 0 ? (
                 <>
                   <div className={styles.formatField} role="group" aria-label="文字颜色">

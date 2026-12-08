@@ -547,6 +547,7 @@
 
 .haloToggle {
   min-height: 28px;
+  white-space: nowrap;
   padding: 0 10px;
   border: 1px solid #d5e0ec;
   border-radius: 8px;
@@ -569,32 +570,17 @@
   cursor: default;
 }
 
-.scopeWhole {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #3f6a92;
-  font: inherit;
-  font-size: .72rem;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
 .styleBar .inkSwatch {
   width: 20px;
   height: 20px;
 }
 
-.styleTarget {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #eef4fa;
-  color: #27445f;
-  font-size: .74rem;
-  font-weight: 650;
-  line-height: 1.6;
+.styleBar .inkSwatches {
+  flex-wrap: nowrap;
+}
+
+.styleBar .formatField {
+  flex: 0 0 auto;
 }
 
 .styleHint {

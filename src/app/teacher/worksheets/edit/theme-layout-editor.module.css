@@ -347,6 +347,12 @@
   touch-action: none;
 }
 
+/* 左侧把手：与右侧同一套外观，只是贴到左边缘。 */
+.widthGripLeft {
+  inset-inline-end: auto;
+  inset-inline-start: -29px;
+}
+
 .widthGrip > svg {
   box-sizing: content-box;
   padding: 3px;

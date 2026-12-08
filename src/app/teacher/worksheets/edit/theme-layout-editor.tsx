@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { isThemeFontSize, readThemeLayout, THEME_FONT_SIZE, THEME_PART_WIDTH, type ThemePartPosition, type ThemePartStyle, type ThemePoint, type ThemeQuestionPlacement, type WorksheetThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
-import { ThemeSelectionOutline, type ThemeSelection } from './theme-selection-outline';
+import { ThemeSelectionOutline, type ThemeSelection, type ThemeResizeRequest } from './theme-selection-outline';
 import { editorQuestionTypeLabel } from './worksheet-editor-core';
 import styles from './theme-layout-editor.module.css';
 
@@ -128,7 +128,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const suppressClick = useRef(false);
   const [selection, setSelection] = useState<ThemeSelection | null>(null);
   const [styleScope, setStyleScope] = useState<string>();
-  const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number } | null>(null);
+  const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number; dx?: number } | null>(null);
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
@@ -340,6 +340,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   const selectedPart = selection?.part;
   const styledPlacement = selection ? placements.get(selection.questionId) : undefined;
+  /** 只有自由摆放的部件有左边缘可钉（行内部件没有独立坐标）。 */
+  const canResizeFromLeft = Boolean(selectedPart && styledPlacement?.parts?.[selectedPart]?.width !== undefined);
   const activeNode = directQuestions.find(({ node }) => node.id === selection?.questionId)?.node;
   const groups = new Map<string, string[]>();
   if (selection && styledPlacement) {
@@ -393,16 +395,34 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     return { ...placement, partStyles: Object.keys(partStyles).length ? partStyles : undefined };
   }
 
-  function resizePart(width: number, commit: boolean) {
+  /** 左侧拉宽时同步挪部件左边缘，右边缘才能钉住不动。 */
+  function withPartX(placement: ThemeQuestionPlacement, part: string, x: number) {
+    const existing = placement.parts?.[part];
+    if (!existing) return placement;
+    return { ...placement, parts: { ...placement.parts, [part]: { ...existing, x: round(x) } } };
+  }
+
+  /** 拖宽度时的**预览**：与提交走同一套换算（宽度 + 左侧位移）。 */
+  function withResizing(placement: ThemeQuestionPlacement) {
+    if (!resizing) return placement;
+    const updated = withWidth(placement, resizing.part, resizing.width);
+    if (resizing.dx === undefined) return updated;
+    return withPartX(updated, resizing.part, (placement.parts?.[resizing.part]?.x ?? 0) + resizing.dx);
+  }
+
+  function resizePart(request: ThemeResizeRequest, commit: boolean) {
     if (!layout || !styledPlacement || !selectedPart) return;
     if (!commit) {
-      setResizing({ questionId: styledPlacement.questionId, part: selectedPart, width });
+      setResizing({ questionId: styledPlacement.questionId, part: selectedPart, width: request.widthPercent, dx: request.dx });
       return;
     }
     setResizing(null);
     const previous = styledPlacement.partStyles?.[selectedPart]?.widthPercent ?? THEME_PART_WIDTH.standard;
-    if (previous === width) return;
-    const next = withWidth(styledPlacement, selectedPart, width);
+    const currentX = styledPlacement.parts?.[selectedPart]?.x ?? 0;
+    const nextX = request.dx ? currentX + request.dx : currentX;
+    if (previous === request.widthPercent && nextX === currentX) return;
+    const widthUpdated = withWidth(styledPlacement, selectedPart, request.widthPercent);
+    const next = nextX !== currentX ? withPartX(widthUpdated, selectedPart, nextX) : widthUpdated;
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
   }
 
@@ -448,7 +468,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         ...layout.placements.filter(item => item.questionId !== live.questionId),
         editPlacement(placements.get(live.questionId), live),
       ] } : resizing ? { ...layout, placements: layout.placements.map(item =>
-        item.questionId === resizing.questionId ? withWidth(item, resizing.part, resizing.width) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
+        item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom,
           toolbar: <>
             {targetParts.length > 0 && <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
@@ -503,6 +523,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             </div>
           </>,
           selectionOutline: <ThemeSelectionOutline selection={selection}
+            leftAnchored={canResizeFromLeft}
             width={resizing?.width ?? (selectedPart ? styledPlacement?.partStyles?.[selectedPart]?.widthPercent : undefined)}
             onResize={resizePart} onCancelResize={() => setResizing(null)} />,
           isQuestionSelected: questionId => selection?.questionId === questionId,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useLayoutEffect, useRef } from 'react';
+import { useContext, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { IconArrowsHorizontal } from '@tabler/icons-react';
 import { ThemeStageContext } from '@/components/worksheet-theme-parts';
 import { THEME_PART_WIDTH } from '../../../../../server/src/services/worksheet-theme-layout';
@@ -86,16 +86,26 @@ function setBox(element: HTMLElement, relativeTo: HTMLElement, bounds?: Bounds) 
   });
 }
 
-export function ThemeSelectionOutline({ selection, width, onResize, onCancelResize }: {
+export interface ThemeResizeRequest {
+  widthPercent: number;
+  /** 左侧把手：为保持右边缘不动，部件需要做的横向位移（stage 宽度比例）。 */
+  dx?: number;
+}
+
+export function ThemeSelectionOutline({ selection, width, leftAnchored = false, onResize, onCancelResize }: {
   selection: ThemeSelection | null;
   width?: number;
-  onResize: (width: number, commit: boolean) => void;
+  leftAnchored?: boolean;
+  onResize: (request: ThemeResizeRequest, commit: boolean) => void;
   onCancelResize: () => void;
 }) {
   const stage = useContext(ThemeStageContext);
   const outline = useRef<HTMLDivElement>(null);
   const selectedElement = useRef<HTMLElement | undefined>(undefined);
-  const resize = useRef<{ pointerId: number; start: number; pixels: number; percent: number; right: number } | null>(null);
+  const resize = useRef<{
+    pointerId: number; side: 'left' | 'right'; start: number;
+    pixels: number; percent: number; stageWidth: number; left: number; right: number;
+  } | null>(null);
   const percent = width ?? THEME_PART_WIDTH.standard;
 
   useLayoutEffect(() => {
@@ -129,7 +139,13 @@ export function ThemeSelectionOutline({ selection, width, onResize, onCancelResi
       } : selectedBounds;
       if (bounds && resize.current) {
         const drag = resize.current;
-        bounds.right = Math.max(bounds.left + 12, drag.right + drag.pixels * (percent / drag.percent - 1));
+        if (drag.side === 'right') {
+          bounds.right = Math.max(bounds.left + 12, drag.right + drag.pixels * (percent / drag.percent - 1));
+        } else {
+          // 左把手：右边缘钉住，左边随宽度走。
+          bounds.right = drag.right;
+          bounds.left = Math.min(bounds.right - 12, drag.right - drag.pixels * (percent / drag.percent));
+        }
       } else if (bounds && width !== undefined && selectedElement.current) {
         bounds.right = Math.max(bounds.right, selectedElement.current.getBoundingClientRect().right);
       }
@@ -168,37 +184,73 @@ export function ThemeSelectionOutline({ selection, width, onResize, onCancelResi
     return Math.round(Math.max(THEME_PART_WIDTH.min, Math.min(THEME_PART_WIDTH.max, next)));
   }
 
-  return <div ref={outline} className={styles.selectionOutline}
-    data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
-    {selection?.part && <button type="button" className={styles.widthGrip} data-theme-resize-handle
-      aria-label={`调整元素宽度，当前为默认宽度的 ${percent}%`} title="拖动调整宽度"
-      onPointerDown={event => {
-        const pixels = selectedElement.current?.getBoundingClientRect().width;
-        const right = outline.current?.getBoundingClientRect().right;
-        if (!event.isPrimary || event.button !== 0 || !pixels || right === undefined) return;
-        resize.current = { pointerId: event.pointerId, start: event.clientX, pixels, percent, right };
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }}
-      onPointerMove={event => {
-        const drag = resize.current;
-        if (drag?.pointerId !== event.pointerId) return;
-        onResize(boundedWidth(drag.percent * (1 + (event.clientX - drag.start) / drag.pixels)), false);
-      }}
-      onPointerUp={event => {
-        const drag = resize.current;
-        if (drag?.pointerId !== event.pointerId) return;
-        resize.current = null;
-        onResize(boundedWidth(drag.percent * (1 + (event.clientX - drag.start) / drag.pixels)), true);
-      }}
-      onLostPointerCapture={() => {
-        if (!resize.current) return;
-        resize.current = null;
-        onCancelResize();
-      }}
-      onKeyDown={event => {
+  /** 左侧把手：宽度变了多少，就把左边缘挪多少，右边缘不动。 */
+  function leftRequest(drag: { pixels: number; percent: number; stageWidth: number }, bounded: number): ThemeResizeRequest {
+    const applied = drag.percent > 0 ? drag.pixels * (bounded / drag.percent) : drag.pixels;
+    return { widthPercent: bounded, dx: (drag.pixels - applied) / drag.stageWidth };
+  }
+
+  function startResize(event: ReactPointerEvent<HTMLButtonElement>, side: 'left' | 'right') {
+    const rect = selectedElement.current?.getBoundingClientRect();
+    const stageWidth = stage?.getBoundingClientRect().width ?? 0;
+    if (!event.isPrimary || event.button !== 0 || !rect?.width || !stageWidth) return;
+    resize.current = {
+      pointerId: event.pointerId, side, start: event.clientX,
+      pixels: rect.width, percent, stageWidth, left: rect.left, right: rect.right,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveResize(event: ReactPointerEvent<HTMLButtonElement>, commit: boolean) {
+    const drag = resize.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const delta = event.clientX - drag.start;
+    const nextPixels = drag.side === 'right' ? drag.pixels + delta : drag.pixels - delta;
+    const bounded = boundedWidth(drag.percent * (nextPixels / drag.pixels));
+    const request = drag.side === 'right'
+      ? { widthPercent: bounded }
+      : leftRequest(drag, bounded);
+    if (commit) resize.current = null;
+    onResize(request, commit);
+  }
+
+  function cancelResize() {
+    if (!resize.current) return;
+    resize.current = null;
+    onCancelResize();
+  }
+
+  function nudgeResize(side: 'left' | 'right', step: number) {
+    const rect = selectedElement.current?.getBoundingClientRect();
+    const stageWidth = stage?.getBoundingClientRect().width ?? 0;
+    if (!rect?.width || !stageWidth || percent <= 0) return;
+    const bounded = boundedWidth(percent + step);
+    onResize(side === 'right'
+      ? { widthPercent: bounded }
+      : leftRequest({ pixels: rect.width, percent, stageWidth }, bounded), true);
+  }
+
+  function widthGrip(side: 'left' | 'right') {
+    const isLeft = side === 'left';
+    return <button type="button" className={`${styles.widthGrip}${isLeft ? ` ${styles.widthGripLeft}` : ''}`}
+      data-theme-resize-handle
+      aria-label={`${isLeft ? '左侧' : '右侧'}调整元素宽度，当前为默认宽度的 ${percent}%`}
+      title="拖动调整宽度；双击恢复默认宽度"
+      onPointerDown={event => startResize(event, side)}
+      onPointerMove={event => moveResize(event, false)}
+      onPointerUp={event => moveResize(event, true)}
+      onPointerCancel={cancelResize}
+      onLostPointerCapture={cancelResize}
+      onDoubleClick={() => onResize({ widthPercent: THEME_PART_WIDTH.standard }, true)}
+      onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
-        onResize(boundedWidth(percent + (event.key === 'ArrowLeft' ? -5 : 5)), true);
-      }}><IconArrowsHorizontal size={13} stroke={1.9} aria-hidden="true" /></button>}
+        nudgeResize(side, event.key === 'ArrowLeft' ? -5 : 5);
+      }}><IconArrowsHorizontal size={13} stroke={1.9} aria-hidden="true" /></button>;
+  }
+
+  return <div ref={outline} className={styles.selectionOutline}
+    data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
+    {selection?.part && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}
   </div>;
 }

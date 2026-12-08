@@ -58,6 +58,13 @@
 .header,
 .actions,
 .trayHeading,
+.headerLead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .heading {
   display: flex;
   align-items: center;
@@ -485,29 +492,61 @@
   cursor: grabbing;
 }
 
-/* 样式栏：在画布**上方**，不再浮在底图上。 */
+/* 样式栏：在画布**上方**的一条白色工具带（不再是一张浮卡 + 一张缩放卡）。 */
 .styleBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .styleBar .inkToolbar {
-  flex: 1 1 520px;
+  flex: 1 1 auto;
   min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   box-shadow: none;
+  gap: 8px 18px;
+  align-items: center;
+}
+
+/* 标签与控制同一行：「作用于 题干」「文字颜色 ●●●」「字号 [ ]」。 */
+.styleBar .formatField {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.styleBar .formatField > span {
+  color: #7c8fa3;
+  font-size: .72rem;
+  font-weight: 600;
 }
 
 .styleBar .zoomControls {
   margin-inline-start: 0;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-inline-start: 1px solid #e6edf4;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
 }
 
 .styleTarget {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef4fa;
   color: #27445f;
-  font-size: .82rem;
+  font-size: .74rem;
   font-weight: 650;
+  line-height: 1.6;
 }
 
 .styleHint {

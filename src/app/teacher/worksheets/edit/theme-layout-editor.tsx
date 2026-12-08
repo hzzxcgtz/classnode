@@ -545,13 +545,15 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       setSelection(selection.part ? { questionId: selection.questionId } : null);
     }}>
     <div className={styles.header}>
-      <span className={styles.heading}><IconPhoto size={18} aria-hidden="true" />主题底图</span>
-      {layout && <div className={styles.modeSwitch} role="group" aria-label="布局模式">
-        <button type="button" data-active={layoutMode === 'card' || undefined} aria-pressed={layoutMode === 'card'}
-          title="整题移动、整题调宽" onClick={() => setLayoutMode('card')}>卡片</button>
-        <button type="button" data-active={layoutMode === 'free' || undefined} aria-pressed={layoutMode === 'free'}
-          title="可以单独移动、调宽题干/选项等部件" onClick={() => setLayoutMode('free')}>自由</button>
-      </div>}
+      <div className={styles.headerLead}>
+        <span className={styles.heading}><IconPhoto size={18} aria-hidden="true" />主题底图</span>
+        {layout && <div className={styles.modeSwitch} role="group" aria-label="布局模式">
+          <button type="button" data-active={layoutMode === 'card' || undefined} aria-pressed={layoutMode === 'card'}
+            title="整题移动、整题调宽" onClick={() => setLayoutMode('card')}>卡片</button>
+          <button type="button" data-active={layoutMode === 'free' || undefined} aria-pressed={layoutMode === 'free'}
+            title="可以单独移动、调宽题干/选项等部件" onClick={() => setLayoutMode('free')}>自由</button>
+        </div>}
+      </div>
       <div className={styles.actions}>
         <label className={styles.upload} data-disabled={uploading || undefined}
           title={layout ? '替换主题底图' : '添加主题底图'}>
@@ -578,7 +580,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           {selection && styledPlacement ? (
             <>
               <div className={styles.formatField}>
-                <span>当前</span>
+                <span>作用于</span>
                 <strong className={styles.styleTarget}>{targetLabel}</strong>
               </div>
               {targetParts.length > 0 ? (

@@ -329,47 +329,49 @@
   border-color: #278997;
 }
 
+/* 宽度把手：贴在左右竖线上的**小矩形**，不再是两块大按钮。
+   按钮本身留 20×30 的命中区，可见的只有中间 8×18 的小条。 */
 .widthGrip {
   position: absolute;
-  inset-inline-end: -29px;
+  inset-inline-end: -10px;
   inset-block-start: 50%;
   transform: translateY(-50%);
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 32px;
+  width: 20px;
+  height: 30px;
   border: 0;
   padding: 0;
   background: transparent;
-  color: #246779;
   cursor: ew-resize;
   pointer-events: auto;
   touch-action: none;
 }
 
-/* 左侧把手：与右侧同一套外观，只是贴到左边缘。 */
-.widthGripLeft {
-  inset-inline-end: auto;
-  inset-inline-start: -29px;
+.widthGrip::before {
+  content: '';
+  width: 8px;
+  height: 18px;
+  border: 1px solid #8fb2c8;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(19 59 76 / 18%);
 }
 
-.widthGrip > svg {
-  box-sizing: content-box;
-  padding: 3px;
-  border: 1px solid #b2cbd2;
-  border-radius: 6px;
-  background: #f7fbfc;
-  box-shadow: 0 1px 3px rgb(19 59 76 / 16%);
-}
-
-.widthGrip:hover > svg,
-.widthGrip:focus-visible > svg {
+.widthGrip:hover::before,
+.widthGrip:focus-visible::before {
   border-color: #278997;
   background: #e9f5f7;
 }
 
 .selectionOutline[data-theme-outline-moving] .widthGrip {
   pointer-events: none;
+}
+
+/* 左侧把手：同一套外观，贴到左边缘。 */
+.widthGripLeft {
+  inset-inline-end: auto;
+  inset-inline-start: -10px;
 }
 
 .partGrip:active {

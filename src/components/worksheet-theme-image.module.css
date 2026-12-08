@@ -8,12 +8,21 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px 12px 40px;
+  padding: 10px 12px;
   min-height: 280px;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid #d5e0ea;
   border-radius: 9px;
   background: radial-gradient(circle, #c2d1df 1px, transparent 1px) 0 0 / 16px 16px, #edf3f7;
+}
+
+/* 自由平移层：translate 由拖拽更新，不受容器滚动范围限制。 */
+.panLayer {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* 编辑器把缩放控件与样式工具条放进画布顶端：左侧样式、右侧缩放，滚动时吸顶。

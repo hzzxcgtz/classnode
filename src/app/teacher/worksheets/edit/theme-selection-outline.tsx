@@ -1,7 +1,6 @@
 'use client';
 
 import { useContext, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { IconArrowsHorizontal } from '@tabler/icons-react';
 import { ThemeStageContext } from '@/components/worksheet-theme-parts';
 import { THEME_PART_WIDTH } from '../../../../../server/src/services/worksheet-theme-layout';
 import styles from './theme-layout-editor.module.css';
@@ -246,7 +245,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
         nudgeResize(side, event.key === 'ArrowLeft' ? -5 : 5);
-      }}><IconArrowsHorizontal size={13} stroke={1.9} aria-hidden="true" /></button>;
+      }} />;
   }
 
   return <div ref={outline} className={styles.selectionOutline}

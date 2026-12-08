@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconArrowDown, IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -602,7 +602,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       if (placing) return;
       const target = event.target as Element | null;
       if (!target) return;
-      if (target.closest('[data-theme-hover-action]')) return;
       if (!target.closest('[data-theme-stage]')) {
         setHoverQuestionId(null);
         return;
@@ -728,15 +727,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   </button>
                 </>
               ) : <p className={styles.styleHint}>配图没有文字样式。</p>}
-              <button type="button" className={styles.formatAction} disabled={uploading}
-                aria-label="移回图下" title="移回图下（回到图下题目条）"
-                onClick={() => {
-                  const questionId = styledPlacement.questionId;
-                  onChange({ ...layout, placements: layout.placements.filter(item => item.questionId !== questionId) });
-                  setSelection(null);
-                }}>
-                <IconArrowDown size={15} aria-hidden="true" />
-              </button>
             </>
           ) : <p className={styles.styleHint}>选中底图上的题目或部件后，可调整文字颜色与字号。</p>}
         </div>

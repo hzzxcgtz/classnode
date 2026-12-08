@@ -296,19 +296,17 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
   }
 
   return <>
-    <div ref={hover} className={styles.hoverOutline} hidden
-      data-theme-hover-action={hoverQuestionId ? '' : undefined}>
-      <button type="button" className={styles.hoverUnplace}
+    <div ref={hover} className={styles.hoverOutline} hidden />
+    <div ref={outline} className={styles.selectionOutline}
+      data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
+      {selection && onUnplace && <button type="button" className={styles.unplaceButton}
         title="移回图下" aria-label="移回图下"
         onClick={event => {
           event.stopPropagation();
-          if (hoverQuestionId) onUnplace?.(hoverQuestionId);
+          onUnplace(selection.questionId);
         }}>
         <IconArrowDown size={12} aria-hidden="true" />
-      </button>
-    </div>
-    <div ref={outline} className={styles.selectionOutline}
-      data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
+      </button>}
       {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
       {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}
     </div>

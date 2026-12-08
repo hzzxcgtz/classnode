@@ -720,8 +720,8 @@ function WorksheetEditorBody() {
                           <strong>{taskTitle}</strong>
                           <span className={`worksheet-editor-theme-kind${task.node.data.themeLayout ? ' is-image' : ''}`}>
                             {task.node.data.themeLayout
-                              ? <IconPhoto size={12} aria-hidden="true" />
-                              : <IconList size={12} aria-hidden="true" />}
+                              ? <IconPhoto size={10} aria-hidden="true" />
+                              : <IconList size={10} aria-hidden="true" />}
                             {task.node.data.themeLayout ? '图文主题' : '普通主题'}
                           </span>
                         </span>

@@ -11762,17 +11762,18 @@ tr:hover td {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   width: fit-content;
-  margin-top: 2px;
-  padding: 1px 8px 1px 6px;
+  margin-top: 1px;
+  padding: 0 5px;
   border: 1px solid #e2e8f0;
   border-radius: 999px;
   background: #f8fafc;
   color: #64748b;
-  font-size: .68rem;
+  font-size: .6rem;
   font-weight: 600;
-  line-height: 1.7;
+  line-height: 1.6;
+  letter-spacing: .01em;
   white-space: nowrap;
 }
 

@@ -100,7 +100,7 @@ export function TaskCard({
       <header className="worksheet-editor-task-head">
         <span className="worksheet-editor-theme-index">主题 {index + 1}</span>
         <span className={`worksheet-editor-theme-kind${isImageTheme ? ' is-image' : ''}`}>
-          {isImageTheme ? <IconPhoto size={12} aria-hidden="true" /> : <IconList size={12} aria-hidden="true" />}
+          {isImageTheme ? <IconPhoto size={10} aria-hidden="true" /> : <IconList size={10} aria-hidden="true" />}
           {isImageTheme ? '图文主题' : '普通主题'}
         </span>
         {/*

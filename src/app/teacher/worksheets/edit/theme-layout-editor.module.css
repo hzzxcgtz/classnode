@@ -429,8 +429,8 @@
   position: absolute;
   z-index: 11;
   box-sizing: border-box;
-  border: 1px dashed rgb(52 123 171 / 45%);
-  border-radius: 6px;
+  border: 1px dashed rgb(176 138 132 / 45%);
+  border-radius: 8px;
   pointer-events: none;
 }
 

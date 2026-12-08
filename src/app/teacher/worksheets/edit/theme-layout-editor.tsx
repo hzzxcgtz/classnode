@@ -124,7 +124,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const dragRef = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const [selection, setSelection] = useState<ThemeSelection | null>(null);
-  const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number; dx?: number } | null>(null);
+  const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number; dx?: number; basePart?: ThemePartPosition } | null>(null);
   const [cardResizing, setCardResizing] = useState<{ questionId: string; width: number; dx?: number } | null>(null);
   const [groupLive, setGroupLive] = useState<{ questionId: string; base: Record<string, ThemePartPosition>; dx: number; dy: number } | null>(null);
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
@@ -518,23 +518,40 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   /** 拖宽度时的**预览**：与提交走同一套换算（宽度 + 左侧位移）。 */
   function withResizing(placement: ThemeQuestionPlacement) {
     if (!resizing) return placement;
-    const updated = withWidth(placement, resizing.part, resizing.width);
+    // 行内部件改宽前先按当前位置冻结成自由部件：否则 width% 会按容器（卡片）算，
+    // 一拖就把框撑得很大。冻结后 width% 才是相对它自己的基准宽度。
+    const base = resizing.basePart && !placement.parts?.[resizing.part]
+      ? { ...placement.parts, [resizing.part]: resizing.basePart }
+      : placement.parts;
+    const updated = withWidth({ ...placement, parts: base }, resizing.part, resizing.width);
     if (resizing.dx === undefined) return updated;
-    return withPartX(updated, resizing.part, (placement.parts?.[resizing.part]?.x ?? 0) + resizing.dx);
+    return withPartX(updated, resizing.part, (base?.[resizing.part]?.x ?? 0) + resizing.dx);
   }
 
   function resizePart(request: ThemeResizeRequest, commit: boolean) {
     if (!layout || !styledPlacement || !selectedPart) return;
+    // 预览期间部件已经被冻结成自由部件，基准位置要用第一次量到的，不能每帧重测。
+    const existing = styledPlacement.parts?.[selectedPart]
+      ?? (resizing && resizing.questionId === styledPlacement.questionId && resizing.part === selectedPart
+        ? resizing.basePart
+        : undefined);
+    const element = existing ? undefined : stageRef.current?.querySelector<HTMLElement>(
+      `[data-theme-part="${CSS.escape(selectedPart)}"][data-theme-owner="${CSS.escape(styledPlacement.questionId)}"]`);
+    const basePart = existing ?? (element ? measurePart(element, styledPlacement, selectedPart) : undefined);
     if (!commit) {
-      setResizing({ questionId: styledPlacement.questionId, part: selectedPart, width: request.widthPercent, dx: request.dx });
+      setResizing({ questionId: styledPlacement.questionId, part: selectedPart, width: request.widthPercent, dx: request.dx, basePart });
       return;
     }
     setResizing(null);
     const previous = styledPlacement.partStyles?.[selectedPart]?.widthPercent ?? THEME_PART_WIDTH.standard;
-    const currentX = styledPlacement.parts?.[selectedPart]?.x ?? 0;
+    const parts = basePart && !existing
+      ? { ...styledPlacement.parts, [selectedPart]: basePart }
+      : styledPlacement.parts;
+    const currentX = parts?.[selectedPart]?.x ?? 0;
     const nextX = request.dx ? currentX + request.dx : currentX;
     if (previous === request.widthPercent && nextX === currentX) return;
-    const widthUpdated = withWidth(styledPlacement, selectedPart, request.widthPercent);
+    const withBase = { ...styledPlacement, parts };
+    const widthUpdated = withWidth(withBase, selectedPart, request.widthPercent);
     const next = nextX !== currentX ? withPartX(widthUpdated, selectedPart, nextX) : widthUpdated;
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
   }

@@ -299,7 +299,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
     <div ref={hover} className={styles.hoverOutline} hidden />
     <div ref={outline} className={styles.selectionOutline}
       data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
-      {selection && onUnplace && <button type="button" className={styles.unplaceButton}
+      {selection && selection.part === undefined && onUnplace && <button type="button" className={styles.unplaceButton}
         title="移回图下" aria-label="移回图下"
         onClick={event => {
           event.stopPropagation();

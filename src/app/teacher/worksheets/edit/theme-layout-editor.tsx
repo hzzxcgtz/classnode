@@ -130,7 +130,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const dragRef = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const [selection, setSelection] = useState<ThemeSelection | null>(null);
-  const [styleScope, setStyleScope] = useState<string>();
   const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number; dx?: number } | null>(null);
   const [cardResizing, setCardResizing] = useState<{ questionId: string; width: number; dx?: number } | null>(null);
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
@@ -324,7 +323,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
     if (!drag.moved && drag.placement) {
-      setStyleScope(undefined);
       setSelection({ questionId: drag.id, part: drag.part });
     }
     drag.moved = true;
@@ -383,35 +381,33 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     ?? (layout?.placements.some(item => item.parts && Object.keys(item.parts).length > 0) ? 'free' : 'card');
   /** 只有自由摆放的部件有左边缘可钉（行内部件没有独立坐标）。 */
   const canResizeFromLeft = Boolean(selectedPart && styledPlacement?.parts?.[selectedPart]?.width !== undefined);
-  const activeNode = directQuestions.find(({ node }) => node.id === selection?.questionId)?.node;
-  const groups = new Map<string, string[]>();
-  if (selection && styledPlacement) {
-    for (const element of stageRef.current?.querySelectorAll<HTMLElement>('[data-theme-part][data-theme-owner]') ?? []) {
-      if (element.dataset.themeOwner !== selection.questionId || element.closest('[data-theme-drag-preview]')) continue;
-      const key = element.dataset.themePart;
-      if (!key || key === 'image') continue;
-      const group = styleGroup(key);
-      if (!groups.has(group)) groups.set(group, []);
-      groups.get(group)?.push(key);
-    }
-  }
-  const group = styleScope && groups.has(styleScope) ? styleScope
-    : selectedPart && groups.has(styleGroup(selectedPart)) ? styleGroup(selectedPart)
-    : groups.has('prompt') ? 'prompt' : groups.keys().next().value;
-  const targetParts = group ? groups.get(group) ?? [] : [];
+  // 选择即范围：选中整题 = 全部部件；选中某个部件 = 只改这个部件。
+  // 语义块收口后不再需要「设置范围」下拉（那个下拉在整题选中时默认落到题干，最容易误导）。
+  const targetParts = selection && styledPlacement
+    ? [...(stageRef.current?.querySelectorAll<HTMLElement>('[data-theme-part][data-theme-owner]') ?? [])]
+      .filter(element => element.dataset.themeOwner === selection.questionId
+        && !element.closest('[data-theme-drag-preview]'))
+      .map(element => element.dataset.themePart)
+      .filter((key): key is string => Boolean(key) && key !== 'image')
+      .filter((key, index, all) => all.indexOf(key) === index)
+      .filter(key => !selectedPart || key === selectedPart)
+    : [];
+  const targetLabel = selectedPart ? STYLE_GROUP_LABELS[styleGroup(selectedPart)] ?? selectedPart : '整题';
   const targetStyle = styledPlacement?.partStyles?.[targetParts[0]];
   const targetColor = styledPlacement?.partColors?.[targetParts[0]];
-  const sameColor = targetParts.every(key => styledPlacement?.partColors?.[key] === targetColor);
-  const sameSize = targetParts.every(key => styledPlacement?.partStyles?.[key]?.textSize === targetStyle?.textSize);
+  const sameColor = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partColors?.[key] === targetColor);
+  const sameSize = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.textSize === targetStyle?.textSize);
   const visibleColor = (sameColor ? targetColor : undefined) ?? styledPlacement?.color ?? themeContrastInk(layout?.contrast) ?? DEFAULT_THEME_INK;
-  const canResetStyle = targetParts.some(key => styledPlacement?.partColors?.[key] || styledPlacement?.partStyles?.[key]?.textSize);
+  const canResetStyle = targetParts.some(key => styledPlacement?.partColors?.[key] || styledPlacement?.partStyles?.[key]?.textSize)
+    || (!selectedPart && Boolean(styledPlacement?.color));
 
   function updateStyle(patch: { color?: string; textSize?: ThemePartStyle['textSize'] }) {
     if (!layout || !styledPlacement || !targetParts.length) return;
     const partColors = { ...styledPlacement.partColors };
     const partStyles = { ...styledPlacement.partStyles };
+    let baseColor = styledPlacement.color;
     for (const key of targetParts) {
-      if ('color' in patch) {
+      if ('color' in patch && selectedPart) {
         if (patch.color) partColors[key] = patch.color;
         else delete partColors[key];
       }
@@ -421,8 +417,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         else delete partStyles[key];
       }
     }
+    if ('color' in patch && !selectedPart) {
+      // 整题：改卡片基准墨色，并清掉各部件颜色例外，保证整题一致。
+      baseColor = patch.color;
+      for (const key of Object.keys(partColors)) delete partColors[key];
+    }
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? {
       ...item,
+      color: baseColor,
       partColors: Object.keys(partColors).length ? partColors : undefined,
       partStyles: Object.keys(partStyles).length ? partStyles : undefined,
     } : item) });
@@ -571,6 +573,53 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     </div>
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {layout && <>
+      <div className={styles.styleBar}>
+        <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
+          {selection && styledPlacement ? (
+            <>
+              <div className={styles.formatField}>
+                <span>当前</span>
+                <strong className={styles.styleTarget}>{targetLabel}</strong>
+              </div>
+              {targetParts.length > 0 ? (
+                <>
+                  <div className={styles.formatField} role="group" aria-label="文字颜色">
+                    <span>文字颜色</span>
+                    <div className={styles.inkSwatches}>
+                      {INK_PRESETS.map(({ name, color }) => <button key={color} type="button"
+                        className={styles.inkSwatch} style={{ backgroundColor: color, color: color === '#ffffff' || color === '#ffe2a1' ? '#142337' : '#ffffff' }}
+                        aria-label={name} aria-pressed={sameColor && visibleColor === color} title={name} disabled={uploading}
+                        onClick={() => updateStyle({ color })}>
+                        {sameColor && visibleColor === color && <IconCheck size={15} aria-hidden="true" />}
+                      </button>)}
+                      <label className={styles.customInk} title="自定义文字颜色" data-disabled={uploading || undefined}>
+                        <input type="color" value={visibleColor} aria-label="自定义底图文字颜色" disabled={uploading}
+                          onChange={event => updateStyle({ color: event.target.value })} />
+                        <IconPalette size={15} aria-hidden="true" />
+                        <span className={styles.customInkPreview} style={{ backgroundColor: visibleColor }} aria-hidden="true" />
+                      </label>
+                    </div>
+                  </div>
+                  <FontSizeField key={`${styledPlacement.questionId}:${selectedPart ?? 'whole'}`} size={targetStyle?.textSize}
+                    mixed={!sameSize} disabled={uploading} onChange={textSize => updateStyle({ textSize })} />
+                  <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
+                    onClick={() => updateStyle({ color: undefined, textSize: undefined })}>
+                    <IconRotate size={15} aria-hidden="true" />恢复样式
+                  </button>
+                </>
+              ) : <p className={styles.styleHint}>配图没有文字样式。</p>}
+            </>
+          ) : <p className={styles.styleHint}>选中底图上的题目或部件后，可调整文字颜色与字号。</p>}
+        </div>
+        <div className={styles.zoomControls} role="group" aria-label="画布缩放">
+          <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
+            disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>
+          <button type="button" className={styles.action} aria-label={`当前缩放 ${zoom}%，恢复适合窗口`}
+            title="恢复适合窗口（Ctrl/⌘ + 滚轮缩放）" onClick={() => setZoom(100)}>{zoom}%</button>
+          <button type="button" className={styles.action} aria-label="放大画布" title="放大画布"
+            disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
+        </div>
+      </div>
       <WorksheetQuestionList groups={[{ title: null, description: null, items: directQuestions.map(question => ({
         ...question, heading: `第 ${question.label} 题`,
       })), themeLayout: live ? { ...layout, placements: [
@@ -580,58 +629,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         item.questionId === cardResizing.questionId ? withCardResizing(item) : item) } : resizing ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom, onZoom: setZoom,
-          toolbar: <>
-            {targetParts.length > 0 && <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
-              <>
-                <label className={styles.formatField}>
-                  <span>设置范围</span>
-                  <span className={styles.formatSelect}>
-                    <select aria-label="设置范围" value={group} disabled={uploading} onChange={event => setStyleScope(event.target.value)}>
-                      {[...groups.keys()].map(key => <option key={key} value={key}>
-                        {key === 'pool' ? activeNode?.type === 'categorize' ? '待归类项' : '待选词' : STYLE_GROUP_LABELS[key] ?? key}
-                      </option>)}
-                    </select>
-                    <IconChevronDown size={14} aria-hidden="true" />
-                  </span>
-                </label>
-                <div className={styles.formatField} role="group" aria-label="文字颜色">
-                  <span>文字颜色</span>
-                  <div className={styles.inkSwatches}>
-                    {INK_PRESETS.map(({ name, color }) => <button key={color} type="button"
-                      className={styles.inkSwatch} style={{ backgroundColor: color, color: color === '#ffffff' || color === '#ffe2a1' ? '#142337' : '#ffffff' }}
-                      aria-label={name} aria-pressed={sameColor && visibleColor === color} title={name} disabled={uploading}
-                      onClick={() => updateStyle({ color })}>
-                      {sameColor && visibleColor === color && <IconCheck size={15} aria-hidden="true" />}
-                    </button>)}
-                    <label className={styles.customInk} title="自定义文字颜色" data-disabled={uploading || undefined}>
-                      <input type="color" value={visibleColor} aria-label="自定义底图文字颜色" disabled={uploading}
-                        onChange={event => updateStyle({ color: event.target.value })} />
-                      <IconPalette size={15} aria-hidden="true" />
-                      <span className={styles.customInkPreview} style={{ backgroundColor: visibleColor }} aria-hidden="true" />
-                    </label>
-                  </div>
-                </div>
-                <FontSizeField key={`${styledPlacement?.questionId}:${group}`} size={targetStyle?.textSize}
-                  mixed={!sameSize} disabled={uploading} onChange={textSize => updateStyle({ textSize })} />
-              </>
-              {selectedPart && <div className={styles.formatActions}>
-                {targetParts.length > 0 && <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
-                  onClick={() => updateStyle({ color: undefined, textSize: undefined })}>
-                  <IconRotate size={15} aria-hidden="true" />恢复样式
-                </button>}
-                {selectedPart && selection && <button type="button" className={styles.formatAction}
-                  onClick={() => setSelection({ questionId: selection.questionId })}>选中整题</button>}
-              </div>}
-            </div>}
-            <div className={styles.zoomControls} role="group" aria-label="画布缩放">
-              <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
-                disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>
-              <button type="button" className={styles.action} aria-label={`当前缩放 ${zoom}%，恢复适合窗口`}
-                title="恢复适合窗口（Ctrl/⌘ + 滚轮缩放）" onClick={() => setZoom(100)}>{zoom}%</button>
-              <button type="button" className={styles.action} aria-label="放大画布" title="放大画布"
-                disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
-            </div>
-          </>,
           selectionOutline: <ThemeSelectionOutline selection={styledPlacement ? selection : null}
             leftAnchored={canResizeFromLeft}
             width={selection?.part
@@ -658,8 +655,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               onKeyDown={event => { if (placement && gripMode) nudge(event, placement, movePart); }}
               onClick={event => {
                 if (suppressClick.current && event.detail !== 0) return;
-                setStyleScope(undefined);
-                setSelection({ questionId, part: freeMode && selected ? part : undefined });
+                  setSelection({ questionId, part: freeMode && selected ? part : undefined });
                 onSelect(questionId);
               }} />;
           },

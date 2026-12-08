@@ -485,6 +485,38 @@
   cursor: grabbing;
 }
 
+/* 样式栏：在画布**上方**，不再浮在底图上。 */
+.styleBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.styleBar .inkToolbar {
+  flex: 1 1 520px;
+  min-height: 0;
+  box-shadow: none;
+}
+
+.styleBar .zoomControls {
+  margin-inline-start: 0;
+  box-shadow: none;
+}
+
+.styleTarget {
+  color: #27445f;
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+.styleHint {
+  margin: 0;
+  color: #7c8fa3;
+  font-size: .78rem;
+  line-height: 1.4;
+}
+
 .inkToolbar {
   display: flex;
   flex-wrap: wrap;

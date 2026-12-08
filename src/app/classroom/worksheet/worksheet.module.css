@@ -3309,34 +3309,34 @@
    高度压到 ~48–56px；提示文字缩成一行小字，不再占一大块。
    ⚠️ 只作用于独立语音题，不碰填空里那个 inline 紧凑版。 */
 .voiceAnswer:not(.voiceAnswerCompact) {
-  gap: 6px;
-  margin: 4px 0;
+  gap: 4px;
+  margin: 2px 0;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceRecordRow {
   max-width: none;
-  gap: 8px;
+  gap: 6px;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceRecordRow .voiceRecordButton {
-  min-height: 48px;
-  padding: 8px 14px;
+  min-height: 42px;
+  padding: 6px 12px;
   max-width: none;
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceRecordButton strong {
-  font-size: .9rem;
+  font-size: .85rem;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceRecordButton > svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceModeButton {
-  min-height: 36px;
-  width: 36px;
+  min-height: 32px;
+  width: 32px;
   padding: 0;
 }
 
@@ -3352,35 +3352,35 @@
 
 .voiceAnswer:not(.voiceAnswerCompact) .player {
   max-width: none;
-  padding: 9px 12px;
-  gap: 10px;
-  border-radius: 12px;
+  padding: 6px 10px;
+  gap: 8px;
+  border-radius: 10px;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .player .play {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .player .play svg {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .player .trackHeader {
-  font-size: .78rem;
+  font-size: .74rem;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .player .trackHeader strong {
-  font-size: .82rem;
+  font-size: .78rem;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .player .trackHeader span {
-  font-size: .72rem;
+  font-size: .7rem;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .player .track input {
-  min-height: 24px;
+  min-height: 20px;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceActions {
@@ -3389,9 +3389,9 @@
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceActions .voiceAction {
-  min-height: 34px;
-  min-width: 34px;
-  padding: 5px 8px;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px 6px;
 }
 
 /* Input surfaces and icon actions have separate bounds. */

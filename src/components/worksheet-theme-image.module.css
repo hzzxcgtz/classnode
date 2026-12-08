@@ -45,8 +45,8 @@
 
 /* 可平移：点状空白与底图内容区显示抓手；题目/部件保持各自的光标。
    ⚠️ 只给底图 <img> 和画布，不要给整个 stage —— 题目卡是它的兄弟节点，给了会被继承。 */
-.workspace,
-.workspace [data-theme-stage] > img {
+/* 只有内容区是平移面：页面之外的点状画布不显示抓手，也不吃拖拽/滚轮。 */
+.workspace [data-theme-stage] {
   cursor: grab;
 }
 
@@ -55,8 +55,7 @@
   cursor: default;
 }
 
-.workspace[data-panning],
-.workspace[data-panning] [data-theme-stage] > img {
+.workspace[data-panning] [data-theme-stage] {
   cursor: grabbing;
   user-select: none;
 }

@@ -42,6 +42,8 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
       if (!event.deltaY) return;
       const target = event.target as Element | null;
       if (target?.closest?.('input, select, textarea, [data-theme-workspace-bar]')) return;
+      // 只对**内容区**缩放：点状画布（页面之外）不接管滚轮，滚轮照常滚页面。
+      if (!target?.closest?.('[data-theme-stage]')) return;
       const current = zoomRef.current;
       if (current === undefined) return;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
@@ -67,6 +69,8 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
     if (event.pointerType === 'touch') return;
     const target = event.target as Element | null;
     if (!target?.closest || target.closest(PAN_BLOCKER)) return;
+    // ★ 2026-12-08（教师）：只允许在**内容区**起手 —— 页面之外的点状画布不参与平移。
+    if (!target.closest('[data-theme-stage]')) return;
     // 不立刻捕获：先让「没移动的点击」保持原来的语义（点空白处取消选中）。
     panRef.current = {
       pointerId: event.pointerId, x: event.clientX, y: event.clientY,
@@ -114,7 +118,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
       onDoubleClick={event => {
         // 双击空白处把画布拉回正中（拖远了的救生门）。
         const target = event.target as Element | null;
-        if (target?.closest?.(PAN_BLOCKER)) return;
+        if (target?.closest?.(PAN_BLOCKER) || !target?.closest?.('[data-theme-stage]')) return;
         setPan({ x: 0, y: 0 });
       }}>
       {editorToolbar && <div className={styles.workspaceBar} data-theme-workspace-bar>{editorToolbar}</div>}

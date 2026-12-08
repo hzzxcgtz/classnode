@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconCheck, IconChevronDown, IconGripVertical, IconPalette, IconPhoto, IconPlus, IconRefresh, IconRotate, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconGripVertical, IconPalette, IconPhoto, IconPlus, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -612,7 +612,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                         onChange={event => updateStyle({ weight: (event.target.value || undefined) as ThemePartStyle['weight'] })}>
                         {!sameWeight && <option value="mixed" disabled>混合</option>}
                         <option value="">默认</option>
-                        <option value="normal">常规</option>
+                        {sameWeight && targetWeight === 'normal' && <option value="normal" hidden>常规</option>}
                         <option value="semibold">半粗</option>
                         <option value="bold">粗</option>
                       </select>
@@ -621,8 +621,10 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   </label>
                   <button type="button" className={styles.haloToggle} data-active={sameHalo && targetHalo || undefined}
                     aria-pressed={sameHalo && targetHalo} disabled={uploading}
-                    title="给文字加一圈描边，照片背景上更清楚"
-                    onClick={() => updateStyle({ halo: sameHalo && targetHalo ? undefined : true })}>描边</button>
+                    aria-label="描边" title="描边：给文字加一圈光晕，照片背景上更清楚"
+                    onClick={() => updateStyle({ halo: sameHalo && targetHalo ? undefined : true })}>
+                    <IconShadow size={16} aria-hidden="true" />
+                  </button>
                   <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
                     aria-label="恢复样式" title="恢复样式"
                     onClick={() => updateStyle({ color: undefined, textSize: undefined, weight: undefined, align: undefined, halo: undefined })}>

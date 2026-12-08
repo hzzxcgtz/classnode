@@ -546,16 +546,15 @@
 }
 
 .haloToggle {
-  min-height: 28px;
-  white-space: nowrap;
-  padding: 0 10px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border: 1px solid #d5e0ec;
   border-radius: 8px;
   background: #fff;
   color: #52677b;
-  font: inherit;
-  font-size: .72rem;
-  font-weight: 600;
   cursor: pointer;
 }
 

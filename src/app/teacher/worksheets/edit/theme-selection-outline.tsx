@@ -14,7 +14,9 @@ export interface ThemeSelection {
 const PART = '[data-theme-part][data-theme-owner]';
 const GRIP = '[data-theme-part-grip]';
 const HIT_PADDING = 5;
-const VISIBLE_CONTROL = 'img, svg, canvas, textarea, input:not([type="checkbox"]):not([type="radio"]), [data-theme-mark]';
+// 连线题的每一项有底色框，文字范围量不到框；把条目本身也算进内容范围，
+// 否则整题选框会贴着文字、把右侧的框漏在外面。
+const VISIBLE_CONTROL = 'img, svg, canvas, textarea, input:not([type="checkbox"]):not([type="radio"]), [data-theme-mark], [data-match-side]';
 
 function partContentRects(part: HTMLElement) {
   if (part.closest('[data-theme-moving-source]')) return [];

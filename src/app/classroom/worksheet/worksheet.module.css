@@ -4020,29 +4020,22 @@
   border-radius: 6px;
 }
 
+/* 选中态：钥匙实心、文字下划线。不依赖底图明暗，也不再把一枚小勾叠在钥匙角上。 */
 .questions [data-theme-stage] .optionSelected[data-theme-choice] .optionKey {
-  color: #255943;
-  background: #e3f1e9;
+  color: #fff;
+  background: #2f6b4f;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 22%);
 }
 
 .questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionKey {
-  color: #903f3a;
-  background: #faece9;
-  --choice-check-fill: #903f3a;
+  color: #fff;
+  background: #a34640;
 }
 
-.option[data-theme-choice] .optionKey > svg {
-  position: absolute;
-  inset-block-start: -3px;
-  inset-inline-end: -4px;
-  width: 14px;
-  height: 14px;
-  padding: 1px;
-  border: 1px solid #f7fbf8;
-  border-radius: 50%;
-  background: var(--choice-check-fill, #37684f);
-  color: #fff;
-  pointer-events: none;
+.questions [data-theme-stage] .optionSelected[data-theme-choice] .optionText {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 .option[data-theme-choice] .optionInput:focus-visible ~ .optionKey {

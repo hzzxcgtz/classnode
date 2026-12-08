@@ -113,7 +113,6 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
             )}
             <span className={styles.optionKey} data-theme-mark={compactChoice || undefined} aria-hidden={node.type === 'true-false' || undefined}>
               <span>{optionBadge(node.type, option.key)}</span>
-              {compactChoice && checked && <IconCheck size={14} stroke={2.8} aria-hidden="true" />}
             </span>
             {/* ★ 2026-09-29（教师）：「选择题那个红叉也改掉吧」⇒ 与填空**同一条规则**：
                 他选中而答错的那一项，**文字**改成暗红 + 删除线，不再在旁边画一枚红叉。

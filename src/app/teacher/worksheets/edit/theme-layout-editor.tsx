@@ -451,8 +451,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         item.questionId === resizing.questionId ? withWidth(item, resizing.part, resizing.width) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom,
           toolbar: <>
-            <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
-              {targetParts.length > 0 ? <>
+            {targetParts.length > 0 && <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
+              <>
                 <label className={styles.formatField}>
                   <span>设置范围</span>
                   <span className={styles.formatSelect}>
@@ -483,8 +483,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                 </div>
                 <FontSizeField key={`${styledPlacement?.questionId}:${group}`} size={targetStyle?.textSize}
                   mixed={!sameSize} disabled={uploading} onChange={textSize => updateStyle({ textSize })} />
-              </> : <span className={styles.hint}>选中题目后可以调整文字样式。</span>}
-              {(targetParts.length > 0 || selectedPart) && <div className={styles.formatActions}>
+              </>
+              {selectedPart && <div className={styles.formatActions}>
                 {targetParts.length > 0 && <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
                   onClick={() => updateStyle({ color: undefined, textSize: undefined })}>
                   <IconRotate size={15} aria-hidden="true" />恢复样式
@@ -492,7 +492,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                 {selectedPart && selection && <button type="button" className={styles.formatAction}
                   onClick={() => setSelection({ questionId: selection.questionId })}>选中整题</button>}
               </div>}
-            </div>
+            </div>}
             <div className={styles.zoomControls} role="group" aria-label="画布缩放">
               <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
                 disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>

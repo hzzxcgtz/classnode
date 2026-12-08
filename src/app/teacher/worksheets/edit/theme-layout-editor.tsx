@@ -346,7 +346,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
     if (!drag.moved && drag.placement) {
-      setSelection({ questionId: drag.id, part: drag.part });
+      // 「所有选项」整组拖动时保持整组选中，不要在中途掉成单个选项。
+      setSelection(drag.group ? { questionId: drag.id, part: 'options' } : { questionId: drag.id, part: drag.part });
     }
     drag.moved = true;
     setTrayHover(overTray(event));

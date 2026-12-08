@@ -487,6 +487,112 @@
 }
 
 /* 样式栏：在画布**上方**的一条白色工具带（不再是一张浮卡 + 一张缩放卡）。 */
+/* 图下题目条：在样式栏下方、画布上方，胶囊点击进入点击放置。 */
+.pendingStrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px dashed #cfdce9;
+  border-radius: 9px;
+  background: #fbfdff;
+}
+
+.pendingTitle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #52677b;
+  font-size: .78rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.pendingTitle em {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e3edf6;
+  color: #4c6b88;
+  font-size: .66rem;
+  font-style: normal;
+}
+
+.pendingList {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.pendingChip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 240px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d5e0ec;
+  border-radius: 999px;
+  background: #fff;
+  color: #3f566d;
+  font: inherit;
+  font-size: .72rem;
+  cursor: pointer;
+}
+
+.pendingChip:hover:not(:disabled) {
+  border-color: #9fc0d8;
+  background: #f2f8fd;
+}
+
+.pendingChip[data-active] {
+  border-color: #7aa7cc;
+  background: #eaf4fb;
+}
+
+.pendingChip[data-unsupported] {
+  opacity: .55;
+  cursor: default;
+}
+
+.pendingIndex {
+  flex: none;
+  color: #527198;
+  font-weight: 700;
+}
+
+.pendingType {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #eef4fa;
+  color: #5a7a96;
+  font-size: .66rem;
+}
+
+.pendingText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pendingTag {
+  flex: none;
+  color: #9a7b5a;
+  font-size: .64rem;
+  font-style: normal;
+}
+
 .placeHint {
   display: flex;
   align-items: center;

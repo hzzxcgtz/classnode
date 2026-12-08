@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconArrowDown, IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
+import { editorQuestionTypeLabel } from './worksheet-editor-core';
 import { isThemeFontSize, isThemePlaceable, readThemeLayout, THEME_FONT_SIZE, THEME_PART_WIDTH, type ThemePartPosition, type ThemePartStyle, type ThemePoint, type ThemeQuestionPlacement, type WorksheetThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
 import { ThemeSelectionOutline, type ThemeSelection, type ThemeResizeRequest } from './theme-selection-outline';
 import styles from './theme-layout-editor.module.css';
@@ -106,7 +107,7 @@ function FontSizeField({ size, mixed, disabled, onChange }: {
   </div>;
 }
 
-export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove, placeRequest, onPlaceRequestHandled }: {
+export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove }: {
   node: WorksheetQuestionNode;
   questions: readonly EditorQuestion[];
   activeQuestionId: string | null;
@@ -114,9 +115,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   onSelect: (questionId: string) => void;
   moveTargets: readonly { id: string; label: string }[];
   onMove: (questionId: string, targetId: string) => void;
-  /** 左栏「放到图上」发起的一次点击放置请求。 */
-  placeRequest?: { questionId: string } | null;
-  onPlaceRequestHandled?: () => void;
 }) {
   const layout = readThemeLayout(node);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -397,19 +395,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   const childIds = new Set(Array.isArray(node.children) ? node.children.map(child => child?.id) : []);
   const directQuestions = questions.filter(question => childIds.has(question.node.id));
+  const unplaced = directQuestions.filter(question => !placements.has(question.node.id));
   const activeQuestion = directQuestions.find(question => question.node.id === activeQuestionId);
-
-  // 左栏点了「放到图上」：进入点击放置模式，等老师在底图上点一下。
-  useEffect(() => {
-    if (!placeRequest) return;
-    const target = directQuestions.find(question => question.node.id === placeRequest.questionId);
-    if (!layout || !target || !isThemePlaceable(target.node.type)) {
-      onPlaceRequestHandled?.();
-      return;
-    }
-    setPlacing(placeRequest.questionId);
-    onPlaceRequestHandled?.();
-  }, [placeRequest, layout, directQuestions, onPlaceRequestHandled]);
 
   useEffect(() => {
     if (!placing) return;
@@ -725,6 +712,15 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   </button>
                 </>
               ) : <p className={styles.styleHint}>配图没有文字样式。</p>}
+              <button type="button" className={styles.formatAction} disabled={uploading}
+                aria-label="移回图下" title="移回图下（回到图下题目条）"
+                onClick={() => {
+                  const questionId = styledPlacement.questionId;
+                  onChange({ ...layout, placements: layout.placements.filter(item => item.questionId !== questionId) });
+                  setSelection(null);
+                }}>
+                <IconArrowDown size={15} aria-hidden="true" />
+              </button>
             </>
           ) : <p className={styles.styleHint}>选中底图上的题目或部件后，可调整文字颜色与字号。</p>}
         </div>
@@ -741,6 +737,33 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         <span>点击底图放置「第 {directQuestions.find(question => question.node.id === placing)?.label ?? ''} 题」</span>
         <button type="button" onClick={() => setPlacing(null)}>取消</button>
       </div>}
+      {unplaced.length > 0 && (
+        <div className={styles.pendingStrip}>
+          <span className={styles.pendingTitle}>图下题目 <em>{unplaced.length}</em></span>
+          <div className={styles.pendingList}>
+            {unplaced.map(({ node: question, label }) => {
+              const placeable = isThemePlaceable(question.type);
+              return (
+                <button key={question.id} type="button" className={styles.pendingChip}
+                  disabled={uploading || !placeable}
+                  data-active={placing === question.id || undefined}
+                  data-unsupported={!placeable || undefined}
+                  title={placeable ? '放到图上：点击后在底图上选位置' : '该题型不支持上图'}
+                  onClick={() => {
+                    if (!placeable) return;
+                    setPlacing(question.id);
+                    onSelect(question.id);
+                  }}>
+                  <span className={styles.pendingIndex}>{label}</span>
+                  <span className={styles.pendingType}>{editorQuestionTypeLabel(question)}</span>
+                  <span className={styles.pendingText}>{question.prompt.trim() || '未填写题干'}</span>
+                  {!placeable && <em className={styles.pendingTag}>不支持</em>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <WorksheetQuestionList groups={[{ title: null, description: null, items: directQuestions.map(question => ({
         ...question, heading: `第 ${question.label} 题`,
       })), themeLayout: live ? { ...layout, placements: [

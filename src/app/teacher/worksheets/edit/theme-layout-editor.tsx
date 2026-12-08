@@ -804,17 +804,18 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                 // 点击阶梯：单项 → 所有选项 → 整题 → 取消；其他部件：部件 → 整题 → 取消。
                 const isOption = part.startsWith('option:');
                 let next: string | undefined | null = part;
-                if (selected) {
-                  if (isOption) {
-                    if (selection?.part === part) next = 'options';
-                    else if (selection?.part === 'options') next = undefined;
-                    else if (selection?.part === undefined) next = null;
-                    else next = part;
-                  } else {
-                    if (selection?.part === part) next = undefined;
-                    else if (selection?.part === undefined) next = null;
-                    else next = part;
-                  }
+                if (!selected) {
+                  // 反过来的阶梯：第一次点 = 整题。
+                  next = undefined;
+                } else if (isOption) {
+                  if (selection?.part === undefined) next = 'options';
+                  else if (selection?.part === 'options') next = part;
+                  else if (selection?.part === part) next = null;
+                  else next = part;
+                } else {
+                  if (selection?.part === undefined) next = part;
+                  else if (selection?.part === part) next = null;
+                  else next = part;
                 }
                 setSelection(next === null ? null : { questionId, part: next });
                 onSelect(questionId);

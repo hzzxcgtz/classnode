@@ -43,7 +43,20 @@
   pointer-events: auto;
 }
 
-.workspace[data-panning] {
+/* 可平移：点状空白与底图内容区显示抓手；题目/部件保持各自的光标。
+   ⚠️ 只给底图 <img> 和画布，不要给整个 stage —— 题目卡是它的兄弟节点，给了会被继承。 */
+.workspace,
+.workspace [data-theme-stage] > img {
+  cursor: grab;
+}
+
+/* 题目卡本身不是平移面（拖动它不会移动画布）⇒ 不要把抓手光标继承进去。 */
+.workspace [data-theme-question] {
+  cursor: default;
+}
+
+.workspace[data-panning],
+.workspace[data-panning] [data-theme-stage] > img {
   cursor: grabbing;
   user-select: none;
 }

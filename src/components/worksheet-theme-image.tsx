@@ -7,6 +7,11 @@ import type { WorksheetThemeLayout } from '../../server/src/services/worksheet-t
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import styles from './worksheet-theme-image.module.css';
 
+/** 平移时**不**接管的元素：题目卡、部件、输入控件、工具条。
+ *  其余（底图空白处、点状画布）都可以按住拖动 —— 教师说的「内容区域的空白位置」。 */
+const PAN_BLOCKER = 'input, select, textarea, button, a, label, [data-theme-workspace-bar], '
+  + '[data-theme-question], [data-theme-part], [data-theme-part-grip], [data-theme-resize-handle], [data-theme-drag-preview]';
+
 export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolbar, onEditorZoom, children }: {
   layout: WorksheetThemeLayout;
   stageRef?: Ref<HTMLDivElement>;
@@ -18,7 +23,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
-  const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null);
+  const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number; moved: boolean } | null>(null);
   const zoomRef = useRef(editorZoom);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [panning, setPanning] = useState(false);
@@ -61,18 +66,24 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
     // 触屏保留原生行为（单指拖动留给系统滚动），自定义抓手只服务鼠标/触控笔。
     if (event.pointerType === 'touch') return;
     const target = event.target as Element | null;
-    if (!target?.closest || target.closest('[data-theme-stage], input, select, textarea, button, a, label')) return;
+    if (!target?.closest || target.closest(PAN_BLOCKER)) return;
+    // 不立刻捕获：先让「没移动的点击」保持原来的语义（点空白处取消选中）。
     panRef.current = {
       pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-      originX: pan.x, originY: pan.y,
+      originX: pan.x, originY: pan.y, moved: false,
     };
-    setPanning(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function panMove(event: ReactPointerEvent<HTMLDivElement>) {
     const drag = panRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.moved) {
+      // 3px 以内仍算点击：超出才开始平移并接管指针（拖出画布也不丢事件）。
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 3) return;
+      drag.moved = true;
+      setPanning(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     setPan({ x: drag.originX + event.clientX - drag.x, y: drag.originY + event.clientY - drag.y });
   }
 
@@ -103,7 +114,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
       onDoubleClick={event => {
         // 双击空白处把画布拉回正中（拖远了的救生门）。
         const target = event.target as Element | null;
-        if (target?.closest?.('[data-theme-stage], input, select, textarea, button, a, label')) return;
+        if (target?.closest?.(PAN_BLOCKER)) return;
         setPan({ x: 0, y: 0 });
       }}>
       {editorToolbar && <div className={styles.workspaceBar} data-theme-workspace-bar>{editorToolbar}</div>}

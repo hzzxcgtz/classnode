@@ -16,7 +16,9 @@ type AudioDraft = Extract<AnswerDraft, { kind: 'audio' }>;
 type Clip = { blob: Blob; durationMs: number; preview: string };
 export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, localOnly, compact = false, inlineCanvas = false, promptLabel, onBusyChange }: { worksheetId?: string; questionId?: string; draft: AudioDraft; onChange: (draft: AudioDraft) => void; disabled: boolean; localOnly: boolean; compact?: boolean; inlineCanvas?: boolean; promptLabel?: string; onBusyChange?: (busy: boolean) => void }) {
   const instance = useId();
-  const previewRecording = localOnly && inlineCanvas;
+  // 教师预览（previewOnly）里也允许录音：只存在内存/blob，不上传、不提交。
+  // 之前只在画布内的语音槽上开了预览录音，普通语音题在预览里只剩一句「学生将在这里录音」。
+  const previewRecording = localOnly;
   const canRecord = !localOnly || previewRecording;
   const busyCallback = useRef(onBusyChange); busyCallback.current = onBusyChange;
   const [state, setState] = useState<RecordingState>('idle');

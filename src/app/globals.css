@@ -3936,6 +3936,88 @@ tr:hover td {
   color: #b91c1c;
 }
 
+/* 「还差 N 项」：草稿已经保存，但还没补全到能在课堂里使用。
+   ⚠️ 它与 `.worksheet-editor-status` 是**两件事**：状态说同步到哪了，这里说内容差什么。 */
+.worksheet-editor-issues {
+  position: relative;
+}
+
+.worksheet-editor-issues-toggle {
+  padding: 3px 8px;
+  border: 1px solid #ecd9c4;
+  border-radius: 6px;
+  background: #fdf6ec;
+  color: #9a5b20;
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.worksheet-editor-issues-toggle:hover {
+  background: #fbecd8;
+}
+
+.worksheet-editor-issues-popover {
+  position: absolute;
+  z-index: 30;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  width: min(22rem, 78vw);
+  padding: 10px 12px;
+  border: 1px solid #e3d5c4;
+  border-radius: 10px;
+  background: #fffdf9;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  color: #4a3a2a;
+  font-size: 0.8rem;
+}
+
+.worksheet-editor-issues-note {
+  margin: 0 0 8px;
+  color: #86674a;
+  line-height: 1.5;
+}
+
+.worksheet-editor-issues-popover ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.worksheet-editor-issues-popover li > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.worksheet-editor-issues-popover li > button:hover {
+  background: #f6ecdf;
+}
+
+.worksheet-editor-issues-popover em {
+  flex: 0 0 auto;
+  color: #9a5b20;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.worksheet-editor-issues-popover li[data-severity='warning'] em {
+  color: #8b7355;
+}
+
 .worksheet-editor-topbar-actions {
   display: flex;
   align-items: center;

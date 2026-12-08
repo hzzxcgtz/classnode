@@ -8,6 +8,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { WORKSHEET_GRADES, WORKSHEET_SUBJECTS, worksheetCurriculumError } from '@/lib/worksheet-curriculum';
+import type { WorksheetIssue } from './worksheet-issues';
 import { useSearchParams } from 'next/navigation';
 import { TeacherEmptyState, TeacherLoadingState, Toast, useTeacherConfirm } from '@/lib/components';
 import type { AgentSummary, PlatformTokenSummary, WorksheetQuestionNode, WorksheetSettings } from '@/lib/types';
@@ -110,6 +111,8 @@ function WorksheetEditorBody() {
     return () => observer.disconnect();
   }, [editor.loading, editor.loadError]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const issuesRef = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   /**
    * 加题弹窗现在要知道**加到哪儿**（★ 2026-09-25）：
@@ -130,7 +133,7 @@ function WorksheetEditorBody() {
   const syncFailed = editor.dirty && saveStatus.kind === 'error';
   const syncBlocked = editor.dirty && saveStatus.kind === 'blocked';
   const statusLabel = saveStatus.kind === 'saving' ? '正在同步…'
-    : !editor.dirty ? worksheetId ? '已同步' : '新学习单'
+    : !editor.dirty ? (worksheetId ? (editor.issues.length > 0 ? '草稿已保存' : '已同步') : '新学习单')
     : localWriteFailed ? '本机保存失败'
     : syncFailed || syncBlocked ? '已存本机'
     : '等待同步…';
@@ -215,6 +218,48 @@ function WorksheetEditorBody() {
     setPromptFocusId(questionId);
     dismissToast();
   }
+
+  /**
+   * 返回列表前提醒未完成项（★ 2026-12-08）。草稿已经保存，所以**不拦死** ——
+   * 只确认一次「你知道还差东西」；不做焦点拦截、不逐字段弹窗。
+   */
+  async function leaveEditor() {
+    if (editor.issues.length > 0) {
+      const leave = await askConfirmation({
+        title: '还有未完成项',
+        message: `还有 ${editor.issues.length} 项待补全，草稿已经保存。仍要返回学习单列表吗？`,
+        confirmLabel: '仍要返回',
+      });
+      if (!leave) return;
+    }
+    editor.goBack();
+  }
+
+  /** 「还差 N 项」清单里的跳转：能定位到题就定位到题，能开设置就开设置。 */
+  function jumpToIssue(issue: WorksheetIssue) {
+    if (issue.field === 'title') {
+      document.querySelector<HTMLInputElement>('.worksheet-editor-title')?.focus();
+      return;
+    }
+    if (issue.field === 'curriculum') {
+      setSettingsOpen(true);
+      return;
+    }
+    if (issue.questionId) {
+      goToQuestionPrompt(issue.questionId);
+      return;
+    }
+    document.querySelector<HTMLButtonElement>('.worksheet-editor-add')?.focus();
+  }
+
+  useEffect(() => {
+    if (!issuesOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !issuesRef.current?.contains(event.target)) setIssuesOpen(false);
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [issuesOpen]);
 
   useEffect(() => {
     if (!promptFocusId || openId !== promptFocusId) return;
@@ -507,7 +552,7 @@ function WorksheetEditorBody() {
     <div className="worksheet-editor">
       <header className="worksheet-editor-header" ref={headerRef}>
         <div className="worksheet-editor-topbar">
-          <button type="button" className="worksheet-editor-back" onClick={editor.goBack} aria-label="返回学习单列表">←</button>
+          <button type="button" className="worksheet-editor-back" onClick={() => void leaveEditor()} aria-label="返回学习单列表">←</button>
           <div className="worksheet-editor-heading">
             <span className="worksheet-editor-breadcrumb">学习单 / {editor.worksheetId ? '编辑' : '新建'}</span>
             <input
@@ -529,10 +574,10 @@ function WorksheetEditorBody() {
                 <button type="button" className="worksheet-editor-sync-action" title={saveStatus.message}
                   onClick={() => {
                     if (saveStatus.promptQuestionId) goToQuestionPrompt(saveStatus.promptQuestionId);
-                    else if (worksheetCurriculumError(editor.settings)) setSettingsOpen(true);
+                    else if (editor.issues.length > 0) setIssuesOpen(true);
                     else if (saveStatus.message) notify(saveStatus.message, 'error');
                   }}>
-                  {saveStatus.promptQuestionId ? '前往填写' : '查看原因'}
+                  {saveStatus.promptQuestionId ? '前往填写' : editor.issues.length > 0 ? '查看清单' : '查看原因'}
                 </button>
               )}
               {syncFailed && (
@@ -540,6 +585,29 @@ function WorksheetEditorBody() {
                   onClick={() => void editor.retrySync(true)}>重试同步</button>
               )}
             </div>
+            {editor.issues.length > 0 && (
+              <div className="worksheet-editor-issues" ref={issuesRef}>
+                <button type="button" className="worksheet-editor-issues-toggle" aria-expanded={issuesOpen}
+                  title="草稿已保存；补全后就能在课堂里使用" onClick={() => setIssuesOpen(open => !open)}>
+                  {editor.issues.length} 项待补全
+                </button>
+                {issuesOpen && (
+                  <div className="worksheet-editor-issues-popover" role="dialog" aria-label="待补全项">
+                    <p className="worksheet-editor-issues-note">草稿已保存；补全后就能在课堂里使用。</p>
+                    <ul>
+                      {editor.issues.map(issue => (
+                        <li key={issue.key} data-severity={issue.severity}>
+                          <button type="button" onClick={() => { setIssuesOpen(false); jumpToIssue(issue); }}>
+                            <span>{issue.message}</span>
+                            <em>{issue.severity === 'blocking' ? '去补全' : '查看'}</em>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="worksheet-editor-topbar-actions">
@@ -551,6 +619,9 @@ function WorksheetEditorBody() {
                 <IconArrowForwardUp size={18} aria-hidden="true" />
               </button>
             </div>
+            <button type="button" className="btn btn-secondary" onClick={editor.saveNow}
+              disabled={!editor.dirty || saveStatus.kind === 'saving'}
+              title="立即同步（⌘S / Ctrl+S）">保存</button>
             <button type="button" className="btn btn-secondary" onClick={() => setSettingsOpen(true)}>设置</button>
             <button type="button" className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>预览</button>
           </div>

@@ -3,8 +3,7 @@ import type { FillLayout } from '@/lib/worksheet-fill-layout';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { worksheetCurriculumError } from '@/lib/worksheet-curriculum';
-import { flattenAnswerable } from '@/lib/worksheet-questions';
+import { collectWorksheetIssues, firstBlockingIssue } from './worksheet-issues';
 import { api } from '@/lib/api';
 import { HttpError } from '@/lib/http-error';
 // ★ 2026-09-26：新题的**默认分值**（1 / 0）—— 学习单级那两档不再参与判分之后，
@@ -16,15 +15,8 @@ import {
   createEmptyContent,
   createHistory,
   DEFAULT_SETTINGS,
-  describePoints,
   draftKeyFor,
-  findInvalidPoints,
-  findPartialPoints,
   findUncommittedPointInput,
-  usesAnswerSettingsSwitch,
-  objectiveAnswerReady,
-  POINTS_FULL_MIN,
-  POINTS_MAX,
   type QuestionType,
   type RejectedPointInput,
   isDirtyAgainst,
@@ -163,6 +155,11 @@ export function useWorksheetEditor({ id, onNotice }: {
     [content, rejectedPoints],
   );
   const dirty = !loading && !loadError && (isDirtyAgainst(baselines, payload) || hasRejectedPoints);
+  /** 每次编辑都重算的「还差什么」清单。保存只拿 blocking 那几条做闸。 */
+  const issues = useMemo(
+    () => collectWorksheetIssues({ ...history.present, rejectedPoints }),
+    [history.present, rejectedPoints],
+  );
   const currentRef = useRef({ fields: history.present, payload, rejectedPoints, hasRejectedPoints, dirty });
   const lastAttemptRef = useRef<{
     id: string | null;
@@ -311,38 +308,10 @@ export function useWorksheetEditor({ id, onNotice }: {
       setSaveStatus({ kind: 'blocked', message, promptQuestionId });
       if (manual) callbacksRef.current.onNotice({ message, type: 'error', promptQuestionId });
     };
-    const curriculumError = worksheetCurriculumError(next.settings);
-    if (curriculumError) return blocked(curriculumError);
-    const questions = flattenAnswerable(next.content.nodes);
-    const missingPrompt = questions.find(({ node }) => !node.prompt.trim());
-    if (missingPrompt) {
-      return blocked(`第 ${missingPrompt.label} 题的任务描述不能为空。`, missingPrompt.node.id);
-    }
-    // 优先提示当前输入，其次检查已记录的分值与缺失字段。
-    const uncommitted = findUncommittedPointInput(next.content, pointInput);
-    if (uncommitted.length > 0) {
-      const message = `${describePoints(uncommitted)}分值无效。请填写整数：完全正确 ${POINTS_FULL_MIN}–${POINTS_MAX}，部分答对 0–${POINTS_MAX}；不自定义时请清空两项。`;
-      return blocked(message);
-    }
-    const invalid = findInvalidPoints(next.content);
-    if (invalid.length > 0) {
-      const message = `${describePoints(invalid)}分值超出范围。完全正确须为 ${POINTS_FULL_MIN}–${POINTS_MAX} 的整数，部分答对须为非负整数，且不能超过完全正确的分值。`;
-      return blocked(message);
-    }
-    const partial = findPartialPoints(next.content);
-    if (partial.length > 0) {
-      const numbers = partial.map((item) => item.heading).join('、');
-      const message = `${numbers} 的分值只填了一个框。请同时填写「完全正确」和「部分答对」，或同时留空使用默认值。`;
-      return blocked(message);
-    }
-    const missingAnswers = questions.filter(({ node }) =>
-      usesAnswerSettingsSwitch(node) && node.data.choiceAnswerEnabled === true && !objectiveAnswerReady(node)
-    );
-    if (missingAnswers.length > 0) {
-      const headings = missingAnswers.map(({ heading }) => heading).join('、');
-      const message = `${headings} 已开启「设置答案」，请设置正确答案。`;
-      return blocked(message);
-    }
+    const blocking = firstBlockingIssue(collectWorksheetIssues({
+      ...currentRef.current.fields, rejectedPoints: pointInput,
+    }));
+    if (blocking) return blocked(blocking.message, blocking.questionId);
     savingRef.current = true;
     setSaveStatus({ kind: 'saving' });
     try {
@@ -358,6 +327,7 @@ export function useWorksheetEditor({ id, onNotice }: {
       if (!mountedRef.current || loadedIdRef.current !== currentId) return;
       setBaselines(baseline);
       setSaveStatus({ kind: 'saved' });
+      if (manual) callbacksRef.current.onNotice({ message: '已保存', type: 'success' });
       if (!currentId) {
         worksheetIdRef.current = saved.id;
         loadedIdRef.current = saved.id;
@@ -569,10 +539,10 @@ export function useWorksheetEditor({ id, onNotice }: {
     undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     loading, loadError, retryLoad,
     dirty,
-    saveStatus, localWriteFailed,
+    saveStatus, localWriteFailed, issues,
     usage,
     addQuestion, addTask, updateAutoGrade, updateTolerance, reorderQuestion, updatePrompt, updateData, appendEvaluationImages, updatePoints, updateInputMode, setPointsInput, moveQuestion, moveQuestionToTheme, removeQuestion,
     rejectedPoints,
-    retrySync: save, goBack, ensureUsage,
+    retrySync: save, saveNow: () => { void save(true); }, goBack, ensureUsage,
   };
 }

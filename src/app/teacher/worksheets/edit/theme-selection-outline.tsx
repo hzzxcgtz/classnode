@@ -98,7 +98,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
   leftAnchored?: boolean;
   /** 整题卡片以中心为锚：缩放时左右两边同时走，dx 是中心的位移（stage 比例）。 */
   centerAnchored?: boolean;
-  /** 悬停的整题：画一圈淡虚线预选框，右上角给一个小的「移回图下」按钮。 */
+  /** 悬停的整题：画一圈淡虚线预选框，右上角给一个小的「移至图外」按钮。 */
   hoverQuestionId?: string | null;
   onUnplace?: (questionId: string) => void;
   onResize: (request: ThemeResizeRequest, commit: boolean) => void;
@@ -300,7 +300,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
     <div ref={outline} className={styles.selectionOutline}
       data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
       {selection && selection.part === undefined && onUnplace && <button type="button" className={styles.unplaceButton}
-        title="移回图下" aria-label="移回图下"
+        title="移至图外" aria-label="移至图外"
         onClick={event => {
           event.stopPropagation();
           onUnplace(selection.questionId);

@@ -826,7 +826,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         }} />
       {unplaced.length > 0 && (
         <div className={styles.pendingStrip}>
-          <span className={styles.pendingTitle}>图下题目 <em>{unplaced.length}</em></span>
+          <span className={styles.pendingTitle}>图外题目 <em>{unplaced.length}</em></span>
           <div className={styles.pendingList}>
             {unplaced.map(({ node: question, label }) => {
               const placeable = isThemePlaceable(question.type);
@@ -835,7 +835,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   disabled={uploading || !placeable}
                   data-active={placing === question.id || undefined}
                   data-unsupported={!placeable || undefined}
-                  title={placeable ? '放到图上：点击后在底图上选位置' : '该题型不支持上图'}
+                  title={placeable ? '移至图上：点击后在底图上选位置' : '该题型不能移至图上'}
                   onClick={() => {
                     if (!placeable) return;
                     setPlacing(question.id);

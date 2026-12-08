@@ -6877,8 +6877,8 @@ tr:hover td {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px;
+  gap: 4px;
+  padding: 3px 2px;
   border: 0;
   background: transparent;
   color: #475569;
@@ -6889,9 +6889,9 @@ tr:hover td {
 
 .worksheet-editor-outline-number {
   flex: 0 0 auto;
-  width: 20px;
+  width: 16px;
   color: #64748b;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-align: center;
 }
@@ -6933,7 +6933,7 @@ tr:hover td {
 
 .worksheet-editor-outline-drag {
   flex: 0 0 auto;
-  width: 26px;
+  width: 22px;
   height: 26px;
   padding: 0;
   border: 0;

@@ -20,6 +20,8 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
   // 之前只在画布内的语音槽上开了预览录音，普通语音题在预览里只剩一句「学生将在这里录音」。
   const previewRecording = localOnly;
   const canRecord = !localOnly || previewRecording;
+  // 主题编辑器/静态预览：控件禁用但把录音 UI 画出来，老师才能看到最终效果。
+  const staticPreview = disabled && localOnly && !inlineCanvas;
   const busyCallback = useRef(onBusyChange); busyCallback.current = onBusyChange;
   const [state, setState] = useState<RecordingState>('idle');
   const [supported, setSupported] = useState(false);
@@ -150,9 +152,9 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
       {recordingActions && <div className={styles.canvasPlaybackActions}>{recordingActions}</div>}
     </div> : player}
     {!disabled && (!supported || !canRecord) && <p className={styles.voiceNote} title={localOnly ? '学生将在这里录音、试听后提交。' : '请通过 HTTPS 打开课堂，并允许麦克风。'}>{compact ? localOnly ? '语音作答' : '需开启 HTTPS 录音' : localOnly ? '学生将在这里录音、试听后提交。' : '语音作答需要通过 HTTPS 打开课堂，并使用支持录音的浏览器。请联系老师。'}</p>}
-    {!disabled && canRecord && (supported || hasAudio) && <>
+    {(staticPreview || (!disabled && canRecord && (supported || hasAudio))) && <>
       <div className={`${styles.voiceRecordRow} ${inlineCanvas ? styles.canvasVoiceButtons : ''}`} data-two-buttons={!hasAudio && !busy}>
-      {(!hasAudio || busy) && <button type="button" className={`${styles.voiceRecordButton} ${inlineCanvas ? styles.canvasVoiceMain : ''} ${state === 'recording' ? styles.voiceRecording : ''} ${cancelIntent ? styles.voiceCancel : ''}`} disabled={!supported || uploading || state === 'stopping'}
+      {(!hasAudio || busy) && <button type="button" className={`${styles.voiceRecordButton} ${inlineCanvas ? styles.canvasVoiceMain : ''} ${state === 'recording' ? styles.voiceRecording : ''} ${cancelIntent ? styles.voiceCancel : ''}`} disabled={!supported || uploading || state === 'stopping' || staticPreview}
         aria-label={customLabel ? `${customLabel}，${label}` : undefined} title={customLabel ? label : undefined}
         onPointerDown={event => { if (tapMode || !event.isPrimary || event.button !== 0) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); begin(event.pointerId, event.clientY); }}
         onPointerMove={event => { if (!tapMode) setCancelIntent(gesture.current?.move(event.pointerId, event.clientY) ?? false); }}
@@ -165,7 +167,7 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
         onClick={event => { if (tapMode) { if (state === 'recording') gesture.current?.release(null); else if (state === 'requesting') gesture.current?.cancel(); else begin(null); } else if (event.detail === 0 && state === 'idle') setTapMode(true); }}>
         <IconMicrophone size={24} stroke={1.7} aria-hidden="true" /><strong>{customLabel || label}</strong>{state === 'recording' && <time>{audioTime(seconds)}</time>}
       </button>}
-        {!hasAudio && !busy && <button type="button" className={`${styles.voiceModeButton} ${inlineCanvas ? styles.canvasVoiceSwitch : ''}`} aria-label={tapMode ? '改为按住录音' : '改为点按录音'} title={tapMode ? '改为按住录音' : '改为点按录音'} onClick={() => setTapMode(value => !value)} aria-pressed={tapMode}><IconHandClick size={18} aria-hidden="true" /></button>}
+        {!hasAudio && !busy && <button type="button" className={`${styles.voiceModeButton} ${inlineCanvas ? styles.canvasVoiceSwitch : ''}`} aria-label={tapMode ? '改为按住录音' : '改为点按录音'} title={tapMode ? '改为按住录音' : '改为点按录音'} disabled={staticPreview || undefined} onClick={() => setTapMode(value => !value)} aria-pressed={tapMode}><IconHandClick size={18} aria-hidden="true" /></button>}
       </div>
       <div className={styles.voiceActions}>
         {!inlineCanvas && recordingActions}
@@ -176,6 +178,6 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
       {!compact && !busy && !error && <p className={styles.voiceNote}>{hasAudio ? draft.url ? '听一听，准备好了就提交本题。' : '录音已保留，保存完成后即可提交。' : '最长 5 分钟，录好后可以试听。'}</p>}
     </>}
     {error && error !== '已取消录音' && <p className={styles.voiceError} role="status">{error}</p>}
-    {disabled && !hasAudio && <p className={styles.voiceNote}>暂无语音作答</p>}
+    {disabled && !hasAudio && !staticPreview && <p className={styles.voiceNote}>暂无语音作答</p>}
   </div>;
 }

@@ -46,7 +46,7 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const zero: ThemePoint = { x: 0, y: 0 };
 const STYLE_GROUP_LABELS: Record<string, string> = {
   prompt: '题干', image: '配图', answer: '作答区', pool: '待选词',
-  options: '选项组', order: '排序板', match: '连线板', zone: '归类板',
+  option: '选项', order: '排序板', match: '连线板', zone: '归类板',
 };
 
 const FONT_SIZES = [6, 7, 8, 9, 10, 10.5, 11, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72, 96, 120, 144];
@@ -392,7 +392,11 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       .filter((key, index, all) => all.indexOf(key) === index)
       .filter(key => !selectedPart || key === selectedPart)
     : [];
-  const targetLabel = selectedPart ? STYLE_GROUP_LABELS[styleGroup(selectedPart)] ?? selectedPart : '整题';
+  const targetLabel = selectedPart
+    ? selectedPart.startsWith('option:')
+      ? `选项 ${selectedPart.slice('option:'.length)}`
+      : STYLE_GROUP_LABELS[styleGroup(selectedPart)] ?? selectedPart
+    : '整题';
   const targetStyle = styledPlacement?.partStyles?.[targetParts[0]];
   const targetColor = styledPlacement?.partColors?.[targetParts[0]];
   const sameColor = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partColors?.[key] === targetColor);
@@ -645,10 +649,13 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             const placement = placements.get(questionId);
             const selected = selection?.questionId === questionId;
             // 卡片模式：所有部件上的抓手都只负责**整题**的拖动/选中。
+            // 自由模式：每个部件**直接**可选、可拖，不再先选整题再点第二次。
             const freeMode = layoutMode === 'free';
-            const selectedPart = freeMode && selected ? selection?.part : undefined;
-            const gripMode = !selected ? undefined : !selectedPart ? 'whole' : selectedPart === part ? 'part' : undefined;
-            const movePart = gripMode === 'part' ? part : undefined;
+            const selectedPart = selected ? selection?.part : undefined;
+            const gripMode = freeMode
+              ? (selectedPart === part ? 'part' : undefined)
+              : (!selected ? undefined : !selectedPart ? 'whole' : selectedPart === part ? 'part' : undefined);
+            const movePart = freeMode ? part : gripMode === 'part' ? part : undefined;
             return <button type="button" className={styles.partGrip} data-theme-part-grip data-selection={gripMode}
               disabled={uploading || !placement} aria-label={gripMode === 'whole' ? `整题已选中，选取${label}` : `选取${label}`}
               aria-pressed={Boolean(gripMode)}
@@ -657,7 +664,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               onKeyDown={event => { if (placement && gripMode) nudge(event, placement, movePart); }}
               onClick={event => {
                 if (suppressClick.current && event.detail !== 0) return;
-                  setSelection({ questionId, part: freeMode && selected ? part : undefined });
+                  setSelection({ questionId, part: freeMode ? part : undefined });
                 onSelect(questionId);
               }} />;
           },

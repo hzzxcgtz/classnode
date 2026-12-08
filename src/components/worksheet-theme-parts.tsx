@@ -67,8 +67,9 @@ export function ThemePart({ part, label, children, inline = false }: { part: str
   const color = theme.placement.partColors?.[part];
   const decoration = theme.placement.partStyles?.[part];
   const textSize = decoration?.textSize;
-  const size = typeof textSize === 'number' ? `${textSize}pt`
-    : textSize === 'small' ? '.875rem' : textSize === 'large' ? '1.25rem' : undefined;
+  const scale = 'var(--theme-render-scale, 1)';
+  const size = typeof textSize === 'number' ? `calc(${textSize}pt * ${scale})`
+    : textSize === 'small' ? `calc(.875rem * ${scale})` : textSize === 'large' ? `calc(1.25rem * ${scale})` : undefined;
   const widthPercent = decoration?.widthPercent;
   const weight = decoration?.weight;
   const align = decoration?.align;

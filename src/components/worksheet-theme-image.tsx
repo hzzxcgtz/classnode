@@ -185,6 +185,22 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
     if (typeof stageRef === 'function') stageRef(element);
     else if (stageRef) stageRef.current = element;
   }, [stageRef]);
+
+  /**
+   * 文字随底图宽度等比缩放：positions/宽度都是底图比例，字号却是 pt。
+   * 不缩放的话，预览/学生端一窄，字相对变大就会折行、错位。
+   */
+  useEffect(() => {
+    if (!stage) return;
+    const apply = () => {
+      const width = stage.clientWidth;
+      if (width > 0) stage.style.setProperty('--theme-render-scale', String(width / layout.width));
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [stage, layout.width]);
   const stageContent = <div ref={attachStage} className={styles.stage} data-theme-stage
     style={{ ...(editorZoom === undefined ? {
       // 学生端/预览：底图铺满学习单内容区，不再按 62vh 的宽度缩成一张小图。

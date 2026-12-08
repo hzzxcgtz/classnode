@@ -4181,6 +4181,24 @@
   filter: drop-shadow(0 0 1px rgb(255 255 255 / 85%));
 }
 
+/* 主题文字随底图宽度等比缩放（positions/宽度是比例，字号是 pt）。 */
+.questions [data-theme-stage] {
+  font-size: calc(1rem * var(--theme-render-scale, 1));
+}
+
+.questions [data-theme-stage] .prompt {
+  font-size: calc(0.938rem * var(--theme-render-scale, 1));
+}
+
+.questions [data-theme-stage] .option {
+  font-size: calc(1rem * var(--theme-render-scale, 1));
+}
+
+.questions [data-theme-stage] .optionKey {
+  width: calc(32px * var(--theme-render-scale, 1));
+  height: calc(32px * var(--theme-render-scale, 1));
+}
+
 .questions [data-theme-stage] [data-theme-text-size] :is(.prompt, .option, .optionKey, .optionText,
   .orderItem, .matchItem, .poolHead, .zoneHead, .dragChip, .choiceWord) {
   font-size: var(--theme-part-text-size);

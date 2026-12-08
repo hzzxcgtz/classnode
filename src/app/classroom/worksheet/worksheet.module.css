@@ -4133,7 +4133,7 @@
   border-radius: 8px;
   background: rgb(21 25 40 / 82%);
   color: #eef1f9;
-  --match-fill: rgb(21 25 40 / 82%);
+  --match-fill: #3b465c;
   box-shadow: 0 2px 8px rgb(2 5 16 / 22%);
   cursor: grab;
   transition: background-color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out;
@@ -4154,7 +4154,7 @@
 .questions [data-theme-stage] .matchItemSelected[data-match-side] {
   border-color: #e2b45c;
   background: rgb(45 38 28 / 82%);
-  --match-fill: rgb(45 38 28 / 82%);
+  --match-fill: #3a2f23;
   box-shadow: inset 0 0 0 1px rgb(226 180 92 / 38%), 0 2px 8px rgb(2 5 16 / 20%);
 }
 
@@ -4166,13 +4166,27 @@
   border-color: #e2b45c;
   border-style: dashed;
   background: rgb(45 38 28 / 72%);
-  --match-fill: rgb(45 38 28 / 72%);
+  --match-fill: #3a2f23;
 }
 
-/* 端口用回最早那版连线题的实现：条目边缘探出的小半圆（7×12）+ 6px 圆点。
-   这里不再重画端口，只覆盖主题的底色和圆点颜色，几何全交给基础样式。 */
+/* 端口用回最早那版连线题的实现：条目边缘探出的小半圆 + 6px 圆点。
+   ① 半圆往框内多伸 2px、底色改不透明 —— 否则卡片边框会从半圆中间透出一条竖线；
+   ② 初始颜色提亮：半圆用石板蓝、圆点用浅蓝灰，不再是原来那团深色。 */
+.questions [data-theme-stage] .matchHandle::before {
+  width: 9px;
+  background: var(--match-fill, #3b465c);
+}
+
+.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before {
+  border-radius: 0 7px 7px 0;
+}
+
+.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before {
+  border-radius: 7px 0 0 7px;
+}
+
 .questions [data-theme-stage] .matchHandle::after {
-  background: #8f9ab4;
+  background: #c3cfe3;
 }
 
 .questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::after {

@@ -1226,6 +1226,25 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
     assert.match(await rejected.text(), /主题底图或题目位置无效/);
   }
 
+  // 旧版逐项部件键（option:A / left:x / blank:x …）：丢弃这些条目，底图与其它部件保留。
+  const withLegacyParts = await writer.put(`/api/worksheets/${original.id}`, {
+    content: {
+      ...draft,
+      nodes: [{
+        ...theme,
+        data: { themeLayout: { ...themeLayout, placements: [{
+          ...placements[0],
+          partColors: { ...placements[0].partColors, 'left:legacy': '#ffffff' },
+          partStyles: { ...placements[0].partStyles, 'blank:legacy': { textSize: 12 } },
+          parts: { ...placements[0].parts, 'option:A': { x: 0.5, y: 0.5 } },
+        }] } },
+      }, { ...third, prompt: originalUrl }],
+    },
+  });
+  const legacyBody = await withLegacyParts.json() as { content?: { nodes?: Array<{ data?: { themeLayout?: unknown } }> } };
+  assert.equal(withLegacyParts.status, 200, JSON.stringify(legacyBody));
+  assert.deepEqual(legacyBody.content?.nodes?.[0]?.data?.themeLayout, themeLayout, '旧版逐项部件键应被丢弃，其余布局保留');
+
   // 不支持上图的题型（绘图 / 评价 / 图文题）：摆放被忽略，其余布局保留。
   const drawingNode = { id: 'd_unsupported', type: 'drawing', prompt: '画一画', inputMode: 'keyboard', data: {}, children: [] };
   const withUnsupported = await writer.put(`/api/worksheets/${original.id}`, {

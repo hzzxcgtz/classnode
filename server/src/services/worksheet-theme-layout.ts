@@ -83,12 +83,18 @@ export function isThemePlaceable(type: string): boolean {
 // 部件键按「语义块」收口：题干 / 配图 / 作答区 / 待选词 / 选项组 / 排序板 / 连线板 / 归类板。
 // 不再允许 option:A、order:0、left:xx、zone:xx、rating:xx、blank:xx 这种逐项定位。
 const PART_KEY = /^(?:prompt|image|answer|pool|options|order|match|zone)$/;
+
+// 旧版的逐项部件键（option:A / order:0 / left:x / right:x / zone:x / rating:x / blank:x /
+// comment / submit）不再支持。读取时**丢弃这些条目**而不是让整份布局失效 ——
+// 否则一张旧卡片就能把整块底图一起弄丢。新键仍严格校验，其余未知键仍拒绝。
+const LEGACY_PART_KEY = /^(?:(?:option|order|zone|left|right|rating|blank):|comment$|submit$)/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 function recordEntries(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const entries = Object.entries(value);
-  return entries.length <= 256 && entries.every(([key]) => PART_KEY.test(key)) ? entries : null;
+  // 旧版逐项键允许进入循环（循环里会丢弃它们）；其余未知键仍然拒绝。
+  return entries.length <= 256 && entries.every(([key]) => PART_KEY.test(key) || LEGACY_PART_KEY.test(key)) ? entries : null;
 }
 
 // Theme backgrounds are worksheet design assets uploaded by the teacher.
@@ -129,6 +135,7 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
       if (!entries) return null;
       const coordinates: Record<string, ThemePartPosition> = {};
       for (const [key, point] of entries) {
+        if (LEGACY_PART_KEY.test(key)) continue;
         if (!point || typeof point !== 'object' || !isCoordinate(point.x) || !isCoordinate(point.y)) return null;
         const position = { x: point.x, y: point.y } as ThemePartPosition;
         if ('width' in point) {
@@ -157,6 +164,7 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
       if (!entries) return null;
       const colors: Record<string, string> = {};
       for (const [key, value] of entries) {
+        if (LEGACY_PART_KEY.test(key)) continue;
         if (typeof value !== 'string' || !HEX_COLOR.test(value)) return null;
         colors[key] = value.toLowerCase();
       }
@@ -167,6 +175,7 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
       if (!entries) return null;
       const styles: Record<string, ThemePartStyle> = {};
       for (const [key, value] of entries) {
+        if (LEGACY_PART_KEY.test(key)) continue;
         if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
         const { textSize, imageOpacity, widthPercent } = value as Record<string, unknown>;
         if (textSize !== undefined && (key === 'image'

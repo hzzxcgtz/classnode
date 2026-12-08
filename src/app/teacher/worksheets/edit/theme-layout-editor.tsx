@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconTextOutline, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconPhotoUp, IconRefresh, IconRotate, IconTextOutline, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -130,7 +130,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
-  const [placing, setPlacing] = useState<string | null>(null);
   const [hoverQuestionId, setHoverQuestionId] = useState<string | null>(null);
 
   useEffect(() => () => { requestRef.current += 1; }, []);
@@ -212,6 +211,22 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       ...(stash.length ? { stash } : { stash: undefined }),
     });
     return true;
+  }
+
+  /** 一键移至图上：有 stash 原样还原；没有就放到一个空位（之后可直接拖）。 */
+  function moveToImage(questionId: string) {
+    if (!layout) return;
+    if (!restoreFromStash(questionId)) {
+      const slots = Array.from({ length: 25 }, (_, index) => ({
+        x: 0.18 + (index % 5) * 0.16,
+        y: 0.18 + Math.floor(index / 5) * 0.16,
+      }));
+      const point = slots.find(slot => !layout.placements.some(item =>
+        Math.abs(item.x - slot.x) < 0.09 && Math.abs(item.y - slot.y) < 0.09)) ?? { x: 0.5, y: 0.5 };
+      place({ questionId, x: clamp(point.x), y: clamp(point.y) });
+    }
+    setSelection({ questionId });
+    onSelect(questionId);
   }
 
   function placeGroup(questionId: string, parts: Record<string, ThemePartPosition>) {
@@ -425,12 +440,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const unplaced = directQuestions.filter(question => !placements.has(question.node.id));
   const activeQuestion = directQuestions.find(question => question.node.id === activeQuestionId);
 
-  useEffect(() => {
-    if (!placing) return;
-    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setPlacing(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [placing]);
 
   const selectedPart = selection?.part;
   const styledPlacement = selection ? placements.get(selection.questionId) : undefined;
@@ -642,7 +651,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   return <div className={styles.editor}
     onPointerOver={event => {
-      if (placing) return;
       const target = event.target as Element | null;
       if (!target) return;
       if (!target.closest('[data-theme-stage]')) {
@@ -655,22 +663,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       setHoverQuestionId(owner);
     }}
     onPointerLeave={() => setHoverQuestionId(null)}
-    onClickCapture={event => {
-      if (!placing) return;
-      const stage = stageRef.current;
-      const target = event.target as Element | null;
-      if (!stage || !target?.closest?.('[data-theme-stage]')) return;
-      const rect = stage.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const x = clamp((event.clientX - rect.left) / rect.width);
-      const y = clamp((event.clientY - rect.top) / rect.height);
-      place({ questionId: placing, x, y });
-      setSelection({ questionId: placing });
-      onSelect(placing);
-      setPlacing(null);
-    }}
     onClick={event => {
       if (event.target instanceof HTMLElement && event.target.closest('[data-theme-stage]')
         && !event.target.closest('[data-theme-part-grip], [data-theme-resize-handle]')) setSelection(null);
@@ -782,10 +774,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
         </div>
       </div>
-      {placing && <div className={styles.placeHint} role="status">
-        <span>点击底图放置「第 {directQuestions.find(question => question.node.id === placing)?.label ?? ''} 题」</span>
-        <button type="button" onClick={() => setPlacing(null)}>取消</button>
-      </div>}
       <WorksheetQuestionList groups={[{ title: null, description: null, items: directQuestions.map(question => ({
         ...question, heading: `第 ${question.label} 题`,
       })), themeLayout: live ? { ...layout, placements: [
@@ -797,7 +785,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom, onZoom: setZoom,
           selectionOutline: <ThemeSelectionOutline selection={styledPlacement ? selection : null}
-            hoverQuestionId={placing ? null : hoverQuestionId}
+            hoverQuestionId={hoverQuestionId}
             onUnplace={questionId => {
               unplace(questionId);
               setSelection(null);
@@ -858,32 +846,24 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               const placeable = isThemePlaceable(question.type);
               const stashed = (layout.stash ?? []).some(item => item.questionId === question.id);
               return (
-                <button key={question.id} type="button" className={styles.pendingChip}
-                  disabled={uploading || !placeable}
-                  data-active={placing === question.id || undefined}
-                  data-unsupported={!placeable || undefined}
-                  title={placeable ? (stashed ? '移至图上：恢复上次位置和样式' : '移至图上：点击后在底图上选位置') : '该题型不能移至图上'}
-                  onClick={() => {
-                    if (!placeable) return;
-                    if (restoreFromStash(question.id)) {
-                      setSelection({ questionId: question.id });
-                      onSelect(question.id);
-                      return;
-                    }
-                    setPlacing(question.id);
-                    onSelect(question.id);
-                  }}>
+                <div key={question.id} className={styles.pendingChip}
+                  data-unsupported={!placeable || undefined}>
                   <span className={styles.pendingIndex}>{label}</span>
                   <span className={styles.pendingType}>{editorQuestionTypeLabel(question)}</span>
                   <span className={styles.pendingText}>{question.prompt.trim() || '未填写题干'}</span>
-                  {!placeable && <em className={styles.pendingTag}>不支持</em>}
-                </button>
+                  {placeable ? (
+                    <button type="button" className={styles.pendingPlace}
+                      disabled={uploading}
+                      title={stashed ? '移至图上：恢复上次位置和样式' : '移至图上'}
+                      aria-label={`将第 ${label} 题移至图上`}
+                      onClick={() => moveToImage(question.id)}>
+                      <IconPhotoUp size={14} aria-hidden="true" />
+                    </button>
+                  ) : <em className={styles.pendingTag} title="该题型不能移至图上">不支持</em>}
+                </div>
               );
             })}
           </div>
-          {unplaced.some(({ node: question }) => isThemePlaceable(question.type)) && (
-            <span className={styles.pendingHint}>点击题目，再点底图放置</span>
-          )}
         </div>
       )}
     </>}

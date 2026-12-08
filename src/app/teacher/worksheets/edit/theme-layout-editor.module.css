@@ -526,9 +526,9 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #fbfdff;
+  border: 1px solid #e6edf4;
+  border-radius: 12px;
+  background: #fcfdff;
 }
 
 .pendingTitle {
@@ -566,47 +566,61 @@
   padding-bottom: 2px;
 }
 
-.pendingHint {
+.pendingPlace {
   flex: none;
-  color: #8a9aab;
-  font-size: .68rem;
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #eef5fb;
+  color: #3f6488;
+  cursor: pointer;
+  transition: background-color .15s ease-out, color .15s ease-out;
+}
+
+.pendingPlace:hover:not(:disabled) {
+  background: #dceaf7;
+  color: #274e73;
+}
+
+.pendingPlace:disabled {
+  opacity: .5;
+  cursor: default;
 }
 
 .pendingChip {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 240px;
-  min-height: 30px;
-  padding: 0 8px;
-  border: 1px solid #d5e0ec;
-  border-radius: 999px;
+  gap: 6px;
+  max-width: 280px;
+  min-height: 36px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
   background: #fff;
   color: #3f566d;
   font: inherit;
   font-size: .72rem;
-  cursor: pointer;
-}
-
-.pendingChip:hover:not(:disabled) {
-  border-color: #9fc0d8;
-  background: #f2f8fd;
-}
-
-.pendingChip[data-active] {
-  border-color: #7aa7cc;
-  background: #eaf4fb;
 }
 
 .pendingChip[data-unsupported] {
-  opacity: .55;
-  cursor: default;
+  opacity: .6;
 }
 
 .pendingIndex {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #eef4fa;
   color: #527198;
   font-weight: 700;
 }
@@ -632,30 +646,6 @@
   color: #9a7b5a;
   font-size: .64rem;
   font-style: normal;
-}
-
-.placeHint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid #b9d6ea;
-  border-radius: 9px;
-  background: #eef7fd;
-  color: #2f5b82;
-  font-size: .8rem;
-}
-
-.placeHint button {
-  border: 0;
-  background: transparent;
-  color: #2f5b82;
-  font: inherit;
-  font-size: .78rem;
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .moveSelect {

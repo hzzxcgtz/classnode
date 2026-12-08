@@ -26,6 +26,7 @@ import { ThemeLayoutEditor } from './theme-layout-editor';
 import { TaskCard } from './task-card';
 import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
 import { TASK_TYPE } from '@/lib/worksheet-questions';
+import { isThemePlaceable, readThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
 import { WorksheetPreviewModal } from './preview-modal';
 import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 import {
@@ -146,6 +147,7 @@ function WorksheetEditorBody() {
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<Set<string>>(() => new Set());
 
   const [pickerFor, setPickerFor] = useState<{ parentId: string | null } | null>(null);
+  const [placeRequest, setPlaceRequest] = useState<{ taskId: string; questionId: string } | null>(null);
 
   const { content, worksheetId, saveStatus, localWriteFailed } = editor;
   const syncFailed = editor.dirty && saveStatus.kind === 'error';
@@ -157,6 +159,15 @@ function WorksheetEditorBody() {
     : '等待同步…';
   // ★ 2026-09-25：页面只做**哑映射** —— 切段与题号在核心里（纯函数、有测试）。
   const blocks = editorRenderBlocks(content.nodes);
+
+  const unplaceThemeQuestion = useCallback((taskId: string, questionId: string) => {
+    const task = blocks.find(block => block.task?.node.id === taskId)?.task;
+    const current = task ? readThemeLayout(task.node) : null;
+    if (!task || !current) return;
+    editor.updateData(taskId, {
+      themeLayout: { ...current, placements: current.placements.filter(item => item.questionId !== questionId) },
+    });
+  }, [blocks, editor]);
 
   /**
    * 学习单级的**两档**（逐题留空的题继承的就是它们）—— 传给每张卡片当占位符。
@@ -692,6 +703,8 @@ function WorksheetEditorBody() {
               }
 
               const task = block.task;
+              const taskLayout = readThemeLayout(task.node);
+              const placedIds = new Set(taskLayout?.placements.map(item => item.questionId) ?? []);
               const taskActive = activeTaskId === task.node.id;
               const taskTitle = task.node.prompt.trim() || `主题 ${blockIndex + 1}`;
               const taskCollapsed = collapsedTaskIds.has(task.node.id);
@@ -747,6 +760,23 @@ function WorksheetEditorBody() {
                                   <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
                                 </span>
                               </button>
+                              {taskLayout && (isThemePlaceable(row.node.type) ? (
+                                <button type="button"
+                                  className={`worksheet-editor-outline-place${placedIds.has(row.node.id) ? ' is-placed' : ''}`}
+                                  title={placedIds.has(row.node.id) ? '移回图下' : '放到图上'}
+                                  onClick={event => {
+                                    event.stopPropagation();
+                                    if (placedIds.has(row.node.id)) unplaceThemeQuestion(task.node.id, row.node.id);
+                                    else {
+                                      selectQuestion(row.node.id, task.node.id);
+                                      setPlaceRequest({ taskId: task.node.id, questionId: row.node.id });
+                                    }
+                                  }}>
+                                  {placedIds.has(row.node.id) ? '下图' : '上图'}
+                                </button>
+                              ) : (
+                                <span className="worksheet-editor-outline-place-note">不支持上图</span>
+                              ))}
                               <button
                                 type="button"
                                 className="worksheet-editor-outline-drag"
@@ -803,6 +833,8 @@ function WorksheetEditorBody() {
                 activeQuestionId={activeQuestion?.node.id ?? null}
                 onChange={themeLayout => editor.updateData(activeBlock.task!.node.id, { themeLayout })}
                 onSelect={id => selectQuestion(id, activeBlock.task!.node.id)}
+                placeRequest={placeRequest?.taskId === activeBlock.task.node.id ? { questionId: placeRequest.questionId } : null}
+                onPlaceRequestHandled={() => setPlaceRequest(null)}
                 moveTargets={blocks.flatMap(({ task }) => task && task.node.id !== activeBlock.task!.node.id
                   ? [{ id: task.node.id, label: task.node.prompt.trim() || `主题 ${task.index + 1}` }] : [])}
                 onMove={(id, targetId) => {

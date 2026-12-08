@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconCheck, IconChevronDown, IconGripVertical, IconPalette, IconPhoto, IconPlus, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconShadow, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -9,7 +9,6 @@ import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { isThemeFontSize, isThemePlaceable, readThemeLayout, THEME_FONT_SIZE, THEME_PART_WIDTH, type ThemePartPosition, type ThemePartStyle, type ThemePoint, type ThemeQuestionPlacement, type WorksheetThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
 import { ThemeSelectionOutline, type ThemeSelection, type ThemeResizeRequest } from './theme-selection-outline';
-import { editorQuestionTypeLabel } from './worksheet-editor-core';
 import styles from './theme-layout-editor.module.css';
 
 interface EditorQuestion {
@@ -107,7 +106,7 @@ function FontSizeField({ size, mixed, disabled, onChange }: {
   </div>;
 }
 
-export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove }: {
+export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove, placeRequest, onPlaceRequestHandled }: {
   node: WorksheetQuestionNode;
   questions: readonly EditorQuestion[];
   activeQuestionId: string | null;
@@ -115,6 +114,9 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   onSelect: (questionId: string) => void;
   moveTargets: readonly { id: string; label: string }[];
   onMove: (questionId: string, targetId: string) => void;
+  /** 左栏「放到图上」发起的一次点击放置请求。 */
+  placeRequest?: { questionId: string } | null;
+  onPlaceRequestHandled?: () => void;
 }) {
   const layout = readThemeLayout(node);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -130,8 +132,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
-  const [trayOpen, setTrayOpen] = useState(true);
-  const [trayHover, setTrayHover] = useState(false);
+  const [placing, setPlacing] = useState<string | null>(null);
 
   useEffect(() => () => { requestRef.current += 1; }, []);
   useEffect(() => { currentNode.current = node; }, [node]);
@@ -194,28 +195,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     if (!old) return;
     onChange({ ...layout, placements: layout.placements.map(item => item.questionId === questionId
       ? { ...item, parts: { ...item.parts, ...parts } } : item) });
-  }
-
-  function unplace(questionId: string) {
-    if (!layout || !placements.has(questionId)) return;
-    onChange({ ...layout, placements: layout.placements.filter(item => item.questionId !== questionId) });
-  }
-
-  /** 拖到「图下题目」区域 = 移回图下（原来那条「更多 → 移回图下」的替代）。 */
-  function overTray(event: { clientX: number; clientY: number }) {
-    return Boolean((document.elementFromPoint(event.clientX, event.clientY) as Element | null)?.closest('[data-theme-tray]'));
-  }
-
-  function placeByButton(questionId: string) {
-    const target = directQuestions.find(question => question.node.id === questionId);
-    if (!target || !isThemePlaceable(target.node.type)) return;
-    const slots = Array.from({ length: 25 }, (_, index) => ({
-      x: 0.18 + (index % 5) * 0.16,
-      y: 0.18 + Math.floor(index / 5) * 0.16,
-    }));
-    const point = slots.find(slot => !layout?.placements.some(item =>
-      Math.abs(item.x - slot.x) < 0.07 && Math.abs(item.y - slot.y) < 0.07)) ?? { x: 0.5, y: 0.5 };
-    place({ questionId, x: clamp(point.x), y: clamp(point.y) });
   }
 
   function measurePart(source: HTMLElement | undefined, placement: ThemeQuestionPlacement, part: string): ThemePartPosition | undefined {
@@ -350,7 +329,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       setSelection(drag.group ? { questionId: drag.id, part: 'options' } : { questionId: drag.id, part: drag.part });
     }
     drag.moved = true;
-    setTrayHover(overTray(event));
     if (drag.group && drag.part) {
       const point = getPoint(event, drag);
       if (point) {
@@ -378,21 +356,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     dragRef.current = null;
     setLive(null);
     setGroupLive(null);
-    setTrayHover(false);
   }
 
   function end(event: PointerEvent<HTMLButtonElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    const dropOnTray = drag.moved && Boolean(drag.placement) && overTray(event);
     resetDrag();
     if (!drag.moved) return;
     suppressClick.current = true;
-    if (dropOnTray) {
-      unplace(drag.id);
-      setSelection(null);
-      return;
-    }
     const point = getPoint(event, drag);
     if (point && (drag.placement || point.inside)) {
       if (drag.group) {
@@ -426,8 +397,26 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   const childIds = new Set(Array.isArray(node.children) ? node.children.map(child => child?.id) : []);
   const directQuestions = questions.filter(question => childIds.has(question.node.id));
-  const unplaced = directQuestions.filter(question => !placements.has(question.node.id));
   const activeQuestion = directQuestions.find(question => question.node.id === activeQuestionId);
+
+  // 左栏点了「放到图上」：进入点击放置模式，等老师在底图上点一下。
+  useEffect(() => {
+    if (!placeRequest) return;
+    const target = directQuestions.find(question => question.node.id === placeRequest.questionId);
+    if (!layout || !target || !isThemePlaceable(target.node.type)) {
+      onPlaceRequestHandled?.();
+      return;
+    }
+    setPlacing(placeRequest.questionId);
+    onPlaceRequestHandled?.();
+  }, [placeRequest, layout, directQuestions, onPlaceRequestHandled]);
+
+  useEffect(() => {
+    if (!placing) return;
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setPlacing(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [placing]);
 
   const selectedPart = selection?.part;
   const styledPlacement = selection ? placements.get(selection.questionId) : undefined;
@@ -621,6 +610,22 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   }
 
   return <div className={styles.editor}
+    onClickCapture={event => {
+      if (!placing) return;
+      const stage = stageRef.current;
+      const target = event.target as Element | null;
+      if (!stage || !target?.closest?.('[data-theme-stage]')) return;
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const x = clamp((event.clientX - rect.left) / rect.width);
+      const y = clamp((event.clientY - rect.top) / rect.height);
+      place({ questionId: placing, x, y });
+      setSelection({ questionId: placing });
+      onSelect(placing);
+      setPlacing(null);
+    }}
     onClick={event => {
       if (event.target instanceof HTMLElement && event.target.closest('[data-theme-stage]')
         && !event.target.closest('[data-theme-part-grip], [data-theme-resize-handle]')) setSelection(null);
@@ -638,6 +643,16 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         <span className={styles.heading}><IconPhoto size={18} aria-hidden="true" />主题底图</span>
       </div>
       <div className={styles.actions}>
+        {activeQuestion && moveTargets.length > 0 && (
+          <select className={styles.moveSelect} value="" disabled={uploading}
+            aria-label={`将第 ${activeQuestion.label} 题移到其他主题`}
+            onChange={event => {
+              if (event.target.value) onMove(activeQuestion.node.id, event.target.value);
+            }}>
+            <option value="" disabled>移到其他主题</option>
+            {moveTargets.map(target => <option key={target.id} value={target.id}>{target.label}</option>)}
+          </select>
+        )}
         <label className={styles.upload} data-disabled={uploading || undefined}
           title={layout ? '替换主题底图' : '添加主题底图'}>
           {layout ? <IconRefresh size={15} aria-hidden="true" /> : <IconPhoto size={15} aria-hidden="true" />}
@@ -722,6 +737,10 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
         </div>
       </div>
+      {placing && <div className={styles.placeHint} role="status">
+        <span>点击底图放置「第 {directQuestions.find(question => question.node.id === placing)?.label ?? ''} 题」</span>
+        <button type="button" onClick={() => setPlacing(null)}>取消</button>
+      </div>}
       <WorksheetQuestionList groups={[{ title: null, description: null, items: directQuestions.map(question => ({
         ...question, heading: `第 ${question.label} 题`,
       })), themeLayout: live ? { ...layout, placements: [
@@ -779,50 +798,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               }} />;
           },
         }} />
-      <div className={styles.tray} data-open={trayOpen || undefined}
-        data-theme-tray data-drop={trayHover || undefined}>
-        <div className={styles.trayHeading}>
-          <button type="button" className={styles.trayToggle} aria-expanded={trayOpen}
-            title={trayOpen ? '收起图下题目' : '展开图下题目'} onClick={() => setTrayOpen(open => !open)}>
-            <IconChevronDown size={15} aria-hidden="true" />
-            <span className={styles.trayTitle}>图下题目{unplaced.length > 0 && <em>{unplaced.length}</em>}</span>
-          </button>
-          <div className={styles.trayActions}>
-            {activeQuestion && moveTargets.length > 0 && <select
-              className={styles.action} value="" disabled={uploading}
-              aria-label={`将第 ${activeQuestion.label} 题移到其他主题`}
-              onChange={event => {
-                if (event.target.value) onMove(activeQuestion.node.id, event.target.value);
-              }}>
-              <option value="" disabled>移到其他主题</option>
-              {moveTargets.map(target => <option key={target.id} value={target.id}>{target.label}</option>)}
-            </select>}
-          </div>
-        </div>
-        {trayOpen && unplaced.length === 0 && <p className={styles.hint}>当前没有图下题目。把画布上的题目拖到这里可以移回。</p>}
-        {trayOpen && unplaced.map(({ node: question, label }) => {
-          const placeable = isThemePlaceable(question.type);
-          return (
-          <div className={styles.row} key={question.id} data-active={activeQuestionId === question.id || undefined}
-            data-unsupported={!placeable || undefined}>
-            <button type="button" className={styles.grip} aria-label={`拖动第 ${label} 题，或直接放到底图`}
-              disabled={uploading || !placeable} onPointerDown={event => begin(event, question.id)} onPointerMove={move}
-              onPointerUp={end} onPointerCancel={resetDrag} onLostPointerCapture={resetDrag}
-              onClick={event => {
-                if (!suppressClick.current || event.detail === 0) placeByButton(question.id);
-              }}><IconGripVertical size={18} aria-hidden="true" /></button>
-            <button type="button" className={styles.question} onClick={() => onSelect(question.id)}>
-              <span className={styles.questionIndex}>{label}</span>
-              <span className={styles.questionType}>{editorQuestionTypeLabel(question)}</span>
-              <span className={styles.questionText}>{question.prompt.trim() || '未填写题干'}</span>
-              {!placeable && <em className={styles.unsupported}>不支持上图</em>}
-            </button>
-            {placeable && <button type="button" className={styles.place} disabled={uploading} onClick={() => placeByButton(question.id)}
-              aria-label={`将第 ${label} 题放到底图`}><IconPlus size={15} aria-hidden="true" />放到底图</button>}
-          </div>
-          );
-        })}
-      </div>
     </>}
   </div>;
 }

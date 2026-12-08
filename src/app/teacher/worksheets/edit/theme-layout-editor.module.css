@@ -397,12 +397,6 @@
   outline: none;
 }
 
-/* 悬停到题卡上给一圈虚线：不用先点一下才知道这里能选/能拖。 */
-.editor :global([data-theme-question]:hover) {
-  outline: 1px dashed rgb(52 123 171 / 55%);
-  outline-offset: 4px;
-}
-
 .selectionOutline {
   position: absolute;
   z-index: 12;

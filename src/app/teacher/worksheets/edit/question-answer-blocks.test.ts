@@ -90,7 +90,7 @@ test('★ 右栏的标题要和左栏**同一个类**（换行标签，不是 h4
   //    ⇒ 判据是**位置**：「正确顺序」那个标签后面必须**紧接着**列表/空态那一句。
   assert.match(
     order,
-    /<span className="worksheet-editor-block-label"><EditorIcon[^>]*\/>正确顺序<\/span>\s*\n\s*\{correctOrder\.length > 0 && \(/,
+    /<span className="worksheet-editor-block-label">正确顺序<\/span>\s*\n\s*\{correctOrder\.length > 0 && \(/,
     '「正确顺序」标签后面又插了一整段说明 —— 那正是把右栏的行推下去的 ~52px',
   );
 });

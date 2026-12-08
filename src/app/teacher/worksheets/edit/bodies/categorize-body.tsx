@@ -57,7 +57,7 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
             return (
               <div className="worksheet-editor-option" key={index}>
                 <input
-                  className="input"
+                  className="input worksheet-editor-option-input"
                   value={entry.text}
                   placeholder={`条目 ${index + 1}`}
                   onChange={event => commit({ ...categorize, items: renameEntryAt(items, index, event.target.value) })}
@@ -128,7 +128,7 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
               </button>
               </div>
               <input
-                className="input worksheet-editor-category-name"
+                className="input worksheet-editor-option-input worksheet-editor-category-name"
                 value={zone.text}
                 aria-label={`分类框 ${index + 1} 名称`}
                 placeholder={`框 ${index + 1}`}

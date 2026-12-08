@@ -3845,20 +3845,23 @@ tr:hover td {
    是 `clamp(24px, 2.5vw, 48px)` —— 要把背景铺到边就得把那个 clamp 抄一遍，
    抄错了在某个宽度下会露出底下滚过去的内容。 */
 
-.worksheet-editor-topbar {
+.worksheet-editor-header {
   position: sticky;
-  top: 8px;
+  top: var(--worksheet-header-inset, 8px);
   z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 16px;
   margin-bottom: var(--worksheet-section-gap, 8px);
   background: #fff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+
+.worksheet-editor-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
 }
 
 /* 标题是个输入框，但要长得像标题（规格 §6.3：它改得最勤，所以留在顶栏）。 */
@@ -4676,9 +4679,7 @@ tr:hover td {
   }
 }
 
-/* 排序题「正确答案的顺序」那一栏：一个带序号的有序列表。
-   ⚠️ 去掉 list-style 是因为序号由 `.worksheet-editor-order-index` 自己画
-   （▲▼ 要跟它同一行对齐，交给浏览器的列表标记对不齐）。 */
+/* 排序题两栏用相同的间距和序号，右栏条目随左栏文字更新。 */
 .worksheet-editor-order-answer {
   margin: 0 0 8px;
   padding: 0;
@@ -4700,17 +4701,20 @@ tr:hover td {
   border: 1px solid transparent;
   border-radius: 8px;
   transition: border-color .15s, background-color .15s;
-  /* ★ 2026-09-30（教师）：「是**这个红框里边的位置不对**，所以导致错位。」
-     🔴 那处错位有两个来源，**只修标题是不够的**：
-       ① 右栏原来那一个 h4 + 一整段说明，比左栏的单行标签高约 52px
-          （标题已改成同一个类，见 `order-body.tsx`）；
-       ② **两栏的行高天生不同** —— 左行的高度由里头的 `<input>` 决定（~51px），
-          右行由那两个 28px 的箭头按钮决定（~40px）⇒ 每行再差 ~11px，
-          四行下来又歪掉一截。
-     ⇒ 统一最小高度把 ② 也钉住。
-     ⚠️ 左行的高度就是 `.input` 的高度（`padding: 10px 14px` + `font-size: 14px` + 边框）——
-        **改 `.input` 的内边距或字号时，这个数要跟着改**，否则两栏重新开始歪。 */
   min-height: 44px;
+}
+
+.worksheet-editor-order-row .input.worksheet-editor-order-answer-text {
+  display: grid;
+  align-content: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.worksheet-editor-order-answer-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .worksheet-editor-order-drag {
@@ -4732,10 +4736,11 @@ tr:hover td {
 .worksheet-editor-order-index {
   flex-shrink: 0;
   min-width: 18px;
+  margin-inline-start: -4px;
   color: #94a3b8;
   font-size: 0.75rem;
   font-weight: 600;
-  text-align: right;
+  text-align: center;
 }
 
 /* 名字/文字在一行里占满剩下的宽度（`.worksheet-editor-option .input` 只覆盖 input）。 */
@@ -6402,15 +6407,15 @@ tr:hover td {
    「预览」弹窗承担，不在页面里常驻第二份预览。 */
 .worksheet-editor {
   --worksheet-section-gap: 8px;
+  --worksheet-header-inset: 8px;
+  --worksheet-outline-top: calc(var(--worksheet-header-inset) + var(--worksheet-header-height, 114px) + var(--worksheet-section-gap));
   min-width: 0;
 }
 
 .worksheet-editor-topbar {
-  top: 8px;
   flex-wrap: nowrap;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 12px;
 }
 
 /* ── ★ 2026-09-30：「使用说明」从设置弹窗搬到了顶栏下面这一格 ────────────────
@@ -6537,8 +6542,8 @@ tr:hover td {
 
 .worksheet-editor-outline {
   position: sticky;
-  top: 86px;
-  max-height: calc(100dvh - 110px);
+  top: var(--worksheet-outline-top);
+  max-height: calc(100dvh - var(--worksheet-outline-top) - 36px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -11004,19 +11009,19 @@ tr:hover td {
   background: #f4f7fa;
 }
 
-.worksheet-editor-choice-settings .worksheet-editor-option-content .input,
+.worksheet-editor-question .input.worksheet-editor-option-input,
 .worksheet-editor-question-sheet :is(.worksheet-editor-points-field .input, .worksheet-editor-fill-score-input input, .worksheet-evaluation-number input),
 .worksheet-editor-question-sheet :is(.worksheet-editor-sheet-answer, .worksheet-editor-rating-settings, .worksheet-editor-blank-answers, .worksheet-editor-blank-detail-panel, .worksheet-editor-analysis-settings) :is(input.input, select.input, textarea.input) {
   border: 1px solid #dce5ee;
   background: transparent;
 }
 
-.worksheet-editor-choice-settings .worksheet-editor-option-content .input,
+.worksheet-editor-question .input.worksheet-editor-option-input,
 .worksheet-editor-question-sheet .worksheet-editor-points-field .input {
   min-height: 38px;
 }
 
-.worksheet-editor-choice-settings .worksheet-editor-option-content .input:focus,
+.worksheet-editor-question .input.worksheet-editor-option-input:focus,
 .worksheet-editor-question-sheet :is(.worksheet-editor-points-field .input, .worksheet-editor-fill-score-input input, .worksheet-evaluation-number input):focus,
 .worksheet-editor-question-sheet :is(.worksheet-editor-sheet-answer, .worksheet-editor-rating-settings, .worksheet-editor-blank-answers, .worksheet-editor-blank-detail-panel, .worksheet-editor-analysis-settings) :is(input.input, select.input, textarea.input):focus {
   border-color: #6087b5;
@@ -11030,7 +11035,7 @@ tr:hover td {
   .worksheet-editor-theme-overview .worksheet-editor-task-title,
   .worksheet-editor-theme-overview .worksheet-editor-task-desc,
   .worksheet-editor-question-sheet .worksheet-editor-sheet-prompt .worksheet-editor-prompt-input,
-  .worksheet-editor-choice-settings .worksheet-editor-option-content .input
+  .worksheet-editor-question .input.worksheet-editor-option-input
 ) {
   background: #f8fafc;
 }
@@ -11040,7 +11045,7 @@ tr:hover td {
     .worksheet-editor-theme-overview .worksheet-editor-task-title,
     .worksheet-editor-theme-overview .worksheet-editor-task-desc,
     .worksheet-editor-question-sheet .worksheet-editor-sheet-prompt .worksheet-editor-prompt-input,
-    .worksheet-editor-choice-settings .worksheet-editor-option-content .input
+    .worksheet-editor-question .input.worksheet-editor-option-input
   ):hover:not(:focus, :disabled) {
     background: #f1f5f9;
   }
@@ -11050,7 +11055,7 @@ tr:hover td {
   .worksheet-editor-theme-overview .worksheet-editor-task-title,
   .worksheet-editor-theme-overview .worksheet-editor-task-desc,
   .worksheet-editor-question-sheet .worksheet-editor-sheet-prompt .worksheet-editor-prompt-input,
-  .worksheet-editor-choice-settings .worksheet-editor-option-content .input
+  .worksheet-editor-question .input.worksheet-editor-option-input
 ):focus {
   background: #fff;
 }
@@ -12228,7 +12233,7 @@ tr:hover td {
 .worksheet-evaluation-example p { margin: 4px 0 0; }
 .worksheet-evaluation-requirements > .worksheet-evaluation-scoring-hint { color: #3d5d7b; }
 
-.worksheet-editor-note-disclosure { margin-bottom:var(--worksheet-section-gap, 8px); padding:12px 16px; border:1px solid #e0e7ef; border-radius:12px; background:#fff; }
+.worksheet-editor-note-disclosure { padding: 12px 16px; border-top: 1px solid #e7edf3; }
 .worksheet-editor-note-disclosure > summary { display:flex; align-items:center; gap:9px; cursor:pointer; list-style:none; color:#486582; font-size:.8rem; }
 .worksheet-editor-note-disclosure > summary::-webkit-details-marker { display:none; }
 .worksheet-editor-note-disclosure > summary::before { content:'＋'; color:#8296aa; }
@@ -12236,7 +12241,7 @@ tr:hover td {
 .worksheet-editor-note-disclosure summary strong { font-weight:600; }
 .worksheet-editor-note-disclosure summary span { color:#8797a9; font-size:.72rem; }
 .worksheet-editor-note-disclosure summary em { margin-left:auto; color:#8797a9; font-size:.72rem; font-style:normal; }
-.worksheet-editor-note-disclosure > textarea { width:100%; margin-top:12px; resize:vertical; }
+.worksheet-editor-note-disclosure > textarea { width:100%; max-height: min(160px, 28dvh); margin-top:12px; resize:vertical; }
 
 .worksheet-editor-preview-modal[data-view-mode='slides'] { height:92vh; }
 
@@ -12304,6 +12309,7 @@ tr:hover td {
   --worksheet-editor-action-height: 40px;
 }
 .worksheet-editor :is(input.input, select.input),
+.worksheet-editor .worksheet-editor-order-answer-text,
 .worksheet-settings-dialog :is(input.input, select.input),
 .worksheet-editor .worksheet-editor-points-field .input,
 .worksheet-editor .worksheet-editor-points-control .input,
@@ -12370,6 +12376,14 @@ tr:hover td {
 }
 .worksheet-editor .btn, .worksheet-settings-dialog .btn { min-height: var(--worksheet-editor-action-height); }
 .worksheet-editor-order-columns.is-collection { grid-template-columns: minmax(0, 1fr); }
+
+.worksheet-editor .worksheet-editor-order-answer-text,
+.worksheet-editor .worksheet-editor-category-items .input.worksheet-editor-pair-select:not(:focus),
+.worksheet-editor .worksheet-editor-pair-picker:not([open]) > summary {
+  background: #eaf0f6;
+  border-color: #d5e0ec;
+}
+
 .worksheet-editor .worksheet-editor-warn-hint,
 .worksheet-editor .worksheet-editor-status-note,
 .worksheet-editor .worksheet-evaluation-help,
@@ -12377,6 +12391,7 @@ tr:hover td {
 @media (max-width: 600px) {
   .worksheet-editor, .worksheet-settings-dialog { --worksheet-editor-action-height: 44px; }
   .worksheet-editor :is(input.input, select.input, textarea.input),
+  .worksheet-editor .worksheet-editor-order-answer-text,
   .worksheet-settings-dialog :is(input.input, select.input, textarea.input),
   .worksheet-editor .worksheet-editor-points-field .input,
   .worksheet-editor .worksheet-editor-points-control .input,

@@ -96,6 +96,19 @@ function WorksheetEditorBody() {
   }, []);
 
   const editor = useWorksheetEditor({ id, onNotice: notice => notify(notice.message, notice.type, notice.promptQuestionId) });
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const header = headerRef.current;
+    const workspace = header?.parentElement;
+    if (!header || !workspace) return;
+    const measure = () => {
+      workspace.style.setProperty('--worksheet-header-height', `${header.getBoundingClientRect().height}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, [editor.loading, editor.loadError]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   /**
@@ -492,64 +505,66 @@ function WorksheetEditorBody() {
 
   return (
     <div className="worksheet-editor">
-      <div className="worksheet-editor-topbar">
-        <button type="button" className="worksheet-editor-back" onClick={editor.goBack} aria-label="返回学习单列表">←</button>
-        <div className="worksheet-editor-heading">
-          <span className="worksheet-editor-breadcrumb">学习单 / {editor.worksheetId ? '编辑' : '新建'}</span>
-          <input
-            className="worksheet-editor-title"
-            value={editor.title}
-            onChange={event => editor.setTitle(event.target.value)}
-            maxLength={200}
-            placeholder="未命名学习单"
-            aria-label="学习单标题"
-          />
-        </div>
-        <div className="worksheet-editor-meta">
-          <span className="worksheet-editor-totals" title="这份学习单的任务数与满分">
-            {blocks.filter(block => block.task).length} 个主题 · {totals.questions} 项任务 · 满分 {totals.maxScore}
-          </span>
-          <div className={`worksheet-editor-status${syncBlocked ? ' is-dirty' : ''}${syncFailed || localWriteFailed ? ' is-error' : ''}`}>
-            <span role="status">{statusLabel}</span>
-            {syncBlocked && (
-              <button type="button" className="worksheet-editor-sync-action" title={saveStatus.message}
-                onClick={() => {
-                  if (saveStatus.promptQuestionId) goToQuestionPrompt(saveStatus.promptQuestionId);
-                  else if (worksheetCurriculumError(editor.settings)) setSettingsOpen(true);
-                  else if (saveStatus.message) notify(saveStatus.message, 'error');
-                }}>
-                {saveStatus.promptQuestionId ? '前往填写' : '查看原因'}
+      <header className="worksheet-editor-header" ref={headerRef}>
+        <div className="worksheet-editor-topbar">
+          <button type="button" className="worksheet-editor-back" onClick={editor.goBack} aria-label="返回学习单列表">←</button>
+          <div className="worksheet-editor-heading">
+            <span className="worksheet-editor-breadcrumb">学习单 / {editor.worksheetId ? '编辑' : '新建'}</span>
+            <input
+              className="worksheet-editor-title"
+              value={editor.title}
+              onChange={event => editor.setTitle(event.target.value)}
+              maxLength={200}
+              placeholder="未命名学习单"
+              aria-label="学习单标题"
+            />
+          </div>
+          <div className="worksheet-editor-meta">
+            <span className="worksheet-editor-totals" title="这份学习单的任务数与满分">
+              {blocks.filter(block => block.task).length} 个主题 · {totals.questions} 项任务 · 满分 {totals.maxScore}
+            </span>
+            <div className={`worksheet-editor-status${syncBlocked ? ' is-dirty' : ''}${syncFailed || localWriteFailed ? ' is-error' : ''}`}>
+              <span role="status">{statusLabel}</span>
+              {syncBlocked && (
+                <button type="button" className="worksheet-editor-sync-action" title={saveStatus.message}
+                  onClick={() => {
+                    if (saveStatus.promptQuestionId) goToQuestionPrompt(saveStatus.promptQuestionId);
+                    else if (worksheetCurriculumError(editor.settings)) setSettingsOpen(true);
+                    else if (saveStatus.message) notify(saveStatus.message, 'error');
+                  }}>
+                  {saveStatus.promptQuestionId ? '前往填写' : '查看原因'}
+                </button>
+              )}
+              {syncFailed && (
+                <button type="button" className="worksheet-editor-sync-action" title={saveStatus.message}
+                  onClick={() => void editor.retrySync(true)}>重试同步</button>
+              )}
+            </div>
+          </div>
+
+          <div className="worksheet-editor-topbar-actions">
+            <div className="worksheet-editor-history-actions" role="group" aria-label="编辑历史">
+              <button type="button" className="btn btn-secondary" onClick={editor.undo} disabled={!editor.canUndo} aria-label="撤销" title="撤销上一步编辑（⌘Z / Ctrl+Z）">
+                <IconArrowBackUp size={18} aria-hidden="true" />
               </button>
-            )}
-            {syncFailed && (
-              <button type="button" className="worksheet-editor-sync-action" title={saveStatus.message}
-                onClick={() => void editor.retrySync(true)}>重试同步</button>
-            )}
+              <button type="button" className="btn btn-secondary" onClick={editor.redo} disabled={!editor.canRedo} aria-label="重做" title="重做上一步编辑（⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y）">
+                <IconArrowForwardUp size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <button type="button" className="btn btn-secondary" onClick={() => setSettingsOpen(true)}>设置</button>
+            <button type="button" className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>预览</button>
           </div>
         </div>
 
-        <div className="worksheet-editor-topbar-actions">
-          <div className="worksheet-editor-history-actions" role="group" aria-label="编辑历史">
-            <button type="button" className="btn btn-secondary" onClick={editor.undo} disabled={!editor.canUndo} aria-label="撤销" title="撤销上一步编辑（⌘Z / Ctrl+Z）">
-              <IconArrowBackUp size={18} aria-hidden="true" />
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={editor.redo} disabled={!editor.canRedo} aria-label="重做" title="重做上一步编辑（⌘⇧Z / Ctrl+Shift+Z / Ctrl+Y）">
-              <IconArrowForwardUp size={18} aria-hidden="true" />
-            </button>
-          </div>
-          <button type="button" className="btn btn-secondary" onClick={() => setSettingsOpen(true)}>设置</button>
-          <button type="button" className="btn btn-secondary" onClick={() => setPreviewOpen(true)}>预览</button>
-        </div>
-      </div>
-
-      <details className="worksheet-editor-note-disclosure">
-        <summary><strong>使用说明</strong>{editor.description.trim() ? <span>已填写</span> : <WorksheetFieldTag optional />}<em>仅教师可见</em></summary>
-        <label htmlFor="worksheet-editor-note-input" className="sr-only">使用说明</label>
-        <textarea id="worksheet-editor-note-input" className="input" rows={2}
-          value={editor.description} maxLength={2000}
-          onChange={event => editor.setDescription(event.target.value)}
-          placeholder="例如：第 3 课课堂练习，完成后一起讲评。" />
-      </details>
+        <details className="worksheet-editor-note-disclosure">
+          <summary><strong>使用说明</strong>{editor.description.trim() ? <span>已填写</span> : <WorksheetFieldTag optional />}<em>仅教师可见</em></summary>
+          <label htmlFor="worksheet-editor-note-input" className="sr-only">使用说明</label>
+          <textarea id="worksheet-editor-note-input" className="input" rows={2}
+            value={editor.description} maxLength={2000}
+            onChange={event => editor.setDescription(event.target.value)}
+            placeholder="例如：第 3 课课堂练习，完成后一起讲评。" />
+        </details>
+      </header>
 
       <div className="worksheet-editor-workspace">
         <aside className="worksheet-editor-outline" aria-label="学习单结构">

@@ -5,7 +5,7 @@ import type { WorksheetQuestionNode } from '@/lib/types';
 // ★ 2026-09-30：正确顺序 / 「学生看到的顺序」里是教师的条目原文（可能含公式）。
 import { PromptText } from '@/lib/worksheet-prompt-text';
 import { useSortPreview } from '../use-sort-preview';
-import { EditorIcon, TrashIcon } from '../editor-icons';
+import { TrashIcon } from '../editor-icons';
 import {
   isOrderAnswerUsable,
   moveIdInList,
@@ -103,7 +103,7 @@ export function OrderAnswerBody({ node, onDataChange }: {
           `.worksheet-editor-block-label` 高出约 **52px** ⇒ 右栏的行整体被推下去，
           两栏的行对不齐。⇒ 改成与左栏**同一个类**的单行标签，
           并直接用两个栏标题表达学生顺序与正确顺序。 */}
-      <span className="worksheet-editor-block-label"><EditorIcon kind="correct" />正确顺序</span>
+      <span className="worksheet-editor-block-label">正确顺序</span>
       {correctOrder.length > 0 && (
         <ol className="worksheet-editor-order-answer">
           {correctOrder.map((id, index) => {
@@ -116,31 +116,26 @@ export function OrderAnswerBody({ node, onDataChange }: {
                 <div className="worksheet-editor-order-row worksheet-editor-sort-row">
                   <button type="button" className="worksheet-editor-order-drag"
                     aria-label={`拖动「${label}」调整正确顺序`}
-                    onPointerDown={event => startDrag(event, index)}>⋮⋮</button>
+                    aria-keyshortcuts="ArrowUp ArrowDown"
+                    title="拖动调整顺序，也可聚焦后按方向键"
+                    onPointerDown={event => startDrag(event, index)}
+                    onKeyDown={event => {
+                      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                      event.preventDefault();
+                      const direction = event.key === 'ArrowUp' ? -1 : 1;
+                      const next = moveIdInList(correctOrder, id, direction);
+                      if (next === correctOrder) return;
+                      const slot = event.currentTarget.closest('li');
+                      const destination = direction === -1 ? slot?.previousElementSibling : slot?.nextElementSibling;
+                      destination?.querySelector<HTMLButtonElement>('.worksheet-editor-order-drag')?.focus();
+                      commit({ items, correctOrder: next });
+                    }}>⋮⋮</button>
                   <span className="worksheet-editor-order-index">{index + 1}</span>
                   {/* ★ 2026-09-30：`label` 是教师条目原文（条目被删掉时是那句机器提示，
                       一并包住对它无害）。 */}
-                  <span className="worksheet-editor-option-text"><PromptText text={label} placeholder="" /></span>
-                  <button
-                    type="button"
-                    className="worksheet-editor-icon-button"
-                    disabled={index === 0}
-                    title={index === 0 ? '已经是第一个' : '往前一位'}
-                    aria-label={`把「${label}」往前移一位`}
-                    onClick={() => commit({ items, correctOrder: moveIdInList(correctOrder, id, -1) })}
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    className="worksheet-editor-icon-button"
-                    disabled={index === correctOrder.length - 1}
-                    title={index === correctOrder.length - 1 ? '已经是最后一个' : '往后一位'}
-                    aria-label={`把「${label}」往后移一位`}
-                    onClick={() => commit({ items, correctOrder: moveIdInList(correctOrder, id, 1) })}
-                  >
-                    ▼
-                  </button>
+                  <span className="input worksheet-editor-order-answer-text" title={label}>
+                    <span><PromptText text={label} placeholder="" /></span>
+                  </span>
                 </div>
               </li>
             );
@@ -189,7 +184,7 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
              的状态，且同时指向两栏（「点打乱顺序，或调整『正确顺序』那一栏」）。 */}
       <div className={`worksheet-editor-order-columns${showAnswer ? '' : ' is-collection'}`}>
       <div className="worksheet-editor-block">
-        <span className="worksheet-editor-block-label"><EditorIcon kind="student" />学生看到</span>
+        <span className="worksheet-editor-block-label">学生看到</span>
         <div className="worksheet-editor-options">
           {items.map((entry, index) => (
             <div key={index} data-sort-slot="">
@@ -199,7 +194,7 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
                   onPointerDown={event => startDrag(event, index)}>⋮⋮</button>
                 <span className="worksheet-editor-order-index">{index + 1}</span>
                 <input
-                  className="input"
+                  className="input worksheet-editor-option-input"
                   value={entry.text}
                   placeholder={`条目 ${index + 1}`}
                   onChange={event => commit({ items: renameEntryAt(items, index, event.target.value), correctOrder })}

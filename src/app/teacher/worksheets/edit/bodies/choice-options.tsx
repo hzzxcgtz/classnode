@@ -148,7 +148,7 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
             <div className="worksheet-editor-option-content">
               <div className="worksheet-editor-option-text-target">
               <input
-                className="input"
+                className="input worksheet-editor-option-input"
                 value={option.text}
                 placeholder={`选项 ${option.key}`}
                 // 粘贴去格式（`onPaste` 接管 + `onBlur` 再收一次）。⚠️ 打字那条路 `onChange` 没动。

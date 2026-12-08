@@ -97,7 +97,7 @@ export function MatchBody({ node, onDataChange, showAnswer = true }: {
               <div className="worksheet-editor-match-entry">
                 {leftEntry ? (
                   <>
-                    <input className="input" value={leftEntry.text} placeholder={`左项 ${index + 1}`}
+                    <input className="input worksheet-editor-option-input" value={leftEntry.text} placeholder={`左项 ${index + 1}`}
                       onChange={(event) => commit({ ...match, left: renameEntryAt(left, index, event.target.value) })} />
                     <button type="button" className="worksheet-editor-icon-button is-danger"
                       disabled={left.length <= 2} title={left.length <= 2 ? '左侧至少保留两个条目' : '删除这个左侧条目'}
@@ -109,7 +109,7 @@ export function MatchBody({ node, onDataChange, showAnswer = true }: {
               <div className="worksheet-editor-match-entry">
                 {rightEntry ? (
                   <>
-                    <input className="input" value={rightEntry.text} placeholder={`右项 ${index + 1}`}
+                    <input className="input worksheet-editor-option-input" value={rightEntry.text} placeholder={`右项 ${index + 1}`}
                       onChange={(event) => commit({ ...match, right: renameEntryAt(right, index, event.target.value) })} />
                     <button type="button" className="worksheet-editor-icon-button is-danger"
                       disabled={right.length <= 1} title={right.length <= 1 ? '右侧至少保留一个条目' : '删除这个右侧条目'}

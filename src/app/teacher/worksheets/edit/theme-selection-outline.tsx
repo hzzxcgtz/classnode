@@ -127,8 +127,11 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
         const area = padded && visibleArea(part, stage, padded);
         return { part, area: area && area.right > area.left && area.bottom > area.top ? area : undefined };
       });
+      const groupSelected = selection?.part === 'options';
       const selected = selection ? measured.filter(({ part }) => part.dataset.themeOwner === selection.questionId
-        && (!selection.part || part.dataset.themePart === selection.part)) : [];
+        && (groupSelected
+          ? Boolean(part.dataset.themePart?.startsWith('option:'))
+          : (!selection.part || part.dataset.themePart === selection.part))) : [];
       // 整题选中时，外框和宽度把手都应该贴着**卡片本身**（不是各部件拼出来的外接框）。
       const cardElement = selection && !selection.part
         ? [...stage.querySelectorAll<HTMLElement>('[data-theme-question]')]
@@ -278,8 +281,8 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
 
   return <div ref={outline} className={styles.selectionOutline}
     data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
-    {/* 整题：左右把手常驻（左侧钉住右边缘）；部件：跟随 `leftAnchored`。 */}
-    {selection && (selection.part
+    {/* 整题：左右把手常驻（左侧钉住右边缘）；部件：跟随 `leftAnchored`；所有选项：只框不调宽。 */}
+    {selection && selection.part !== 'options' && (selection.part
       ? <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>
       : <>{widthGrip('left')}{widthGrip('right')}</>)}
   </div>;

@@ -394,6 +394,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const canResizeFromLeft = Boolean(selectedPart && styledPlacement?.parts?.[selectedPart]?.width !== undefined);
   // 选择即范围：选中整题 = 全部部件；选中某个部件 = 只改这个部件。
   // 语义块收口后不再需要「设置范围」下拉（那个下拉在整题选中时默认落到题干，最容易误导）。
+  const optionsGroupSelected = selectedPart === 'options';
   const targetParts = selection && styledPlacement
     ? [...(stageRef.current?.querySelectorAll<HTMLElement>('[data-theme-part][data-theme-owner]') ?? [])]
       .filter(element => element.dataset.themeOwner === selection.questionId
@@ -401,13 +402,17 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       .map(element => element.dataset.themePart)
       .filter((key): key is string => Boolean(key) && key !== 'image')
       .filter((key, index, all) => all.indexOf(key) === index)
-      .filter(key => !selectedPart || key === selectedPart)
+      .filter(key => !selectedPart
+        || key === selectedPart
+        || (optionsGroupSelected && key.startsWith('option:')))
     : [];
-  const targetLabel = selectedPart
-    ? selectedPart.startsWith('option:')
-      ? `选项 ${selectedPart.slice('option:'.length)}`
-      : STYLE_GROUP_LABELS[styleGroup(selectedPart)] ?? selectedPart
-    : '整题';
+  const targetLabel = optionsGroupSelected
+    ? '所有选项'
+    : selectedPart
+      ? selectedPart.startsWith('option:')
+        ? `选项 ${selectedPart.slice('option:'.length)}`
+        : STYLE_GROUP_LABELS[styleGroup(selectedPart)] ?? selectedPart
+      : '整题';
   const targetStyle = styledPlacement?.partStyles?.[targetParts[0]];
   const targetColor = styledPlacement?.partColors?.[targetParts[0]];
   const sameColor = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partColors?.[key] === targetColor);
@@ -591,9 +596,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {layout && <>
       <div className={styles.styleBar}>
-        <div className={styles.styleBarIntro} title="只影响这张底图，不改变题目内容">
-          <strong>底图样式</strong>
-        </div>
         <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
           {selection && styledPlacement ? (
             <>
@@ -698,7 +700,22 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               onKeyDown={event => { if (placement && gripMode) nudge(event, placement, movePart); }}
               onClick={event => {
                 if (suppressClick.current && event.detail !== 0) return;
-                  setSelection({ questionId, part });
+                // 点击阶梯：单项 → 所有选项 → 整题 → 取消；其他部件：部件 → 整题 → 取消。
+                const isOption = part.startsWith('option:');
+                let next: string | undefined | null = part;
+                if (selected) {
+                  if (isOption) {
+                    if (selection?.part === part) next = 'options';
+                    else if (selection?.part === 'options') next = undefined;
+                    else if (selection?.part === undefined) next = null;
+                    else next = part;
+                  } else {
+                    if (selection?.part === part) next = undefined;
+                    else if (selection?.part === undefined) next = null;
+                    else next = part;
+                  }
+                }
+                setSelection(next === null ? null : { questionId, part: next });
                 onSelect(questionId);
               }} />;
           },

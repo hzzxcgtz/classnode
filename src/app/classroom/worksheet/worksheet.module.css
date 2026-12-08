@@ -4040,6 +4040,12 @@
   outline-offset: 2px;
 }
 
+/* 底图上不再画题干左边那道竖线 —— 那是普通学习单的“笔记本”装饰，压在照片上很突兀。 */
+.questions [data-theme-stage] .prompt:not(.ratingPrompt) {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
 .questions [data-theme-stage] .promptImage {
   border: 0;
   box-shadow: none;
@@ -4094,6 +4100,35 @@
 
 /* ── 底图上的连线题：端点从「大圆点 + 半圆」改成条目边缘探出的小凸起，
       选中/已连时凸起变实心绿；连线细绿 + 白色柔光，照片上也看得清。 ── */
+/* 连线题：底图上给两列条目画**可见的框**（用主题墨色描边，深浅底图都看得见），
+   光标变抓手 —— 让学生一眼看出「从一个框拖到另一个框」。 */
+.questions [data-theme-stage] .matchItem[data-match-side] {
+  padding: 7px 10px;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+  background: transparent;
+  cursor: grab;
+  transition: background-color .15s ease-out, border-color .15s ease-out;
+}
+
+.questions [data-theme-stage] .matchItem[data-match-side]:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+.questions [data-theme-stage] .matchItem[data-match-side]:active {
+  cursor: grabbing;
+}
+
+.questions [data-theme-stage] .matchItemSelected[data-match-side] {
+  border-color: #2f6b4f;
+  background: rgb(255 255 255 / 14%);
+}
+
+.questions [data-theme-stage] .matchItem.dropActive[data-match-side] {
+  border-color: #2f6b4f;
+  border-style: dashed;
+}
+
 .questions [data-theme-stage] .matchHandle {
   width: 8px;
   height: 16px;

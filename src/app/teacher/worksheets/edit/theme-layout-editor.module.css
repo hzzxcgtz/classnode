@@ -502,6 +502,12 @@
   border: 1px solid #dce5ef;
   border-radius: 10px;
   background: #fff;
+  /* 吸在页面顶栏下方（顶栏本身 sticky 在 inset 处）；不透明背景，
+     滚动时只占自己这一行，不压到底图上。 */
+  position: sticky;
+  top: calc(var(--worksheet-header-inset, 8px) + var(--worksheet-header-height, 114px) + 4px);
+  z-index: 9;
+  box-shadow: 0 4px 12px rgb(30 51 76 / 6%);
 }
 
 .styleBar .inkToolbar {

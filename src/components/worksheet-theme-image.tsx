@@ -7,10 +7,11 @@ import type { WorksheetThemeLayout } from '../../server/src/services/worksheet-t
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import styles from './worksheet-theme-image.module.css';
 
-export function WorksheetThemeImage({ layout, stageRef, editorZoom, children }: {
+export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolbar, children }: {
   layout: WorksheetThemeLayout;
   stageRef?: Ref<HTMLDivElement>;
   editorZoom?: number;
+  editorToolbar?: ReactNode;
   children: ReactNode;
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
@@ -30,6 +31,7 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, children }: 
     </div>;
   return <div className={styles.frame}>
     {editorZoom === undefined ? stageContent : <div className={styles.workspace} data-theme-workspace>
+      {editorToolbar && <div className={styles.workspaceBar} data-theme-workspace-bar>{editorToolbar}</div>}
       <div className={styles.zoomedPage} style={{
         width: `calc(min(100%, ${fitWidth}) * ${editorZoom / 100})`,
         aspectRatio: `${layout.width} / ${layout.height}`,

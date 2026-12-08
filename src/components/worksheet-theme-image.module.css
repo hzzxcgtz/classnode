@@ -4,13 +4,34 @@
 }
 
 .workspace {
+  position: relative;
   display: flex;
-  padding: 48px 32px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 40px;
   min-height: 280px;
   overflow: auto;
   border: 1px solid #d5e0ea;
   border-radius: 9px;
   background: radial-gradient(circle, #c2d1df 1px, transparent 1px) 0 0 / 16px 16px, #edf3f7;
+}
+
+/* 编辑器把缩放控件与样式工具条放进画布顶端：左侧样式、右侧缩放，滚动时吸顶。
+   容器不吃点击（空白处仍可直接拖放题目），只有工具条本身接收事件。 */
+.workspaceBar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  pointer-events: none;
+}
+
+.workspaceBar > * {
+  pointer-events: auto;
 }
 
 .zoomedPage {

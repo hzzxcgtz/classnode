@@ -30,7 +30,6 @@
   font-weight: 650;
 }
 
-.upload,
 .action {
   position: relative;
   display: inline-flex;
@@ -48,14 +47,62 @@
   font-size: .8125rem;
 }
 
+.action:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+/* 顶栏的「替换底图 / 移除底图」：一个是浅蓝实底，一个是描边的危险操作，
+   尺寸、圆角和焦点环统一，别再是两枚光秃秃的文本框。 */
+.upload,
+.remove {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s;
+}
+
 .upload {
-  background: #e9f1f8;
-  font-weight: 650;
+  border-color: #cbdcf0;
+  background: #e9f2fb;
+  color: #2b5279;
+}
+
+.upload:hover {
+  background: #dce9f7;
+}
+
+.remove {
+  border-color: #ecd9d9;
+  background: #fff;
+  color: #a35555;
+}
+
+.remove:hover:not(:disabled) {
+  border-color: #e2c3c3;
+  background: #fdf3f3;
+  color: #8f4040;
+}
+
+.upload:focus-within,
+.remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(74 124 173 / 18%);
 }
 
 .upload[data-disabled],
-.action:disabled {
-  opacity: .65;
+.remove:disabled {
+  opacity: .6;
   cursor: wait;
 }
 
@@ -65,10 +112,6 @@
   width: 100%;
   opacity: 0;
   cursor: inherit;
-}
-
-.upload:focus-within {
-  background: #dce9f5;
 }
 
 .notice,
@@ -218,8 +261,9 @@
   box-sizing: border-box;
   padding: 9px 12px;
   border: 1px solid #dce5ef;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #fff;
+  box-shadow: 0 8px 20px rgb(27 48 74 / 10%);
   font-size: .8125rem;
 }
 
@@ -432,13 +476,33 @@
   opacity: 0;
 }
 
+/* 缩放控件现在是画布顶端右侧的一块白色浮层，与左侧样式工具条同高对齐。 */
 .zoomControls {
   display: inline-flex;
-  justify-self: end;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 4px;
+  border: 1px solid #d5e0ec;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgb(27 48 74 / 10%);
+}
+
+.zoomControls .action {
+  min-height: 30px;
+  padding: 0 8px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.zoomControls .action:hover:not(:disabled) {
+  background: #eef4fa;
 }
 
 .zoomControls .action:nth-child(2) {
   min-width: 62px;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }

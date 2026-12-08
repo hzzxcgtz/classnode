@@ -390,7 +390,7 @@ export interface WorksheetQuestionListProps {
    * `false` —— 但让它**显式**写出来，比留一个默认值更能防止学生端那条路忘传。
    */
   answersLocked: boolean;
-  themeEditor?: ThemeLayoutControls & { stageRef: Ref<HTMLDivElement>; selectionOutline: ReactNode; zoom: number };
+  themeEditor?: ThemeLayoutControls & { stageRef: Ref<HTMLDivElement>; selectionOutline: ReactNode; zoom: number; toolbar?: ReactNode };
 }
 
 export function WorksheetQuestionList({
@@ -860,7 +860,8 @@ export function WorksheetQuestionList({
               <p key={index}>{paragraph.trim()}</p>
             ))}
           </div>}
-          {layout && <WorksheetThemeImage layout={layout} stageRef={themeEditor?.stageRef} editorZoom={themeEditor?.zoom}>
+          {layout && <WorksheetThemeImage layout={layout} stageRef={themeEditor?.stageRef} editorZoom={themeEditor?.zoom}
+            editorToolbar={themeEditor?.toolbar}>
             {overlays.map(item => item.question)}
             {themeEditor?.selectionOutline}
           </WorksheetThemeImage>}

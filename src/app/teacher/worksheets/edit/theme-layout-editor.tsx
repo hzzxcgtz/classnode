@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconCheck, IconChevronDown, IconGripVertical, IconPalette, IconPhoto, IconPlus, IconRotate, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconGripVertical, IconPalette, IconPhoto, IconPlus, IconRefresh, IconRotate, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -422,8 +422,10 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     <div className={styles.header}>
       <span className={styles.heading}><IconPhoto size={18} aria-hidden="true" />主题底图</span>
       <div className={styles.actions}>
-        <label className={styles.upload} data-disabled={uploading || undefined}>
-          {uploading ? '正在上传…' : layout ? '替换底图' : '添加底图'}
+        <label className={styles.upload} data-disabled={uploading || undefined}
+          title={layout ? '替换主题底图' : '添加主题底图'}>
+          {layout ? <IconRefresh size={15} aria-hidden="true" /> : <IconPhoto size={15} aria-hidden="true" />}
+          <span>{uploading ? '正在上传…' : layout ? '替换底图' : '添加底图'}</span>
           <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading}
             aria-label={layout ? '替换主题底图' : '添加主题底图'}
             onChange={event => {
@@ -432,64 +434,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               event.target.value = '';
             }} />
         </label>
-        {layout && <button type="button" className={styles.action} disabled={uploading} onClick={() => {
+        {layout && <button type="button" className={styles.remove} disabled={uploading} title="移除主题底图" onClick={() => {
           onChange(undefined);
           setNotice('底图已移除，题目已回到列表。');
-        }}>移除底图</button>}
+        }}><IconTrash size={15} aria-hidden="true" />移除底图</button>}
       </div>
     </div>
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {layout && <>
-      <div className={styles.zoomControls} role="group" aria-label="画布缩放">
-        <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
-          disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>
-        <button type="button" className={styles.action} aria-label={`当前缩放 ${zoom}%，恢复适合窗口`}
-          title="恢复适合窗口" onClick={() => setZoom(100)}>{zoom}%</button>
-        <button type="button" className={styles.action} aria-label="放大画布" title="放大画布"
-          disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
-      </div>
-      <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
-        {targetParts.length > 0 ? <>
-          <label className={styles.formatField}>
-            <span>设置范围</span>
-            <span className={styles.formatSelect}>
-              <select aria-label="设置范围" value={group} disabled={uploading} onChange={event => setStyleScope(event.target.value)}>
-                {[...groups.keys()].map(key => <option key={key} value={key}>
-                  {key === 'pool' ? activeNode?.type === 'categorize' ? '待归类项' : '待选词' : STYLE_GROUP_LABELS[key] ?? key}
-                </option>)}
-              </select>
-              <IconChevronDown size={14} aria-hidden="true" />
-            </span>
-          </label>
-          <div className={styles.formatField} role="group" aria-label="文字颜色">
-            <span>文字颜色</span>
-            <div className={styles.inkSwatches}>
-              {INK_PRESETS.map(({ name, color }) => <button key={color} type="button"
-                className={styles.inkSwatch} style={{ backgroundColor: color, color: color === '#ffffff' || color === '#ffe2a1' ? '#142337' : '#ffffff' }}
-                aria-label={name} aria-pressed={sameColor && visibleColor === color} title={name} disabled={uploading}
-                onClick={() => updateStyle({ color })}>
-                {sameColor && visibleColor === color && <IconCheck size={15} aria-hidden="true" />}
-              </button>)}
-              <label className={styles.customInk} title="自定义文字颜色" data-disabled={uploading || undefined}>
-                <input type="color" value={visibleColor} aria-label="自定义底图文字颜色" disabled={uploading}
-                  onChange={event => updateStyle({ color: event.target.value })} />
-                <IconPalette size={15} aria-hidden="true" />
-                <span className={styles.customInkPreview} style={{ backgroundColor: visibleColor }} aria-hidden="true" />
-              </label>
-            </div>
-          </div>
-          <FontSizeField key={`${styledPlacement?.questionId}:${group}`} size={targetStyle?.textSize}
-            mixed={!sameSize} disabled={uploading} onChange={textSize => updateStyle({ textSize })} />
-        </> : <span className={styles.hint}>选中题目后可以调整文字样式。</span>}
-        {(targetParts.length > 0 || selectedPart) && <div className={styles.formatActions}>
-          {targetParts.length > 0 && <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
-            onClick={() => updateStyle({ color: undefined, textSize: undefined })}>
-            <IconRotate size={15} aria-hidden="true" />恢复样式
-          </button>}
-          {selectedPart && selection && <button type="button" className={styles.formatAction}
-            onClick={() => setSelection({ questionId: selection.questionId })}>选中整题</button>}
-        </div>}
-      </div>
       <WorksheetQuestionList groups={[{ title: null, description: null, items: directQuestions.map(question => ({
         ...question, heading: `第 ${question.label} 题`,
       })), themeLayout: live ? { ...layout, placements: [
@@ -498,6 +450,58 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       ] } : resizing ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === resizing.questionId ? withWidth(item, resizing.part, resizing.width) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom,
+          toolbar: <>
+            <div className={styles.inkToolbar} role="group" aria-label="元素修饰">
+              {targetParts.length > 0 ? <>
+                <label className={styles.formatField}>
+                  <span>设置范围</span>
+                  <span className={styles.formatSelect}>
+                    <select aria-label="设置范围" value={group} disabled={uploading} onChange={event => setStyleScope(event.target.value)}>
+                      {[...groups.keys()].map(key => <option key={key} value={key}>
+                        {key === 'pool' ? activeNode?.type === 'categorize' ? '待归类项' : '待选词' : STYLE_GROUP_LABELS[key] ?? key}
+                      </option>)}
+                    </select>
+                    <IconChevronDown size={14} aria-hidden="true" />
+                  </span>
+                </label>
+                <div className={styles.formatField} role="group" aria-label="文字颜色">
+                  <span>文字颜色</span>
+                  <div className={styles.inkSwatches}>
+                    {INK_PRESETS.map(({ name, color }) => <button key={color} type="button"
+                      className={styles.inkSwatch} style={{ backgroundColor: color, color: color === '#ffffff' || color === '#ffe2a1' ? '#142337' : '#ffffff' }}
+                      aria-label={name} aria-pressed={sameColor && visibleColor === color} title={name} disabled={uploading}
+                      onClick={() => updateStyle({ color })}>
+                      {sameColor && visibleColor === color && <IconCheck size={15} aria-hidden="true" />}
+                    </button>)}
+                    <label className={styles.customInk} title="自定义文字颜色" data-disabled={uploading || undefined}>
+                      <input type="color" value={visibleColor} aria-label="自定义底图文字颜色" disabled={uploading}
+                        onChange={event => updateStyle({ color: event.target.value })} />
+                      <IconPalette size={15} aria-hidden="true" />
+                      <span className={styles.customInkPreview} style={{ backgroundColor: visibleColor }} aria-hidden="true" />
+                    </label>
+                  </div>
+                </div>
+                <FontSizeField key={`${styledPlacement?.questionId}:${group}`} size={targetStyle?.textSize}
+                  mixed={!sameSize} disabled={uploading} onChange={textSize => updateStyle({ textSize })} />
+              </> : <span className={styles.hint}>选中题目后可以调整文字样式。</span>}
+              {(targetParts.length > 0 || selectedPart) && <div className={styles.formatActions}>
+                {targetParts.length > 0 && <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
+                  onClick={() => updateStyle({ color: undefined, textSize: undefined })}>
+                  <IconRotate size={15} aria-hidden="true" />恢复样式
+                </button>}
+                {selectedPart && selection && <button type="button" className={styles.formatAction}
+                  onClick={() => setSelection({ questionId: selection.questionId })}>选中整题</button>}
+              </div>}
+            </div>
+            <div className={styles.zoomControls} role="group" aria-label="画布缩放">
+              <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
+                disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>
+              <button type="button" className={styles.action} aria-label={`当前缩放 ${zoom}%，恢复适合窗口`}
+                title="恢复适合窗口" onClick={() => setZoom(100)}>{zoom}%</button>
+              <button type="button" className={styles.action} aria-label="放大画布" title="放大画布"
+                disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
+            </div>
+          </>,
           selectionOutline: <ThemeSelectionOutline selection={selection}
             width={resizing?.width ?? (selectedPart ? styledPlacement?.partStyles?.[selectedPart]?.widthPercent : undefined)}
             onResize={resizePart} onCancelResize={() => setResizing(null)} />,

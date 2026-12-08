@@ -116,7 +116,9 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
               {/* 底图上：字母保留，选中时给字母块描强调色边 + 右上角小勾徽章；
                   不再用一整块实心绿盖住字母。 */}
               <span>{optionBadge(node.type, option.key)}</span>
-              {compactChoice && checked && <span className={styles.optionCheck} aria-hidden="true" />}
+              {compactChoice && checked && <span className={styles.optionCheck} aria-hidden="true">
+                <IconCheck size={10} stroke={3.5} />
+              </span>}
             </span>
             {/* ★ 2026-09-29（教师）：「选择题那个红叉也改掉吧」⇒ 与填空**同一条规则**：
                 他选中而答错的那一项，**文字**改成暗红 + 删除线，不再在旁边画一枚红叉。

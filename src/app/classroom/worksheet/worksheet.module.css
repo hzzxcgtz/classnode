@@ -4038,23 +4038,14 @@
   position: absolute;
   top: -5px;
   inset-inline-end: -5px;
+  display: grid;
+  place-items: center;
   width: 14px;
   height: 14px;
   border-radius: 50%;
   background: var(--theme-accent, #2f6b4f);
+  color: var(--theme-accent-ink, #fff);
   box-shadow: 0 1px 3px rgb(15 23 42 / 30%);
-}
-
-.questions [data-theme-stage] .optionCheck::after {
-  content: '';
-  position: absolute;
-  inset-inline-start: 4px;
-  top: 2px;
-  width: 4px;
-  height: 7px;
-  border: solid var(--theme-accent-ink, #fff);
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
 }
 
 .questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionKey {
@@ -4065,10 +4056,7 @@
 
 .questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionCheck {
   background: #a34640;
-}
-
-.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionCheck::after {
-  border-color: #fff;
+  color: #fff;
 }
 
 .option[data-theme-choice] .optionInput:focus-visible ~ .optionKey {

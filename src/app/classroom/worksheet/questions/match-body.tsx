@@ -124,7 +124,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
   const theme = useContext(ThemePartsContext);
   const themeParts = theme?.placement.parts;
   const stage = useContext(ThemeStageContext);
-  const lineStage = themeParts && Object.keys(themeParts).some(key => key.startsWith('left:') || key.startsWith('right:')) ? stage : null;
+  const lineStage = themeParts && 'match' in themeParts ? stage : null;
   const containerRef = useRef<HTMLDivElement | null>(null);
   /** 每个端点的 DOM 节点（键带 `l:` / `r:` 前缀，两栏的 id 各自独立编号，可能重名）。 */
   const itemEls = useRef<Record<string, HTMLElement | null>>({});
@@ -176,6 +176,9 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
 
   const links = draft.links;
   const measure = useCallback(() => {
+    // 🔴 读一下 themeParts 是**有意的**：连线板被拖动/改宽后，条目的 clientRect 变了，
+    // 线端必须重算一次。整题卡片模式没有 parts，连线随卡片内联排布、不经过这里。
+    void themeParts;
     const box = lineStage ?? containerRef.current;
     if (!box) return;
     const base = box.getBoundingClientRect();
@@ -329,6 +332,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
       {/* ★ 2026-12-08（教师）：底图上这一大段说明太占地方 —— 交互本身已经在提示里
           （悬停/选中态），只在普通学习单里保留。 */}
       {!theme && <p className={styles.dragHint}>点任一条目，再点对面那一列的对应项即可连线；也可以直接拖。连错的点一下就能删。</p>}
+      <ThemePart part="match" label="连线板">
       <div className={styles.matchGrid} ref={containerRef}>
         <div className={`${styles.matchColumn} ${styles.matchColumnLeft}`}>
           {left.map((entry) => {
@@ -347,7 +351,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
               //   的题上做的，那时控件本来就全禁用（三个交互都没反应、控制台也无输出）。
               //   后来在**未提交**的题上测：拖动出线正常、松手连不上 —— 而连不上正是
               //   「左项不是落点」造成的（`onDrop` 拿到 `targetId === null` 直接返回）。
-              <ThemePart key={entry.id} part={`left:${entry.id}`} label={entry.text || "左侧条目"}><div className={className} data-match-side="left" ref={setRef(`l:${entry.id}`)} {...drag.bothProps(entry.id)}>
+              <div key={entry.id} className={className} data-match-side="left" ref={setRef(`l:${entry.id}`)} {...drag.bothProps(entry.id)}>
                 <span className={styles.matchText}>
                   {/* ★ 2026-09-30：条目原文走 `PromptText`（不传 `runs` —— 纯文本）。 */}
                   {entry.text
@@ -356,7 +360,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
                 </span>
                 {/* 半圆凸起与实心端点；事件仍冒泡给整条选项。 */}
                 <span className={styles.matchHandle} data-match-handle aria-hidden="true" />
-              </div></ThemePart>
+              </div>
             );
           })}
         </div>
@@ -379,7 +383,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
               drag.hoverTargetId === entry.id ? styles.dropActive : '',
             ].filter(Boolean).join(' ');
             return (
-              <ThemePart key={entry.id} part={`right:${entry.id}`} label={entry.text || "右侧条目"}><div className={className} data-match-side="right" ref={setRef(`r:${entry.id}`)} {...drag.bothProps(entry.id)}>
+              <div key={entry.id} className={className} data-match-side="right" ref={setRef(`r:${entry.id}`)} {...drag.bothProps(entry.id)}>
                 {/* ★ 2026-10-08（教师）：右列的句柄在**左端**（朝着对面那一列）。 */}
                 <span className={styles.matchHandle} data-match-handle aria-hidden="true" />
                 <span className={styles.matchText}>
@@ -388,7 +392,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
                     ? <PromptText text={entry.text} placeholder="" />
                     : <span className={styles.placeholder}>（这一条还没写）</span>}
                 </span>
-              </div></ThemePart>
+              </div>
             );
           })}
         </div>
@@ -396,6 +400,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
             返回的是这条路线上最上面那个元素）。 */}
         {lineStage ? createPortal(connectionLines, lineStage) : connectionLines}
       </div>
+      </ThemePart>
       {/* ★ 2026-09-28（教师：「批改有错误的没有显示正确答案」）——
           服务端那道窄口只发**学生没连对**的那几条（`wrongMatchAnswers`），每条一句话
           「《绝句》 → 《望庐山瀑布》」。全对时它是空对象 ⇒ 这里什么都不画。 */}

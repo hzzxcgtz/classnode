@@ -1,7 +1,7 @@
 'use client';
 
-import { ThemePart } from '@/components/worksheet-theme-parts';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ThemePart, ThemePartsContext } from '@/components/worksheet-theme-parts';
+import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   clearSelection,
   setPlacement,
@@ -55,6 +55,7 @@ const POOL_TARGET = '__pool__';
 
 export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBodyProps) {
   const [selection, setSelection] = useState<DragSelection>(clearSelection());
+  const theme = useContext(ThemePartsContext);
   const items = readCategorizeItems(node);
   const zones = readCategorizeZones(node);
   const assignment = draft.assignment;
@@ -167,21 +168,22 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
   const pool = items.filter((entry) => !assignment[entry.id]);
 
   return (
+    <ThemePart part="zone" label="归类板">
     <div className={styles.categorizeWrap}>
-      <p className={styles.dragHint}>点一下条目，再点它该去的框（也可以直接把条目拖进框里；点条目池能把它取回来）。</p>
-      <ThemePart part="pool" label="待归类"><div
+      {!theme && <p className={styles.dragHint}>点一下条目，再点它该去的框（也可以直接把条目拖进框里；点条目池能把它取回来）。</p>}
+      <div
         className={`${styles.pool}${drag.hoverTargetId === POOL_TARGET ? ` ${styles.dropActive}` : ''}`}
         {...drag.targetProps(POOL_TARGET)}
       >
         <div className={styles.poolHead}>待归类</div>
         {pool.length === 0 ? <p className={styles.cardNote}>（都放好了）</p> : pool.map((entry) => chip(entry.id, CATEGORIZE_POOL_TINT))}
-      </div></ThemePart>
+      </div>
       <div className={styles.zoneGrid}>
         {zones.map((zone, zoneIndex) => {
           const inside = items.filter((entry) => assignment[entry.id] === zone.id);
           const className = `${styles.zone}${drag.hoverTargetId === zone.id ? ` ${styles.dropActive}` : ''}`;
           return (
-            <ThemePart key={zone.id} part={`zone:${zone.id}`} label={zone.text || `分类 ${zoneIndex + 1}`}><div className={className} style={{ '--zone-tint': zoneTint(zoneIndex) } as CSSProperties} {...drag.targetProps(zone.id)}>
+            <div key={zone.id} className={className} style={{ '--zone-tint': zoneTint(zoneIndex) } as CSSProperties} {...drag.targetProps(zone.id)}>
               <div className={styles.zoneHead}>
                 {/* ★ 2026-09-30：框名走 `PromptText`。 */}
                 {zone.text
@@ -189,10 +191,11 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
                   : <span className={styles.placeholder}>（这个框还没写名字）</span>}
               </div>
               {inside.length === 0 ? <p className={styles.cardNote}>（空的）</p> : inside.map((entry) => chip(entry.id, zoneTint(zoneIndex)))}
-            </div></ThemePart>
+            </div>
           );
         })}
       </div>
     </div>
+    </ThemePart>
   );
 }

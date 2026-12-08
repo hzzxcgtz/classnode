@@ -62,7 +62,27 @@ function isCoordinate(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-const PART_KEY = /^(?:prompt|image|answer|pool|submit|comment|(?:option|order|zone|left|right|rating|blank):[^\u0000-\u001f]{1,128})$/;
+/**
+ * 在图上传授布局的题型白名单。
+ *
+ * 🔴 图文题 / 绘图题 / 评价题**刻意不在里面**：
+ *   · 图文题自带底图与控件坐标系（图里套图）；
+ *   · 绘图题自带画布背景与起始图（双层背景），且尺寸由画布决定；
+ *   · 评价题是多维度评星表，没有版面意义，维度一多必然溢出。
+ * 它们只能留在图下（普通流式），见 2026-12-08 的裁定。
+ */
+export const THEME_PLACEABLE_TYPES = [
+  'single-choice', 'true-false', 'multi-choice', 'fill-blank', 'choice-blank',
+  'order', 'match', 'categorize', 'short-answer', 'open-ended',
+] as const;
+
+export function isThemePlaceable(type: string): boolean {
+  return (THEME_PLACEABLE_TYPES as readonly string[]).includes(type);
+}
+
+// 部件键按「语义块」收口：题干 / 配图 / 作答区 / 待选词 / 选项组 / 排序板 / 连线板 / 归类板。
+// 不再允许 option:A、order:0、left:xx、zone:xx、rating:xx、blank:xx 这种逐项定位。
+const PART_KEY = /^(?:prompt|image|answer|pool|options|order|match|zone)$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 function recordEntries(value: unknown) {
@@ -83,7 +103,11 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
     || !isDimension(width) || !isDimension(height) || !Array.isArray(placements)) return null;
 
   const children = Array.isArray(node.children) ? node.children : [];
-  const remainingIds = new Set(children.filter(child => child && child.type !== 'task').map(child => child.id));
+  const childTypes = new Map<string, string>();
+  for (const child of children) {
+    if (child && child.type !== 'task') childTypes.set(child.id, child.type);
+  }
+  const remainingIds = new Set(childTypes.keys());
   if (placements.length > remainingIds.size) return null;
 
   const publicPlacements: ThemeQuestionPlacement[] = [];
@@ -91,6 +115,9 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
     const { questionId, x, y, offset, parts, color, partColors, partStyles } = entry as Record<string, unknown>;
     if (typeof questionId !== 'string' || !remainingIds.delete(questionId) || !isFraction(x) || !isFraction(y)) return null;
+    // 不支持的题型：忽略这条摆放（题目回到图下），而不是让整份布局失效 ——
+    // 这样旧数据里残留的评级/绘图/图文题摆放会被自然清掉。
+    if (!isThemePlaceable(childTypes.get(questionId) ?? '')) continue;
     const placement: ThemeQuestionPlacement = { questionId, x, y };
     if (offset !== undefined) {
       if (!offset || typeof offset !== 'object' || !('x' in offset) || !('y' in offset)

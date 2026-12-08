@@ -7,7 +7,7 @@ import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel
 import { api } from '@/lib/api';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
-import { isThemeFontSize, readThemeLayout, THEME_FONT_SIZE, THEME_PART_WIDTH, type ThemePartPosition, type ThemePartStyle, type ThemePoint, type ThemeQuestionPlacement, type WorksheetThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
+import { isThemeFontSize, isThemePlaceable, readThemeLayout, THEME_FONT_SIZE, THEME_PART_WIDTH, type ThemePartPosition, type ThemePartStyle, type ThemePoint, type ThemeQuestionPlacement, type WorksheetThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
 import { ThemeSelectionOutline, type ThemeSelection, type ThemeResizeRequest } from './theme-selection-outline';
 import { editorQuestionTypeLabel } from './worksheet-editor-core';
 import styles from './theme-layout-editor.module.css';
@@ -42,8 +42,8 @@ const round = (value: number) => Math.round(value * 10000) / 10000;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const zero: ThemePoint = { x: 0, y: 0 };
 const STYLE_GROUP_LABELS: Record<string, string> = {
-  prompt: '题干', option: '全部选项', order: '排序条目', left: '左侧条目', right: '右侧条目',
-  zone: '分类区域', blank: '全部填空', rating: '评价项目', comment: '文字评价', answer: '作答区',
+  prompt: '题干', image: '配图', answer: '作答区', pool: '待选词',
+  options: '选项组', order: '排序板', match: '连线板', zone: '归类板',
 };
 
 const FONT_SIZES = [6, 7, 8, 9, 10, 10.5, 11, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72, 96, 120, 144];
@@ -194,6 +194,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   }
 
   function placeByButton(questionId: string) {
+    const target = directQuestions.find(question => question.node.id === questionId);
+    if (!target || !isThemePlaceable(target.node.type)) return;
     const slots = Array.from({ length: 25 }, (_, index) => ({
       x: 0.18 + (index % 5) * 0.16,
       y: 0.18 + Math.floor(index / 5) * 0.16,
@@ -221,6 +223,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   function begin(event: PointerEvent<HTMLButtonElement>, questionId: string, part?: string) {
     if (!event.isPrimary || event.button !== 0 || uploading) return;
+    const question = directQuestions.find(entry => entry.node.id === questionId);
+    if (!question || !isThemePlaceable(question.node.type)) return;
     const placement = placements.get(questionId);
     const source = part ? event.currentTarget.closest<HTMLElement>('[data-theme-part]') ?? undefined : undefined;
     const block = source?.getBoundingClientRect();
@@ -589,10 +593,13 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           </div>
         </div>
         {unplaced.length === 0 && <p className={styles.hint}>当前没有图下题目。</p>}
-        {unplaced.map(({ node: question, label }) => (
-          <div className={styles.row} key={question.id} data-active={activeQuestionId === question.id || undefined}>
+        {unplaced.map(({ node: question, label }) => {
+          const placeable = isThemePlaceable(question.type);
+          return (
+          <div className={styles.row} key={question.id} data-active={activeQuestionId === question.id || undefined}
+            data-unsupported={!placeable || undefined}>
             <button type="button" className={styles.grip} aria-label={`拖动第 ${label} 题，或直接放到底图`}
-              disabled={uploading} onPointerDown={event => begin(event, question.id)} onPointerMove={move}
+              disabled={uploading || !placeable} onPointerDown={event => begin(event, question.id)} onPointerMove={move}
               onPointerUp={end} onPointerCancel={resetDrag} onLostPointerCapture={resetDrag}
               onClick={event => {
                 if (!suppressClick.current || event.detail === 0) placeByButton(question.id);
@@ -601,11 +608,13 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               <span className={styles.questionIndex}>{label}</span>
               <span className={styles.questionType}>{editorQuestionTypeLabel(question)}</span>
               <span className={styles.questionText}>{question.prompt.trim() || '未填写题干'}</span>
+              {!placeable && <em className={styles.unsupported}>不支持上图</em>}
             </button>
-            <button type="button" className={styles.place} disabled={uploading} onClick={() => placeByButton(question.id)}
-              aria-label={`将第 ${label} 题放到底图`}><IconPlus size={15} aria-hidden="true" />放到底图</button>
+            {placeable && <button type="button" className={styles.place} disabled={uploading} onClick={() => placeByButton(question.id)}
+              aria-label={`将第 ${label} 题放到底图`}><IconPlus size={15} aria-hidden="true" />放到底图</button>}
           </div>
-        ))}
+          );
+        })}
       </div>
     </>}
   </div>;

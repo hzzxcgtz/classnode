@@ -225,6 +225,12 @@
   transition: background-color .15s, border-color .15s;
 }
 
+/* 不支持上图的题型（图文题 / 绘图题 / 评价题）：留在图下，不给拖动与「放到底图」。 */
+.row[data-unsupported] {
+  opacity: .72;
+  background: #f4f6f9;
+}
+
 .row:hover {
   background: #eaf1f8;
 }
@@ -297,6 +303,17 @@
   color: #4d6b88;
   font-size: .72rem;
   font-weight: 600;
+}
+
+.unsupported {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e8edf3;
+  color: #74879a;
+  font-size: .66rem;
+  font-style: normal;
+  white-space: nowrap;
 }
 
 .questionText {

@@ -196,10 +196,8 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
   const sharedBlankBinding = {
     stableColumns: settings.some(setting => setting.mode === 'audio'),
     values: draft.texts,
-    wrapBlank: (index: number, field: React.ReactNode) => {
-      const slot = blankSlots(node, runs)[index];
-      return <ThemePart inline part={`blank:${slot?.id ?? index}`} label={slot?.label ?? `第 ${index + 1} 空`}>{field}</ThemePart>;
-    },
+    // 空位不再单独成为可拖部件：它属于题干这句话（2026-12-08 语义块收口）。
+    wrapBlank: (_index: number, field: React.ReactNode) => field,
     widthOf: (index: number) => fixedBlankWidth(settings[index]),
     renderOf: (index: number) => {
       if (settings[index]?.mode !== 'audio') return undefined;

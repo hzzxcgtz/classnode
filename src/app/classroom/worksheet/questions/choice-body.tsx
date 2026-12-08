@@ -79,12 +79,13 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
 
   return (
     <>
+    <ThemePart part="options" label="选项组">
     <div className={styles.options} data-multiple={multiple || undefined} data-illustrated={illustrated || undefined}>
       {options.map((option) => {
         const checked = draft.selected.includes(option.key);
         const wrong = wrongKeys.includes(option.key);
         return (
-          <ThemePart key={option.key} part={`option:${option.key}`} label={`选项 ${option.key}`}><label
+          <label
             className={`${styles.option}${checked ? ` ${styles.optionSelected}` : ''}`}
             data-wrong={wrong || undefined}
             data-theme-choice={compactChoice ? illustrated ? 'illustrated' : 'text' : undefined}
@@ -142,10 +143,11 @@ export function ChoiceBody({ node, draft, onChange, disabled, correctKeys }: Cho
             {!compactChoice && <span className={styles.optionIndicator} data-theme-mark aria-hidden="true">
               {checked && <IconCheck size={13} stroke={2.5} />}
             </span>}
-          </label></ThemePart>
+          </label>
         );
       })}
     </div>
+    </ThemePart>
 
     {/* ★ 2026-09-27（教师）：「…并给出正确答案」。与填空**同一块提示**、同一句措辞结构
         （`CorrectAnswerNote`）。⚠️ 只在服务端给了答案时出现 —— 没给（还没判分 / 全对 /

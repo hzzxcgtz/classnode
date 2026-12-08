@@ -44,7 +44,8 @@ const INK_PRESETS = [
 const round = (value: number) => Math.round(value * 10000) / 10000;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const zero: ThemePoint = { x: 0, y: 0 };
-const FONT_SIZES = [6, 7, 8, 9, 10, 10.5, 11, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72, 96, 120, 144];
+// 常用字号预设到 72 为止；更大的值（96–144）仍可在输入框里手工输入。
+const FONT_SIZES = [6, 7, 8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 
 function FontSizeField({ size, mixed, disabled, onChange }: {
   size?: ThemePartStyle['textSize'];

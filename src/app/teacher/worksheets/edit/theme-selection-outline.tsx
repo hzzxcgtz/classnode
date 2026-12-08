@@ -142,12 +142,10 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
       frame.toggleAttribute('data-theme-outline-moving', Boolean(selectedElement.current?.hasAttribute('data-theme-drag-preview')));
       const selectedBoxes = selected.flatMap(({ area }) => area ? [area] : []);
       const selectedBounds = enclosingBounds(selectedBoxes);
-      const cardRect = cardElement?.getBoundingClientRect();
+      // 整题选中：框住**所有部件的内容范围**，而不是卡片那个固定宽度的空盒子。
       const bounds = selectedBounds && !selection?.part
-        ? cardRect
-          ? { left: cardRect.left, top: cardRect.top, right: cardRect.right, bottom: cardRect.bottom }
-          : { left: selectedBounds.left - 4, top: selectedBounds.top - 4,
-              right: selectedBounds.right + 4, bottom: selectedBounds.bottom + 4 }
+        ? { left: selectedBounds.left - 4, top: selectedBounds.top - 4,
+            right: selectedBounds.right + 4, bottom: selectedBounds.bottom + 4 }
         : selectedBounds;
       if (bounds && resize.current) {
         const drag = resize.current;
@@ -163,7 +161,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
           bounds.right = drag.right;
           bounds.left = Math.min(bounds.right - 12, drag.right - drag.pixels * (percent / drag.percent));
         }
-      } else if (bounds && width !== undefined && selectedElement.current) {
+      } else if (bounds && width !== undefined && selectedElement.current && selection?.part && selection.part !== 'options') {
         bounds.right = Math.max(bounds.right, selectedElement.current.getBoundingClientRect().right);
       }
       for (const { part, area } of measured) {

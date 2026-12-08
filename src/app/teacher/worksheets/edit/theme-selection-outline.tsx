@@ -1,6 +1,7 @@
 'use client';
 
 import { useContext, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { IconArrowDown } from '@tabler/icons-react';
 import { ThemeStageContext } from '@/components/worksheet-theme-parts';
 import { THEME_PART_WIDTH } from '../../../../../server/src/services/worksheet-theme-layout';
 import styles from './theme-layout-editor.module.css';
@@ -91,17 +92,21 @@ export interface ThemeResizeRequest {
   dx?: number;
 }
 
-export function ThemeSelectionOutline({ selection, width, leftAnchored = false, centerAnchored = false, onResize, onCancelResize }: {
+export function ThemeSelectionOutline({ selection, width, leftAnchored = false, centerAnchored = false, hoverQuestionId = null, onUnplace, onResize, onCancelResize }: {
   selection: ThemeSelection | null;
   width?: number;
   leftAnchored?: boolean;
   /** 整题卡片以中心为锚：缩放时左右两边同时走，dx 是中心的位移（stage 比例）。 */
   centerAnchored?: boolean;
+  /** 悬停的整题：画一圈淡虚线预选框，右上角给一个小的「移回图下」按钮。 */
+  hoverQuestionId?: string | null;
+  onUnplace?: (questionId: string) => void;
   onResize: (request: ThemeResizeRequest, commit: boolean) => void;
   onCancelResize: () => void;
 }) {
   const stage = useContext(ThemeStageContext);
   const outline = useRef<HTMLDivElement>(null);
+  const hover = useRef<HTMLDivElement>(null);
   const selectedElement = useRef<HTMLElement | undefined>(undefined);
   const resize = useRef<{
     pointerId: number; side: 'left' | 'right'; start: number;
@@ -164,6 +169,19 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
       } else if (bounds && width !== undefined && selectedElement.current && selection?.part && selection.part !== 'options') {
         bounds.right = Math.max(bounds.right, selectedElement.current.getBoundingClientRect().right);
       }
+      // 悬停预选：整题所有部件的并集，淡虚线；选中同一题时不画。
+      const hoveredBounds = hoverQuestionId && selection?.questionId !== hoverQuestionId
+        ? enclosingBounds(measured
+          .filter(({ part }) => part.dataset.themeOwner === hoverQuestionId
+            && !part.closest('[data-theme-drag-preview]'))
+          .flatMap(({ area }) => area ? [area] : []))
+        : undefined;
+      if (hover.current) {
+        setBox(hover.current, stage, hoveredBounds && {
+          left: hoveredBounds.left - 4, top: hoveredBounds.top - 4,
+          right: hoveredBounds.right + 4, bottom: hoveredBounds.bottom + 4,
+        });
+      }
       for (const { part, area } of measured) {
         if (part.closest('[data-theme-moving-source], [data-theme-drag-preview]')) continue;
         const grip = part.querySelector<HTMLElement>(`:scope > ${GRIP}`);
@@ -193,7 +211,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
       stage.removeEventListener('scroll', schedule, true);
       stage.removeEventListener('load', schedule, true);
     };
-  }, [stage, selection, percent, width, centerAnchored]);
+  }, [stage, selection, percent, width, centerAnchored, hoverQuestionId]);
 
   function boundedWidth(next: number) {
     return Math.round(Math.max(THEME_PART_WIDTH.min, Math.min(THEME_PART_WIDTH.max, next)));
@@ -277,9 +295,22 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
       }} />;
   }
 
-  return <div ref={outline} className={styles.selectionOutline}
-    data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
-    {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
-    {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}
-  </div>;
+  return <>
+    <div ref={hover} className={styles.hoverOutline} hidden
+      data-theme-hover-action={hoverQuestionId ? '' : undefined}>
+      <button type="button" className={styles.hoverUnplace}
+        title="移回图下" aria-label="移回图下"
+        onClick={event => {
+          event.stopPropagation();
+          if (hoverQuestionId) onUnplace?.(hoverQuestionId);
+        }}>
+        <IconArrowDown size={12} aria-hidden="true" />
+      </button>
+    </div>
+    <div ref={outline} className={styles.selectionOutline}
+      data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
+      {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
+      {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}
+    </div>
+  </>;
 }

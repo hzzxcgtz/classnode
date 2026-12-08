@@ -131,6 +131,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const [placing, setPlacing] = useState<string | null>(null);
+  const [hoverQuestionId, setHoverQuestionId] = useState<string | null>(null);
 
   useEffect(() => () => { requestRef.current += 1; }, []);
   useEffect(() => { currentNode.current = node; }, [node]);
@@ -597,6 +598,21 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   }
 
   return <div className={styles.editor}
+    onPointerOver={event => {
+      if (placing) return;
+      const target = event.target as Element | null;
+      if (!target) return;
+      if (target.closest('[data-theme-hover-action]')) return;
+      if (!target.closest('[data-theme-stage]')) {
+        setHoverQuestionId(null);
+        return;
+      }
+      const owner = target.closest<HTMLElement>('[data-theme-question]')?.dataset.themeQuestion
+        ?? target.closest<HTMLElement>('[data-theme-owner]')?.dataset.themeOwner
+        ?? null;
+      setHoverQuestionId(owner);
+    }}
+    onPointerLeave={() => setHoverQuestionId(null)}
     onClickCapture={event => {
       if (!placing) return;
       const stage = stageRef.current;
@@ -775,6 +791,12 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom, onZoom: setZoom,
           selectionOutline: <ThemeSelectionOutline selection={styledPlacement ? selection : null}
+            hoverQuestionId={placing ? null : hoverQuestionId}
+            onUnplace={questionId => {
+              onChange({ ...layout, placements: layout.placements.filter(item => item.questionId !== questionId) });
+              setSelection(null);
+              setHoverQuestionId(null);
+            }}
             leftAnchored={canResizeFromLeft}
             width={selection?.part
               ? resizing?.width ?? styledPlacement?.partStyles?.[selection.part]?.widthPercent

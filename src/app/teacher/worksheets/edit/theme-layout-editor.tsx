@@ -649,34 +649,48 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     </div>;
   }
 
-  return <div className={styles.editor}
-    onPointerOver={event => {
-      const target = event.target as Element | null;
-      if (!target) return;
-      if (!target.closest('[data-theme-stage]')) {
-        setHoverQuestionId(null);
-        return;
+  /**
+   * 指针落在哪道题的「整体区域」里：
+   * 先看命中的部件/卡片，卡片空白处（父级没吃到事件）再用卡片矩形兜底。
+   * 这样悬停/点击都不要求正好点在部件上。
+   */
+  function questionAtPoint(clientX: number, clientY: number): string | null {
+    const stage = stageRef.current;
+    if (!stage) return null;
+    const stageRect = stage.getBoundingClientRect();
+    if (clientX < stageRect.left || clientX > stageRect.right
+      || clientY < stageRect.top || clientY > stageRect.bottom) return null;
+    const element = document.elementFromPoint(clientX, clientY);
+    const direct = element?.closest<HTMLElement>('[data-theme-question]')?.dataset.themeQuestion
+      ?? element?.closest<HTMLElement>('[data-theme-owner]')?.dataset.themeOwner;
+    if (direct) return direct;
+    const cards = [...stage.querySelectorAll<HTMLElement>('[data-theme-question]')];
+    for (let index = cards.length - 1; index >= 0; index -= 1) {
+      const rect = cards[index].getBoundingClientRect();
+      if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+        return cards[index].dataset.themeQuestion ?? null;
       }
-      const owner = target.closest<HTMLElement>('[data-theme-question]')?.dataset.themeQuestion
-        ?? target.closest<HTMLElement>('[data-theme-owner]')?.dataset.themeOwner
-        ?? null;
-      setHoverQuestionId(owner);
+    }
+    return null;
+  }
+
+  return <div className={styles.editor}
+    onPointerMove={event => {
+      setHoverQuestionId(questionAtPoint(event.clientX, event.clientY));
     }}
     onPointerLeave={() => setHoverQuestionId(null)}
     onClick={event => {
       const target = event.target instanceof HTMLElement ? event.target : null;
-      if (!target?.closest('[data-theme-stage]')) return;
       // 点部件/把手的点击阶梯由它们自己处理（带 data-theme-part-grip / resize-handle）。
-      if (target.closest('[data-theme-part-grip], [data-theme-resize-handle]')) return;
-      // 题目卡片里的空白、或悬停预选框内的空白，都算「选中整题」。
-      const questionId = target.closest<HTMLElement>('[data-theme-question]')?.dataset.themeQuestion
-        ?? hoverQuestionId;
+      if (target?.closest('[data-theme-part-grip], [data-theme-resize-handle]')) return;
+      // 题目的整体区域（含卡片空白、悬停预选框内）都算「选中整题」。
+      const questionId = questionAtPoint(event.clientX, event.clientY);
       if (questionId) {
         setSelection({ questionId });
         onSelect(questionId);
         return;
       }
-      setSelection(null);
+      if (target?.closest('[data-theme-stage]')) setSelection(null);
     }}
     onKeyDown={event => {
       if (event.key !== 'Escape' || !selection) return;

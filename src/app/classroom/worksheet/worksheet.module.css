@@ -4022,17 +4022,53 @@
   border-radius: 6px;
 }
 
-/* 选中态**只动钥匙**：实心方块 + 覆盖字母的勾，不加整行底、不加投影 ——
-   原来那块白卡会压住相邻选项，也太抢眼。底图再花，实心钥匙上的勾也一眼可见。 */
+/* 选中态：字母保留，字母块描一圈强调色，右上角压一个小勾徽章。
+   不再用一整块实心绿盖住字母，视觉上轻一些，也不会压住相邻选项。 */
+.questions [data-theme-stage] .optionKey {
+  position: relative;
+}
+
 .questions [data-theme-stage] .optionSelected[data-theme-choice] .optionKey {
-  color: var(--theme-accent-ink, #fff);
+  color: var(--theme-accent, #2f6b4f);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--theme-accent, #2f6b4f);
+}
+
+.questions [data-theme-stage] .optionCheck {
+  position: absolute;
+  top: -5px;
+  inset-inline-end: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
   background: var(--theme-accent, #2f6b4f);
-  box-shadow: 0 2px 6px rgb(15 23 42 / 22%);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 30%);
+}
+
+.questions [data-theme-stage] .optionCheck::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 2px;
+  width: 4px;
+  height: 7px;
+  border: solid var(--theme-accent-ink, #fff);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
 }
 
 .questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionKey {
-  color: #fff;
+  color: #b91c1c;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #b91c1c;
+}
+
+.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionCheck {
   background: #a34640;
+}
+
+.questions [data-theme-stage] .optionSelected[data-theme-choice][data-wrong] .optionCheck::after {
+  border-color: #fff;
 }
 
 .option[data-theme-choice] .optionInput:focus-visible ~ .optionKey {

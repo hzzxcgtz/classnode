@@ -741,13 +741,6 @@ function WorksheetEditorBody() {
                         {block.questions.map(row => (
                           <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
                             <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}>
-                              <button type="button" onClick={() => selectQuestion(row.node.id, task.node.id)}>
-                                <span className="worksheet-editor-outline-number">{row.label}</span>
-                                <span className="worksheet-editor-outline-question-copy">
-                                  <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
-                                  <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
-                                </span>
-                              </button>
                               <button
                                 type="button"
                                 className="worksheet-editor-outline-drag"
@@ -755,6 +748,13 @@ function WorksheetEditorBody() {
                                 aria-label={`拖动第 ${row.label} 项任务调整顺序`}
                                 title="拖动调整任务顺序"
                               >⠿</button>
+                              <button type="button" className="worksheet-editor-outline-select" onClick={() => selectQuestion(row.node.id, task.node.id)}>
+                                <span className="worksheet-editor-outline-number">{row.label}</span>
+                                <span className="worksheet-editor-outline-question-copy">
+                                  <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
+                                  <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
+                                </span>
+                              </button>
                             </div>
                           </div>
                         ))}

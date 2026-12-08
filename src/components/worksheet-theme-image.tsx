@@ -23,6 +23,8 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const panLayerRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const panRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number; moved: boolean } | null>(null);
   const zoomRef = useRef(editorZoom);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -30,32 +32,96 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
   useEffect(() => { zoomRef.current = editorZoom; }, [editorZoom]);
 
   /**
-   * 滚轮 / 触控板双指缩放：围绕指针锚定（鼠标下的那一点在缩放前后不动）。
+   * 普通滚轮 = 滚动页面；Ctrl/⌘ + 滚轮（触控板捏合）= 缩放底图内容。
+   *
+   * 🔴 只接管「带修饰键」的滚轮，并且在 `preventDefault()` **之后**才判断是否到缩放上限 ——
+   *    否则滚到 50%/200% 时页面会继续滚，看起来像「又滚又缩放」。
    * 🔴 必须用原生监听 + `passive: false`：React 的 onWheel 在部分浏览器里是 passive，
-   * `preventDefault()` 会被忽略，滚轮会连带滚动整页。
+   *    `preventDefault()` 会被忽略。
    */
   useEffect(() => {
     const workspace = workspaceRef.current;
     const zoomTo = onEditorZoom;
     if (!workspace || editorZoom === undefined || !zoomTo) return;
     function onWheel(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) return;
       if (!event.deltaY) return;
       const target = event.target as Element | null;
       if (target?.closest?.('input, select, textarea, [data-theme-workspace-bar]')) return;
-      // 只对**内容区**缩放：点状画布（页面之外）不接管滚轮，滚轮照常滚页面。
+      // 只在内容区上缩放；点状画布不接管，交给页面。
       if (!target?.closest?.('[data-theme-stage]')) return;
+      event.preventDefault();
       const current = zoomRef.current;
       if (current === undefined) return;
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
-      // 触控板双指（ctrl+wheel）步长更细；鼠标滚轮一格约 10%。
       const next = Math.max(50, Math.min(200,
-        Math.round(current * Math.exp(-event.deltaY * unit * (event.ctrlKey ? 0.002 : 0.0015)))));
+        Math.round(current * Math.exp(-event.deltaY * unit * 0.002))));
       if (next === current) return;
-      event.preventDefault();
+      // 围绕指针缩放：指针下的那一点在缩放前后保持不动。
+      const layer = panLayerRef.current;
+      const page = pageRef.current;
+      if (layer && page) {
+        const layerRect = layer.getBoundingClientRect();
+        const pageRect = page.getBoundingClientRect();
+        if (layerRect.width && pageRect.width && pageRect.height) {
+          const fx = (event.clientX - pageRect.left) / pageRect.width;
+          const fy = (event.clientY - pageRect.top) / pageRect.height;
+          const ratio = next / current;
+          const width = pageRect.width * ratio;
+          const height = pageRect.height * ratio;
+          // 页面在层里水平居中；垂直方向上，若层被 min-height 撑高则居中，否则顶对齐。
+          const extra = Math.max(0, layerRect.height - pageRect.height);
+          const centered = extra > 1;
+          setPan(prev => {
+            const centerX = layerRect.left + layerRect.width / 2 - prev.x;
+            const baseTop = layerRect.top - prev.y;
+            const top = baseTop + (centered ? Math.max(0, (layerRect.height - height) / 2) : 0);
+            return {
+              x: event.clientX - fx * width - (centerX - width / 2),
+              y: event.clientY - fy * height - top,
+            };
+          });
+        }
+      }
       zoomTo?.(next);
     }
     workspace.addEventListener('wheel', onWheel, { passive: false });
     return () => workspace.removeEventListener('wheel', onWheel);
+  }, [editorZoom, onEditorZoom]);
+
+  /**
+   * Safari 的触控板捏合发的是 `gesturestart/gesturechange`，不是 `ctrl+wheel`。
+   * 不拦的话：手势会缩放整个网页。这里把它接到同一份 zoom 上。
+   */
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    const zoomTo = onEditorZoom;
+    if (!workspace || editorZoom === undefined || !zoomTo) return;
+    let base = editorZoom;
+    const allowed = (event: Event) => {
+      const target = event.target as Element | null;
+      return Boolean(target?.closest?.('[data-theme-stage]')
+        && !target.closest('input, select, textarea, [data-theme-workspace-bar]'));
+    };
+    const onStart = (event: Event) => {
+      if (!allowed(event)) return;
+      base = zoomRef.current ?? editorZoom;
+      event.preventDefault();
+    };
+    const onChange = (event: Event) => {
+      if (!allowed(event)) return;
+      const scale = (event as Event & { scale?: number }).scale;
+      if (!scale) return;
+      event.preventDefault();
+      const next = Math.max(50, Math.min(200, Math.round(base * scale)));
+      if (next !== zoomRef.current) zoomTo(next);
+    };
+    workspace.addEventListener('gesturestart', onStart as EventListener);
+    workspace.addEventListener('gesturechange', onChange as EventListener);
+    return () => {
+      workspace.removeEventListener('gesturestart', onStart as EventListener);
+      workspace.removeEventListener('gesturechange', onChange as EventListener);
+    };
   }, [editorZoom, onEditorZoom]);
 
   /**
@@ -122,8 +188,8 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
         setPan({ x: 0, y: 0 });
       }}>
       {editorToolbar && <div className={styles.workspaceBar} data-theme-workspace-bar>{editorToolbar}</div>}
-      <div className={styles.panLayer} style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}>
-        <div className={styles.zoomedPage} style={{
+      <div className={styles.panLayer} ref={panLayerRef} style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}>
+        <div className={styles.zoomedPage} ref={pageRef} style={{
           width: `calc(min(100%, ${fitWidth}) * ${editorZoom / 100})`,
           aspectRatio: `${layout.width} / ${layout.height}`,
         }}>{stageContent}</div>

@@ -627,7 +627,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
                 disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>
               <button type="button" className={styles.action} aria-label={`当前缩放 ${zoom}%，恢复适合窗口`}
-                title="恢复适合窗口（滚轮或触控板双指可缩放）" onClick={() => setZoom(100)}>{zoom}%</button>
+                title="恢复适合窗口（Ctrl/⌘ + 滚轮缩放）" onClick={() => setZoom(100)}>{zoom}%</button>
               <button type="button" className={styles.action} aria-label="放大画布" title="放大画布"
                 disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
             </div>

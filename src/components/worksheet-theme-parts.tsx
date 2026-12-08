@@ -47,6 +47,9 @@ export function themeTokens(contrast?: import('../../server/src/services/workshe
     '--theme-surface-strong': 'rgb(255 255 255 / 16%)',
     '--theme-border': 'currentColor',
     '--theme-radius': '9px',
+    '--theme-halo': dark
+      ? '0 0 2px rgb(0 0 0 / 55%), 0 1px 1px rgb(0 0 0 / 35%)'
+      : '0 0 2px rgb(255 255 255 / 90%)',
   } as CSSProperties;
 }
 
@@ -67,9 +70,15 @@ export function ThemePart({ part, label, children, inline = false }: { part: str
   const size = typeof textSize === 'number' ? `${textSize}pt`
     : textSize === 'small' ? '.875rem' : textSize === 'large' ? '1.25rem' : undefined;
   const widthPercent = decoration?.widthPercent;
+  const weight = decoration?.weight;
+  const align = decoration?.align;
+  const halo = decoration?.halo;
   const appearance = {
     ...(size ? { '--theme-part-text-size': size, fontSize: size } : {}),
     ...(decoration?.imageOpacity ? { opacity: decoration.imageOpacity / 100 } : {}),
+    ...(weight ? { fontWeight: weight === 'bold' ? 700 : weight === 'semibold' ? 600 : 400 } : {}),
+    ...(align ? { textAlign: align } : {}),
+    ...(halo ? { textShadow: 'var(--theme-halo)' } : {}),
   } as CSSProperties;
   const detachedColor = color ?? theme.placement.color;
   const handle = theme.controls?.dragHandle(theme.placement.questionId, label, part);

@@ -13,6 +13,10 @@ export interface ThemePartStyle {
   textSize?: 'small' | 'large' | number;
   imageOpacity?: 60 | 80;
   widthPercent?: number;
+  /** 主题层的展示覆盖（不改内容）：字重 / 对齐 / 文字底衬。 */
+  weight?: 'normal' | 'semibold' | 'bold';
+  align?: 'left' | 'center' | 'right';
+  halo?: boolean;
 }
 
 export const THEME_PART_WIDTH = { min: 50, max: 400, step: 10, standard: 100 };
@@ -184,17 +188,24 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
       for (const [key, value] of entries) {
         if (LEGACY_PART_KEY.test(key)) continue;
         if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-        const { textSize, imageOpacity, widthPercent } = value as Record<string, unknown>;
+        const { textSize, imageOpacity, widthPercent, weight, align, halo } = value as Record<string, unknown>;
         if (textSize !== undefined && (key === 'image'
           || (textSize !== 'small' && textSize !== 'large' && !isThemeFontSize(textSize)))) return null;
         if (imageOpacity !== undefined && (key !== 'image' || (imageOpacity !== 60 && imageOpacity !== 80))) return null;
         if (widthPercent !== undefined && (typeof widthPercent !== 'number' || !Number.isInteger(widthPercent)
           || widthPercent < THEME_PART_WIDTH.min || widthPercent > THEME_PART_WIDTH.max)) return null;
-        if (textSize !== undefined || imageOpacity !== undefined || widthPercent !== undefined) {
+        if (weight !== undefined && weight !== 'normal' && weight !== 'semibold' && weight !== 'bold') return null;
+        if (align !== undefined && align !== 'left' && align !== 'center' && align !== 'right') return null;
+        if (halo !== undefined && typeof halo !== 'boolean') return null;
+        if (textSize !== undefined || imageOpacity !== undefined || widthPercent !== undefined
+          || weight !== undefined || align !== undefined || halo !== undefined) {
           styles[key] = {
             ...(textSize !== undefined ? { textSize } : {}),
             ...(imageOpacity !== undefined ? { imageOpacity } : {}),
             ...(widthPercent !== undefined ? { widthPercent } : {}),
+            ...(weight !== undefined ? { weight } : {}),
+            ...(align !== undefined ? { align } : {}),
+            ...(halo !== undefined ? { halo } : {}),
           };
         }
       }

@@ -518,6 +518,62 @@
   box-shadow: none;
 }
 
+.alignGroup {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid #d5e0ec;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.alignButton {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.alignButton[data-active] {
+  background: #e8f1fa;
+  color: #2f5b82;
+}
+
+.alignButton:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.haloToggle {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid #d5e0ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #52677b;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.haloToggle[data-active] {
+  border-color: #9fc0d8;
+  background: #eef6fc;
+  color: #2f5b82;
+}
+
+.haloToggle:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
 .scopeWhole {
   padding: 0;
   border: 0;

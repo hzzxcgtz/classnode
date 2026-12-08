@@ -1182,7 +1182,7 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
   const [first, second, third] = draft.nodes;
   // 选择题的每个选项是独立部件（2026-12-08 教师要求：每个选项可单独调）。
   const placements = [{ questionId: first.id, x: 0.25, y: 0.75, offset: { x: -0.6, y: 1.05 }, widthPercent: 130, color: '#254e78', partColors: { 'option:A': '#ffe2a1' },
-    partStyles: { prompt: { textSize: 18.5, widthPercent: 150 }, image: { imageOpacity: 80 }, 'option:A': { textSize: 'large' }, 'option:B': { widthPercent: 200 } }, parts: {
+    partStyles: { prompt: { textSize: 18.5, widthPercent: 150 }, image: { imageOpacity: 80 }, 'option:A': { textSize: 'large', weight: 'bold', align: 'center', halo: true }, 'option:B': { widthPercent: 200 } }, parts: {
     prompt: { x: 0.2, y: 0.3 }, 'option:A': { x: 0.55, y: 0.4 }, 'option:B': { x: 1.2, y: -0.3, width: 0.2, flow: { width: 8, height: 2.75 } },
   } }];
   const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', placements };
@@ -1217,6 +1217,8 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
     { ...themeLayout, placements: [{ ...placements[0], partStyles: { prompt: { textSize: 12.25 } } }] },
     { ...themeLayout, placements: [{ ...placements[0], partStyles: { 'option:A': { imageOpacity: 80 } } }] },
     { ...themeLayout, placements: [{ ...placements[0], partStyles: { 'option:B': { widthPercent: 401 } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], partStyles: { 'option:A': { weight: 'heavy' } } }] },
+    { ...themeLayout, placements: [{ ...placements[0], partStyles: { 'option:A': { align: 'justify' } } }] },
     { ...themeLayout, placements: [{ ...placements[0], parts: { prompt: { x: 2, y: 0.4 } } }] },
     { ...themeLayout, placements: [{ ...placements[0], parts: { prompt: { x: .3, y: .4, width: 0 } } }] },
     { ...themeLayout, placements: [{ ...placements[0], parts: { correctKeys: { x: 0.2, y: 0.4 } } }] },

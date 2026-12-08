@@ -3304,6 +3304,96 @@
 .voiceAnswerCompact .voiceActions .voiceAction { min-height:32px; min-width:44px; padding:4px 7px; border-radius:7px; font-size:11px; }
 @media (max-width:480px) { .voiceRecordRow { gap:6px; } .voiceModeButton { padding:6px 8px; font-size:12px; } .voiceRecordRow .voiceRecordButton { padding:10px; } }
 
+/* ── 语音题（普通/主题）收成一行紧凑条 ──────────────────────────────────
+   录音按钮和播放器都铺满所在主题部件的宽度（宽度把手能直接控制大小），
+   高度压到 ~48–56px；提示文字缩成一行小字，不再占一大块。
+   ⚠️ 只作用于独立语音题，不碰填空里那个 inline 紧凑版。 */
+.voiceAnswer:not(.voiceAnswerCompact) {
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceRecordRow {
+  max-width: none;
+  gap: 8px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceRecordRow .voiceRecordButton {
+  min-height: 48px;
+  padding: 8px 14px;
+  max-width: none;
+  border-radius: 12px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceRecordButton strong {
+  font-size: .9rem;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceRecordButton > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceModeButton {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceNote {
+  font-size: .74rem;
+  line-height: 1.5;
+}
+
+.voiceAnswer[data-has-audio='true']:not(.voiceAnswerCompact) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .player {
+  max-width: none;
+  padding: 9px 12px;
+  gap: 10px;
+  border-radius: 12px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .player .play {
+  width: 36px;
+  height: 36px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .player .play svg {
+  width: 17px;
+  height: 17px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .player .trackHeader {
+  font-size: .78rem;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .player .trackHeader strong {
+  font-size: .82rem;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .player .trackHeader span {
+  font-size: .72rem;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .player .track input {
+  min-height: 24px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceActions {
+  max-width: none;
+  gap: 6px;
+}
+
+.voiceAnswer:not(.voiceAnswerCompact) .voiceActions .voiceAction {
+  min-height: 34px;
+  min-width: 34px;
+  padding: 5px 8px;
+}
+
 /* Input surfaces and icon actions have separate bounds. */
 .fillAudioSlot { border:0; background:transparent; padding:0; border-radius:0; }
 .voiceAnswerCompact .voiceRecordRow .voiceRecordButton { border:1px solid #b9d2c4; background:#edf5f0; border-radius:7px; min-height:34px; padding:5px 8px; }

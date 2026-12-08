@@ -121,7 +121,8 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
    */
   const sideOf = (id: string) => (isLeftId(id) ? 'left' as const : rightIds.includes(id) ? 'right' as const : null);
 
-  const themeParts = useContext(ThemePartsContext)?.placement.parts;
+  const theme = useContext(ThemePartsContext);
+  const themeParts = theme?.placement.parts;
   const stage = useContext(ThemeStageContext);
   const lineStage = themeParts && Object.keys(themeParts).some(key => key.startsWith('left:') || key.startsWith('right:')) ? stage : null;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -325,7 +326,9 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
 
   return (
     <div className={styles.matchWrap}>
-      <p className={styles.dragHint}>点任一条目，再点对面那一列的对应项即可连线；也可以直接拖。连错的点一下就能删。</p>
+      {/* ★ 2026-12-08（教师）：底图上这一大段说明太占地方 —— 交互本身已经在提示里
+          （悬停/选中态），只在普通学习单里保留。 */}
+      {!theme && <p className={styles.dragHint}>点任一条目，再点对面那一列的对应项即可连线；也可以直接拖。连错的点一下就能删。</p>}
       <div className={styles.matchGrid} ref={containerRef}>
         <div className={`${styles.matchColumn} ${styles.matchColumnLeft}`}>
           {left.map((entry) => {

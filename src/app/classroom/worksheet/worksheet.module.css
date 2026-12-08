@@ -4059,25 +4059,27 @@
 }
 
 /* A shared surface keeps blanks visible against the image, including in read-only views. */
+/* 底图上的填空：半透明浅底 + **墨色下划线**，不再是一整块白框 + 内描边。
+   下划线走 currentColor ⇒ 深色底图上自动变浅线、浅色底图上是深线。 */
 .questions [data-theme-stage] :is(:global(.worksheet-blank-input), [data-worksheet-blank-slot]) {
-  --theme-blank-ink: #203344;
-  --theme-blank-surface: rgb(248 251 253 / 94%);
-  --theme-blank-underline: 2px solid #6c8497;
-  --theme-blank-shadow: inset 0 0 0 1px rgb(61 83 105 / 30%);
-  --theme-blank-radius: 5px;
+  --theme-blank-surface: rgb(255 255 255 / 14%);
+  --theme-blank-underline: 2px solid currentColor;
+  --theme-blank-shadow: none;
+  --theme-blank-radius: 3px;
   --theme-blank-height: 1.65em;
-  --theme-blank-padding: .12em .45em;
+  --theme-blank-padding: .12em .5em;
   opacity: 1;
 }
 
+/* 答错：给一块较实的浅底，红字才读得出来（普通空保持透明）。 */
 .questions [data-theme-stage] [data-blank-wrong] {
   --theme-blank-ink: #b91c1c;
+  --theme-blank-surface: rgb(255 255 255 / 70%);
 }
 
 .questions [data-theme-stage] :is(:global(.worksheet-blank-input):focus, [data-worksheet-blank-slot][data-blank-active]) {
-  --theme-blank-surface: #eaf5fa;
-  --theme-blank-underline: 2px solid #24647f;
-  --theme-blank-shadow: inset 0 0 0 1px #79a8bd;
+  --theme-blank-surface: rgb(255 255 255 / 24%);
+  --theme-blank-underline: 2px solid #5fb5d6;
 }
 
 .questions [data-theme-stage] [data-theme-part] :global(.worksheet-blank-input):is(:enabled, :disabled) {
@@ -4088,6 +4090,50 @@
   background: var(--theme-blank-surface);
   box-shadow: var(--theme-blank-shadow);
   -webkit-text-fill-color: currentColor;
+}
+
+/* ── 底图上的连线题：端点从「大圆点 + 半圆」改成条目边缘探出的小凸起，
+      选中/已连时凸起变实心绿；连线细绿 + 白色柔光，照片上也看得清。 ── */
+.questions [data-theme-stage] .matchHandle {
+  width: 8px;
+  height: 16px;
+  border: 0;
+  background: transparent;
+}
+
+.questions [data-theme-stage] .matchHandle::before {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 16px;
+  border: 0;
+  background: currentColor;
+  opacity: .55;
+}
+
+.questions [data-theme-stage] .matchHandle::after {
+  display: none;
+}
+
+.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -6px; }
+.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle { left: -6px; }
+.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before { border-radius: 0 6px 6px 0; }
+.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before { border-radius: 6px 0 0 6px; }
+
+.questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::before {
+  background: #2f6b4f;
+  opacity: 1;
+}
+
+.questions [data-theme-stage] .matchLine {
+  stroke: #2f6b4f;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 1px rgb(255 255 255 / 85%));
+}
+
+.questions [data-theme-stage] .matchGhostLine {
+  stroke: #2f6b4f;
+  filter: drop-shadow(0 0 1px rgb(255 255 255 / 85%));
 }
 
 .questions [data-theme-stage] [data-theme-text-size] :is(.prompt, .option, .optionKey, .optionText,

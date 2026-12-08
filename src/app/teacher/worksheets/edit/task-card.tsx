@@ -63,6 +63,7 @@ export function TaskCard({
   const kids = Array.isArray(node.children) ? node.children : [];
   const hasChildren = kids.length > 0;
   const themeHidden = node.data.showTitle === false;
+  const isImageTheme = Boolean(node.data.themeLayout);
   const themeName = node.prompt.trim() || `主题 ${index + 1}`;
 
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -97,6 +98,9 @@ export function TaskCard({
       <div className="worksheet-editor-theme-overview" data-theme-hidden={themeHidden || undefined}>
       <header className="worksheet-editor-task-head">
         <span className="worksheet-editor-theme-index">主题 {index + 1}</span>
+        <span className={`worksheet-editor-theme-kind${isImageTheme ? ' is-image' : ''}`}>
+          {isImageTheme ? '图文主题' : '普通主题'}
+        </span>
         {/*
           🔴 任务的 `prompt` **就是它的标题**（教师裁定 ①a 的口径 + 迁移写下的「任务一」）。
           学生端的题号前缀、看板列头、抽屉、导出全都读它，所以这里改一个字，

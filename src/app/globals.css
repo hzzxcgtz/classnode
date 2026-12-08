@@ -11756,6 +11756,29 @@ tr:hover td {
   background: transparent;
 }
 
+/* 主题类型小标识：没有底图 = 普通主题；带底图 = 图文主题。
+   只是分类标签，不与「当前主题」的强调色抢。 */
+.worksheet-editor-theme-kind {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid #dbe4ee;
+  border-radius: 999px;
+  background: #f4f8fc;
+  color: #6b8299;
+  font-size: .68rem;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.worksheet-editor-theme-kind.is-image {
+  border-color: #cfe1f2;
+  background: #e9f3fb;
+  color: #3c6c96;
+}
+
 .worksheet-editor-theme-index {
   flex-shrink: 0;
   color: #52718f;

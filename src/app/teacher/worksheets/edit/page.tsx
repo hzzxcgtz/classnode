@@ -722,6 +722,9 @@ function WorksheetEditorBody() {
                           <em>{taskTotals.questions} 项任务 · 满分 {taskTotals.maxScore}</em>
                         </span>
                       </button>
+                      <span className={`worksheet-editor-theme-kind${task.node.data.themeLayout ? ' is-image' : ''}`}>
+                        {task.node.data.themeLayout ? '图文主题' : '普通主题'}
+                      </span>
                       <button
                         type="button"
                         className="worksheet-editor-drag-handle"

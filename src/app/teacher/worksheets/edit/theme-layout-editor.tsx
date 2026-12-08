@@ -529,22 +529,24 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         }} />
       <div className={styles.tray}>
         <div className={styles.trayHeading}>
-          <span>图下题目</span>
-          {selectedPlacement && <button type="button" className={styles.action} disabled={uploading}
-            onClick={() => unplace(selectedPlacement.questionId)}>将选中题目移回图下</button>}
-          {selectedPlacement?.parts && Object.keys(selectedPlacement.parts).length > 0 && <button type="button"
-            className={styles.action} disabled={uploading} onClick={() => onChange({ ...layout, placements: layout.placements.map(
-              item => item.questionId === selectedPlacement.questionId ? { ...item, parts: undefined } : item,
-            ) })}>合并所选题的各部分</button>}
-          {activeQuestion && moveTargets.length > 0 && <select
-            className={styles.action} value="" disabled={uploading}
-            aria-label={`将第 ${activeQuestion.label} 题移到其他主题`}
-            onChange={event => {
-              if (event.target.value) onMove(activeQuestion.node.id, event.target.value);
-            }}>
-            <option value="" disabled>移到其他主题</option>
-            {moveTargets.map(target => <option key={target.id} value={target.id}>{target.label}</option>)}
-          </select>}
+          <span className={styles.trayTitle}>图下题目{unplaced.length > 0 && <em>{unplaced.length}</em>}</span>
+          <div className={styles.trayActions}>
+            {selectedPlacement && <button type="button" className={styles.action} disabled={uploading}
+              onClick={() => unplace(selectedPlacement.questionId)}>将选中题目移回图下</button>}
+            {selectedPlacement?.parts && Object.keys(selectedPlacement.parts).length > 0 && <button type="button"
+              className={styles.action} disabled={uploading} onClick={() => onChange({ ...layout, placements: layout.placements.map(
+                item => item.questionId === selectedPlacement.questionId ? { ...item, parts: undefined } : item,
+              ) })}>合并所选题的各部分</button>}
+            {activeQuestion && moveTargets.length > 0 && <select
+              className={styles.action} value="" disabled={uploading}
+              aria-label={`将第 ${activeQuestion.label} 题移到其他主题`}
+              onChange={event => {
+                if (event.target.value) onMove(activeQuestion.node.id, event.target.value);
+              }}>
+              <option value="" disabled>移到其他主题</option>
+              {moveTargets.map(target => <option key={target.id} value={target.id}>{target.label}</option>)}
+            </select>}
+          </div>
         </div>
         {unplaced.length === 0 && <p className={styles.hint}>当前没有图下题目。</p>}
         {unplaced.map(({ node: question, label }) => (
@@ -556,10 +558,12 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                 if (!suppressClick.current || event.detail === 0) placeByButton(question.id);
               }}><IconGripVertical size={18} aria-hidden="true" /></button>
             <button type="button" className={styles.question} onClick={() => onSelect(question.id)}>
-              <strong>{label}</strong><span>{question.prompt.trim() || editorQuestionTypeLabel(question)}</span>
+              <span className={styles.questionIndex}>{label}</span>
+              <span className={styles.questionType}>{editorQuestionTypeLabel(question)}</span>
+              <span className={styles.questionText}>{question.prompt.trim() || '未填写题干'}</span>
             </button>
-            <button type="button" className={styles.action} disabled={uploading} onClick={() => placeByButton(question.id)}
-              aria-label={`将第 ${label} 题放到底图`}><IconPlus size={16} aria-hidden="true" />放到底图</button>
+            <button type="button" className={styles.place} disabled={uploading} onClick={() => placeByButton(question.id)}
+              aria-label={`将第 ${label} 题放到底图`}><IconPlus size={15} aria-hidden="true" />放到底图</button>
           </div>
         ))}
       </div>

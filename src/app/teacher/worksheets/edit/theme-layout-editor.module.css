@@ -126,31 +126,98 @@
   gap: 6px;
   min-height: 64px;
   padding: 8px;
-  border: 1px dashed #c4d3e2;
+  border: 1px dashed #cfdce9;
   border-radius: 9px;
+  background: #fbfdff;
+}
+
+/* 标题与操作分成左右两组：标题带数量徽标，操作靠右聚拢，
+   不再像原来那样被 space-between 均匀撒在整行上。 */
+.trayTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trayTitle em {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e3edf6;
+  color: #4a6a88;
+  font-size: .72rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.trayActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.trayActions .action {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
 }
 
 .row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 5px;
-  padding: 3px 5px;
-  border-radius: 7px;
-  background: #eff4f8;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #f1f6fa;
+  transition: background-color .15s, border-color .15s;
+}
+
+.row:hover {
+  background: #eaf1f8;
 }
 
 .row[data-active] {
-  background: #e2ecf6;
+  border-color: #b8d2e9;
+  background: #e6eff8;
 }
 
-.grip,
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #91a7bb;
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip:hover:not(:disabled) {
+  color: #506d88;
+}
+
+.grip:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
 .question {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  padding: 0 6px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 2px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -160,15 +227,66 @@
   cursor: pointer;
 }
 
-.grip {
-  cursor: grab;
-  touch-action: none;
+.questionIndex {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #dbe7f2;
+  color: #3c5a76;
+  font-size: .75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.question span {
+.questionType {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e4eef7;
+  color: #4d6b88;
+  font-size: .72rem;
+  font-weight: 600;
+}
+
+.questionText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: #5d7388;
+}
+
+/* 「放到底图」从大白块改成行尾的轻量按钮，让题目本身成为这一行的主角。 */
+.place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #35618a;
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+
+.place:hover:not(:disabled) {
+  border-color: #cbdcf0;
+  background: #e2edf8;
+}
+
+.place:disabled {
+  opacity: .55;
+  cursor: wait;
 }
 
 .editor [data-theme-stage] :is([data-theme-part], [data-theme-question]) {

@@ -73,10 +73,17 @@ interface MatchLine {
   y2: number;
 }
 
-/** Measure the visible dot center, including the protruding connector. */
+/**
+ * 连线端点量在端口的**外沿**（半圆尖），不是圆心：
+ * 这样线接的是「框线 → 半圆 → 线」，圆点留在半圆里面当接口。
+ */
 function connectionPoint(el: HTMLElement) {
   const rect = (el.querySelector<HTMLElement>('[data-match-handle]') ?? el).getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  const side = el.dataset.matchSide;
+  return {
+    x: side === 'left' ? rect.right : side === 'right' ? rect.left : rect.left + rect.width / 2,
+    y: rect.top + rect.height / 2,
+  };
 }
 
 /**

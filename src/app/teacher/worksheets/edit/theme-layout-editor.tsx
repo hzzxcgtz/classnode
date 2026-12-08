@@ -743,33 +743,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         <span>点击底图放置「第 {directQuestions.find(question => question.node.id === placing)?.label ?? ''} 题」</span>
         <button type="button" onClick={() => setPlacing(null)}>取消</button>
       </div>}
-      {unplaced.length > 0 && (
-        <div className={styles.pendingStrip}>
-          <span className={styles.pendingTitle}>图下题目 <em>{unplaced.length}</em></span>
-          <div className={styles.pendingList}>
-            {unplaced.map(({ node: question, label }) => {
-              const placeable = isThemePlaceable(question.type);
-              return (
-                <button key={question.id} type="button" className={styles.pendingChip}
-                  disabled={uploading || !placeable}
-                  data-active={placing === question.id || undefined}
-                  data-unsupported={!placeable || undefined}
-                  title={placeable ? '放到图上：点击后在底图上选位置' : '该题型不支持上图'}
-                  onClick={() => {
-                    if (!placeable) return;
-                    setPlacing(question.id);
-                    onSelect(question.id);
-                  }}>
-                  <span className={styles.pendingIndex}>{label}</span>
-                  <span className={styles.pendingType}>{editorQuestionTypeLabel(question)}</span>
-                  <span className={styles.pendingText}>{question.prompt.trim() || '未填写题干'}</span>
-                  {!placeable && <em className={styles.pendingTag}>不支持</em>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
       <WorksheetQuestionList groups={[{ title: null, description: null, items: directQuestions.map(question => ({
         ...question, heading: `第 ${question.label} 题`,
       })), themeLayout: live ? { ...layout, placements: [
@@ -834,6 +807,36 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               }} />;
           },
         }} />
+      {unplaced.length > 0 && (
+        <div className={styles.pendingStrip}>
+          <span className={styles.pendingTitle}>图下题目 <em>{unplaced.length}</em></span>
+          <div className={styles.pendingList}>
+            {unplaced.map(({ node: question, label }) => {
+              const placeable = isThemePlaceable(question.type);
+              return (
+                <button key={question.id} type="button" className={styles.pendingChip}
+                  disabled={uploading || !placeable}
+                  data-active={placing === question.id || undefined}
+                  data-unsupported={!placeable || undefined}
+                  title={placeable ? '放到图上：点击后在底图上选位置' : '该题型不支持上图'}
+                  onClick={() => {
+                    if (!placeable) return;
+                    setPlacing(question.id);
+                    onSelect(question.id);
+                  }}>
+                  <span className={styles.pendingIndex}>{label}</span>
+                  <span className={styles.pendingType}>{editorQuestionTypeLabel(question)}</span>
+                  <span className={styles.pendingText}>{question.prompt.trim() || '未填写题干'}</span>
+                  {!placeable && <em className={styles.pendingTag}>不支持</em>}
+                </button>
+              );
+            })}
+          </div>
+          {unplaced.some(({ node: question }) => isThemePlaceable(question.type)) && (
+            <span className={styles.pendingHint}>点击题目，再点底图放置</span>
+          )}
+        </div>
+      )}
     </>}
   </div>;
 }

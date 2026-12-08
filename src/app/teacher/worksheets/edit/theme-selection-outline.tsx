@@ -1,7 +1,7 @@
 'use client';
 
 import { useContext, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { IconArrowDown } from '@tabler/icons-react';
+import { IconPhotoDown } from '@tabler/icons-react';
 import { ThemeStageContext } from '@/components/worksheet-theme-parts';
 import { THEME_PART_WIDTH } from '../../../../../server/src/services/worksheet-theme-layout';
 import styles from './theme-layout-editor.module.css';
@@ -307,7 +307,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
           event.stopPropagation();
           onUnplace(selection.questionId);
         }}>
-        <IconArrowDown size={12} aria-hidden="true" />
+        <IconPhotoDown size={14} aria-hidden="true" />
       </button>}
       {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
       {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}

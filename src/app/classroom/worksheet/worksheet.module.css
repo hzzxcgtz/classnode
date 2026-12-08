@@ -4116,17 +4116,29 @@
   border-radius: var(--theme-radius, 9px);
 }
 
+/* 连线题（主题层重设计）：不再是「白底大盒子」，而是两列带下划线的行；
+   连接口是环形小点，选中/已连用低饱和红，和选择题的选中态同一套颜色。 */
+.questions [data-theme-stage] .matchGrid {
+  gap: 24px;
+}
+
+.questions [data-theme-stage] .matchColumn {
+  gap: 2px;
+}
+
 .questions [data-theme-stage] .matchItem[data-match-side] {
-  padding: 7px 10px;
-  border: 1px solid var(--theme-border, currentColor);
-  border-radius: var(--theme-radius, 9px);
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--theme-border, currentColor);
   background: transparent;
   cursor: grab;
   transition: background-color .15s ease-out, border-color .15s ease-out;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:hover {
-  background: var(--theme-surface, rgb(255 255 255 / 10%));
+  background: var(--theme-surface, rgb(255 255 255 / 8%));
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:active {
@@ -4134,55 +4146,65 @@
 }
 
 .questions [data-theme-stage] .matchItemSelected[data-match-side] {
-  border-color: var(--theme-accent, #2f6b4f);
-  background: var(--theme-surface-strong, rgb(255 255 255 / 14%));
+  border-bottom-color: #a95550;
+  background: rgb(169 85 80 / 12%);
+  box-shadow: inset 0 -2px 0 #a95550;
+}
+
+.questions [data-theme-stage] .matchItemLinked[data-match-side] {
+  border-bottom-color: rgb(169 85 80 / 35%);
 }
 
 .questions [data-theme-stage] .matchItem.dropActive[data-match-side] {
-  border-color: var(--theme-accent, #2f6b4f);
-  border-style: dashed;
+  border-bottom-color: #a95550;
+  border-bottom-style: dashed;
+  background: var(--theme-surface, rgb(255 255 255 / 8%));
 }
 
 .questions [data-theme-stage] .matchHandle {
-  width: 8px;
-  height: 16px;
-  border: 0;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
   background: transparent;
+  color: inherit;
+  opacity: .75;
 }
 
 .questions [data-theme-stage] .matchHandle::before {
-  top: 50%;
-  transform: translateY(-50%);
-  width: 6px;
-  height: 16px;
-  border: 0;
-  background: currentColor;
-  opacity: .55;
+  display: none;
 }
 
 .questions [data-theme-stage] .matchHandle::after {
-  display: none;
+  top: 2.5px;
+  left: 2.5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -6px; }
 .questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle { left: -6px; }
-.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before { border-radius: 0 6px 6px 0; }
-.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before { border-radius: 6px 0 0 6px; }
 
-.questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::before {
-  background: var(--theme-accent, #2f6b4f);
+.questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle {
+  color: #a95550;
   opacity: 1;
 }
 
 .questions [data-theme-stage] .matchLine {
-  stroke: var(--theme-accent, #2f6b4f);
-  stroke-width: 2.5;
-  filter: drop-shadow(0 0 1px rgb(255 255 255 / 85%));
+  stroke: #a95550;
+  stroke-width: 2;
+  filter: drop-shadow(0 1px 1px rgb(15 23 42 / 25%));
 }
 
 .questions [data-theme-stage] .matchGhostLine {
-  stroke: var(--theme-accent, #2f6b4f);
-  filter: drop-shadow(0 0 1px rgb(255 255 255 / 85%));
+  stroke: #a95550;
+  filter: drop-shadow(0 1px 1px rgb(15 23 42 / 25%));
+}
+
+.questions [data-theme-stage] .matchLineDelete {
+  fill: #a95550;
 }
 
 /* 主题文字随底图宽度等比缩放（positions/宽度是比例，字号是 pt）。 */

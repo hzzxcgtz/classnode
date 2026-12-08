@@ -27,6 +27,8 @@ export interface ThemeQuestionPlacement extends ThemePoint {
   questionId: string;
   // Group translation in image fractions, applied after each element’s base anchor.
   offset?: ThemePoint;
+  /** 整题卡片宽度：默认宽度的百分比（50–400，100 = 默认）。 */
+  widthPercent?: number;
   parts?: Record<string, ThemePartPosition>;
   color?: string;
   partColors?: Record<string, string>;
@@ -35,6 +37,9 @@ export interface ThemeQuestionPlacement extends ThemePoint {
 
 export type ThemeContrast = 'light-background' | 'dark-background';
 
+/** 编辑器里的布局模式：卡片 = 整题移动/调宽；自由 = 可单独调整部件。 */
+export type ThemeLayoutMode = 'card' | 'free';
+
 export interface WorksheetThemeLayout {
   version: 1;
   imageUrl: string;
@@ -42,6 +47,7 @@ export interface WorksheetThemeLayout {
   height: number;
   placements: ThemeQuestionPlacement[];
   contrast?: ThemeContrast;
+  mode?: ThemeLayoutMode;
 }
 
 interface ThemeNode {
@@ -103,9 +109,10 @@ const DESIGN_IMAGE = /^\/uploads\/chat\/chat-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-
 export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
   const value = node.data?.themeLayout;
   if (node.type !== 'task' || !value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { version, imageUrl, width, height, placements, contrast } = value as Record<string, unknown>;
+  const { version, imageUrl, width, height, placements, contrast, mode } = value as Record<string, unknown>;
   if (version !== 1 || typeof imageUrl !== 'string' || !DESIGN_IMAGE.test(imageUrl)
     || (contrast !== undefined && contrast !== 'light-background' && contrast !== 'dark-background')
+    || (mode !== undefined && mode !== 'card' && mode !== 'free')
     || !isDimension(width) || !isDimension(height) || !Array.isArray(placements)) return null;
 
   const children = Array.isArray(node.children) ? node.children : [];
@@ -119,7 +126,7 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
   const publicPlacements: ThemeQuestionPlacement[] = [];
   for (const entry of placements) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-    const { questionId, x, y, offset, parts, color, partColors, partStyles } = entry as Record<string, unknown>;
+    const { questionId, x, y, offset, widthPercent, parts, color, partColors, partStyles } = entry as Record<string, unknown>;
     if (typeof questionId !== 'string' || !remainingIds.delete(questionId) || !isFraction(x) || !isFraction(y)) return null;
     // 不支持的题型：忽略这条摆放（题目回到图下），而不是让整份布局失效 ——
     // 这样旧数据里残留的评级/绘图/图文题摆放会被自然清掉。
@@ -129,6 +136,11 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
       if (!offset || typeof offset !== 'object' || !('x' in offset) || !('y' in offset)
         || !isCoordinate(offset.x) || !isCoordinate(offset.y)) return null;
       placement.offset = { x: offset.x, y: offset.y };
+    }
+    if (widthPercent !== undefined) {
+      if (typeof widthPercent !== 'number' || !Number.isInteger(widthPercent)
+        || widthPercent < THEME_PART_WIDTH.min || widthPercent > THEME_PART_WIDTH.max) return null;
+      placement.widthPercent = widthPercent;
     }
     if (parts !== undefined) {
       const entries = recordEntries(parts);
@@ -195,5 +207,6 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
     }
     publicPlacements.push(placement);
   }
-  return { version, imageUrl, width, height, placements: publicPlacements, ...(contrast ? { contrast } : {}) };
+  return { version, imageUrl, width, height, placements: publicPlacements,
+    ...(contrast ? { contrast } : {}), ...(mode ? { mode } : {}) };
 }

@@ -1181,11 +1181,11 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
   const draft = structuredClone(SAMPLE_CONTENT);
   const [first, second, third] = draft.nodes;
   // 部件按语义块收口（2026-12-08）：选项组是一个部件，不再有 option:A / option:B。
-  const placements = [{ questionId: first.id, x: 0.25, y: 0.75, offset: { x: -0.6, y: 1.05 }, color: '#254e78', partColors: { options: '#ffe2a1' },
+  const placements = [{ questionId: first.id, x: 0.25, y: 0.75, offset: { x: -0.6, y: 1.05 }, widthPercent: 130, color: '#254e78', partColors: { options: '#ffe2a1' },
     partStyles: { prompt: { textSize: 18.5, widthPercent: 150 }, image: { imageOpacity: 80 }, options: { textSize: 'large', widthPercent: 200 } }, parts: {
     prompt: { x: 0.2, y: 0.3 }, options: { x: 1.2, y: -0.3, width: 0.2, flow: { width: 8, height: 2.75 } },
   } }];
-  const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', placements };
+  const themeLayout = { version: 1, imageUrl: themeUrl, width: 1, height: 1, contrast: 'dark-background', mode: 'free', placements };
   const theme = {
     id: 'theme', type: 'task', prompt: '观察', inputMode: 'keyboard',
     data: { themeLayout: { ...themeLayout, privateField: 'discarded' } },
@@ -1202,6 +1202,9 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
 
   for (const invalid of [
     { ...themeLayout, version: 2 },
+    { ...themeLayout, mode: 'auto' },
+    { ...themeLayout, placements: [{ ...placements[0], widthPercent: 45 }] },
+    { ...themeLayout, placements: [{ ...placements[0], widthPercent: 120.5 }] },
     { ...themeLayout, contrast: 'unknown' },
     { ...themeLayout, imageUrl: 'https://example.invalid/image.png' },
     { ...themeLayout, placements: [{ questionId: third.id, x: 0.25, y: 0.75 }] },

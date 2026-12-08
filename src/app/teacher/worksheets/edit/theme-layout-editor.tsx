@@ -129,6 +129,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [selection, setSelection] = useState<ThemeSelection | null>(null);
   const [styleScope, setStyleScope] = useState<string>();
   const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number; dx?: number } | null>(null);
+  const [cardResizing, setCardResizing] = useState<{ questionId: string; width: number; dx?: number } | null>(null);
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
@@ -344,6 +345,9 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   const selectedPart = selection?.part;
   const styledPlacement = selection ? placements.get(selection.questionId) : undefined;
+  // 旧布局没有 mode：有拆开的部件就按「自由」打开，保持原来的位置不被误读成卡片。
+  const layoutMode = layout?.mode
+    ?? (layout?.placements.some(item => item.parts && Object.keys(item.parts).length > 0) ? 'free' : 'card');
   /** 只有自由摆放的部件有左边缘可钉（行内部件没有独立坐标）。 */
   const canResizeFromLeft = Boolean(selectedPart && styledPlacement?.parts?.[selectedPart]?.width !== undefined);
   const activeNode = directQuestions.find(({ node }) => node.id === selection?.questionId)?.node;
@@ -430,6 +434,49 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
   }
 
+  function withCardWidth(placement: ThemeQuestionPlacement, widthPercent: number, dx?: number) {
+    const next: ThemeQuestionPlacement = {
+      ...placement,
+      widthPercent: widthPercent === THEME_PART_WIDTH.standard ? undefined : widthPercent,
+    };
+    // `dx` 是中心位移（把手已经折半），直接叠加。
+    if (dx) next.offset = { x: round((placement.offset?.x ?? 0) + dx), y: placement.offset?.y ?? 0 };
+    return next;
+  }
+
+  /** 整题卡片的宽度预览（与提交走同一套换算）。 */
+  function withCardResizing(placement: ThemeQuestionPlacement) {
+    if (!cardResizing) return placement;
+    return withCardWidth(placement, cardResizing.width, cardResizing.dx);
+  }
+
+  function resizeCard(request: ThemeResizeRequest, commit: boolean) {
+    if (!layout || !styledPlacement || selection?.part) return;
+    if (!commit) {
+      setCardResizing({ questionId: styledPlacement.questionId, width: request.widthPercent, dx: request.dx });
+      return;
+    }
+    setCardResizing(null);
+    const previous = styledPlacement.widthPercent ?? THEME_PART_WIDTH.standard;
+    if (previous === request.widthPercent && request.dx === undefined) return;
+    const next = withCardWidth(styledPlacement, request.widthPercent, request.dx);
+    onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
+  }
+
+  /** 卡片模式 = 整题移动/调宽；自由模式才允许单独选中与拖动部件。 */
+  function setLayoutMode(next: 'card' | 'free') {
+    if (!layout || layoutMode === next) return;
+    setCardResizing(null);
+    setResizing(null);
+    if (selection?.part) setSelection({ questionId: selection.questionId });
+    const hasParts = layout.placements.some(item => item.parts && Object.keys(item.parts).length > 0);
+    const placements = next === 'card'
+      ? layout.placements.map(item => item.parts ? { ...item, parts: undefined } : item)
+      : layout.placements;
+    onChange({ ...layout, mode: next, placements });
+    setNotice(next === 'card' && hasParts ? '已合并成整题卡片（可用撤销恢复）。' : '');
+  }
+
   // ★ 2026-12-08（教师）：「主题底图放在这里又占地方、又突兀」。
   // 还没上传底图时不再画一整块带边框的面板，只留一个和「添加任务」同款的虚线小按钮。
   if (!layout) {
@@ -464,6 +511,12 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     }}>
     <div className={styles.header}>
       <span className={styles.heading}><IconPhoto size={18} aria-hidden="true" />主题底图</span>
+      {layout && <div className={styles.modeSwitch} role="group" aria-label="布局模式">
+        <button type="button" data-active={layoutMode === 'card' || undefined} aria-pressed={layoutMode === 'card'}
+          title="整题移动、整题调宽" onClick={() => setLayoutMode('card')}>卡片</button>
+        <button type="button" data-active={layoutMode === 'free' || undefined} aria-pressed={layoutMode === 'free'}
+          title="可以单独移动、调宽题干/选项等部件" onClick={() => setLayoutMode('free')}>自由</button>
+      </div>}
       <div className={styles.actions}>
         <label className={styles.upload} data-disabled={uploading || undefined}
           title={layout ? '替换主题底图' : '添加主题底图'}>
@@ -490,7 +543,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       })), themeLayout: live ? { ...layout, placements: [
         ...layout.placements.filter(item => item.questionId !== live.questionId),
         editPlacement(placements.get(live.questionId), live),
-      ] } : resizing ? { ...layout, placements: layout.placements.map(item =>
+      ] } : cardResizing ? { ...layout, placements: layout.placements.map(item =>
+        item.questionId === cardResizing.questionId ? withCardResizing(item) : item) } : resizing ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom, onZoom: setZoom,
           toolbar: <>
@@ -545,28 +599,34 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                 disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 25))}><IconZoomIn size={16} aria-hidden="true" /></button>
             </div>
           </>,
-          selectionOutline: <ThemeSelectionOutline selection={selection}
+          selectionOutline: <ThemeSelectionOutline selection={styledPlacement ? selection : null}
             leftAnchored={canResizeFromLeft}
-            width={resizing?.width ?? (selectedPart ? styledPlacement?.partStyles?.[selectedPart]?.widthPercent : undefined)}
-            onResize={resizePart} onCancelResize={() => setResizing(null)} />,
+            width={selection?.part
+              ? resizing?.width ?? styledPlacement?.partStyles?.[selection.part]?.widthPercent
+              : cardResizing?.width ?? styledPlacement?.widthPercent}
+            centerAnchored={!selection?.part}
+            onResize={selection?.part ? resizePart : resizeCard}
+            onCancelResize={() => { setResizing(null); setCardResizing(null); }} />,
           isQuestionSelected: questionId => selection?.questionId === questionId,
           isPartSelected: (questionId, part) => selection?.questionId === questionId && selection.part === part,
           dragHandle: (questionId, label, part) => {
             const placement = placements.get(questionId);
             const selected = selection?.questionId === questionId;
-            const selectedPart = selected ? selection?.part : undefined;
-            const mode = !selected ? undefined : !selectedPart ? 'whole' : selectedPart === part ? 'part' : undefined;
-            const movePart = mode === 'part' ? part : undefined;
-            return <button type="button" className={styles.partGrip} data-theme-part-grip data-selection={mode}
-              disabled={uploading || !placement} aria-label={mode === 'whole' ? `整题已选中，选取${label}` : `选取${label}`}
-              aria-pressed={Boolean(mode)}
-              onPointerDown={event => begin(event, questionId, selectedPart ? part : undefined)} onPointerMove={move} onPointerUp={end}
+            // 卡片模式：所有部件上的抓手都只负责**整题**的拖动/选中。
+            const freeMode = layoutMode === 'free';
+            const selectedPart = freeMode && selected ? selection?.part : undefined;
+            const gripMode = !selected ? undefined : !selectedPart ? 'whole' : selectedPart === part ? 'part' : undefined;
+            const movePart = gripMode === 'part' ? part : undefined;
+            return <button type="button" className={styles.partGrip} data-theme-part-grip data-selection={gripMode}
+              disabled={uploading || !placement} aria-label={gripMode === 'whole' ? `整题已选中，选取${label}` : `选取${label}`}
+              aria-pressed={Boolean(gripMode)}
+              onPointerDown={event => begin(event, questionId, movePart)} onPointerMove={move} onPointerUp={end}
               onPointerCancel={resetDrag} onLostPointerCapture={resetDrag}
-              onKeyDown={event => { if (placement && mode) nudge(event, placement, movePart); }}
+              onKeyDown={event => { if (placement && gripMode) nudge(event, placement, movePart); }}
               onClick={event => {
                 if (suppressClick.current && event.detail !== 0) return;
                 setStyleScope(undefined);
-                setSelection({ questionId, part: selected ? part : undefined });
+                setSelection({ questionId, part: freeMode && selected ? part : undefined });
                 onSelect(questionId);
               }} />;
           },

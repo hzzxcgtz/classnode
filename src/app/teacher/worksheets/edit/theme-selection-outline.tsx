@@ -91,10 +91,12 @@ export interface ThemeResizeRequest {
   dx?: number;
 }
 
-export function ThemeSelectionOutline({ selection, width, leftAnchored = false, onResize, onCancelResize }: {
+export function ThemeSelectionOutline({ selection, width, leftAnchored = false, centerAnchored = false, onResize, onCancelResize }: {
   selection: ThemeSelection | null;
   width?: number;
   leftAnchored?: boolean;
+  /** 整题卡片以中心为锚：缩放时左右两边同时走，dx 是中心的位移（stage 比例）。 */
+  centerAnchored?: boolean;
   onResize: (request: ThemeResizeRequest, commit: boolean) => void;
   onCancelResize: () => void;
 }) {
@@ -127,18 +129,31 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
       });
       const selected = selection ? measured.filter(({ part }) => part.dataset.themeOwner === selection.questionId
         && (!selection.part || part.dataset.themePart === selection.part)) : [];
+      // 整题选中时，外框和宽度把手都应该贴着**卡片本身**（不是各部件拼出来的外接框）。
+      const cardElement = selection && !selection.part
+        ? [...stage.querySelectorAll<HTMLElement>('[data-theme-question]')]
+          .find(element => element.dataset.themeQuestion === selection.questionId)
+        : undefined;
       // While moving a part, its visible preview replaces the hidden source for outline measurements.
-      selectedElement.current = selection?.part ? selected.find(({ area }) => area)?.part : undefined;
+      selectedElement.current = selection?.part ? selected.find(({ area }) => area)?.part : cardElement;
       frame.toggleAttribute('data-theme-outline-moving', Boolean(selectedElement.current?.hasAttribute('data-theme-drag-preview')));
       const selectedBoxes = selected.flatMap(({ area }) => area ? [area] : []);
       const selectedBounds = enclosingBounds(selectedBoxes);
-      const bounds = selectedBounds && !selection?.part ? {
-        left: selectedBounds.left - 4, top: selectedBounds.top - 4,
-        right: selectedBounds.right + 4, bottom: selectedBounds.bottom + 4,
-      } : selectedBounds;
+      const cardRect = cardElement?.getBoundingClientRect();
+      const bounds = selectedBounds && !selection?.part
+        ? cardRect
+          ? { left: cardRect.left, top: cardRect.top, right: cardRect.right, bottom: cardRect.bottom }
+          : { left: selectedBounds.left - 4, top: selectedBounds.top - 4,
+              right: selectedBounds.right + 4, bottom: selectedBounds.bottom + 4 }
+        : selectedBounds;
       if (bounds && resize.current) {
         const drag = resize.current;
-        if (drag.side === 'right') {
+        if (centerAnchored) {
+          // 整题：以中心为锚，左右两边对称伸缩。
+          const grow = drag.pixels * (percent / drag.percent) - drag.pixels;
+          bounds.left = drag.left - grow / 2;
+          bounds.right = drag.right + grow / 2;
+        } else if (drag.side === 'right') {
           bounds.right = Math.max(bounds.left + 12, drag.right + drag.pixels * (percent / drag.percent - 1));
         } else {
           // 左把手：右边缘钉住，左边随宽度走。
@@ -177,7 +192,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
       stage.removeEventListener('scroll', schedule, true);
       stage.removeEventListener('load', schedule, true);
     };
-  }, [stage, selection, percent, width]);
+  }, [stage, selection, percent, width, centerAnchored]);
 
   function boundedWidth(next: number) {
     return Math.round(Math.max(THEME_PART_WIDTH.min, Math.min(THEME_PART_WIDTH.max, next)));
@@ -206,9 +221,16 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
     const delta = event.clientX - drag.start;
     const nextPixels = drag.side === 'right' ? drag.pixels + delta : drag.pixels - delta;
     const bounded = boundedWidth(drag.percent * (nextPixels / drag.pixels));
-    const request = drag.side === 'right'
-      ? { widthPercent: bounded }
-      : leftRequest(drag, bounded);
+    const applied = drag.pixels * (bounded / drag.percent);
+    const request = centerAnchored
+      ? {
+          widthPercent: bounded,
+          // 右把手钉住左边缘、左把手钉住右边缘 ⇒ 中心只挪半个宽度差。
+          dx: (drag.side === 'right' ? applied - drag.pixels : drag.pixels - applied) / 2 / drag.stageWidth,
+        }
+      : drag.side === 'right'
+        ? { widthPercent: bounded }
+        : leftRequest(drag, bounded);
     if (commit) resize.current = null;
     onResize(request, commit);
   }
@@ -224,9 +246,15 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
     const stageWidth = stage?.getBoundingClientRect().width ?? 0;
     if (!rect?.width || !stageWidth || percent <= 0) return;
     const bounded = boundedWidth(percent + step);
-    onResize(side === 'right'
-      ? { widthPercent: bounded }
-      : leftRequest({ pixels: rect.width, percent, stageWidth }, bounded), true);
+    const applied = rect.width * (bounded / percent);
+    onResize(centerAnchored
+      ? {
+          widthPercent: bounded,
+          dx: (side === 'right' ? applied - rect.width : rect.width - applied) / 2 / stageWidth,
+        }
+      : side === 'right'
+        ? { widthPercent: bounded }
+        : leftRequest({ pixels: rect.width, percent, stageWidth }, bounded), true);
   }
 
   function widthGrip(side: 'left' | 'right') {
@@ -250,6 +278,9 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
 
   return <div ref={outline} className={styles.selectionOutline}
     data-theme-selection-outline={selection ? selection.part ? 'part' : 'whole' : undefined}>
-    {selection?.part && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}
+    {/* 整题：左右把手常驻（左侧钉住右边缘）；部件：跟随 `leftAnchored`。 */}
+    {selection && (selection.part
+      ? <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>
+      : <>{widthGrip('left')}{widthGrip('right')}</>)}
   </div>;
 }

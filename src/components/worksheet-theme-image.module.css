@@ -113,6 +113,12 @@
   z-index: 2;
 }
 
+/* 整题卡片宽度：默认宽度 × 教师拖出来的比例（50%–400%）。 */
+.overlayQuestion {
+  --theme-card-base: clamp(min(100%, 230px), 47%, 430px);
+  --theme-card-width: calc(var(--theme-card-base) * var(--theme-card-scale, 1));
+}
+
 .editablePart {
   position: relative;
   min-width: 0;

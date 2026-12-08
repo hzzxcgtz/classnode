@@ -64,6 +64,34 @@
   gap: 8px;
 }
 
+/* 卡片 / 自由 布局模式切换。 */
+.modeSwitch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid #dbe4ee;
+  border-radius: 8px;
+  background: #f4f7fa;
+}
+
+.modeSwitch button {
+  min-height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  font: inherit;
+  font-size: .72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modeSwitch button[data-active] {
+  background: #fff;
+  color: #2f4a63;
+  box-shadow: 0 1px 2px rgb(30 51 76 / 12%);
+}
+
 .header,
 .trayHeading {
   justify-content: space-between;
@@ -377,6 +405,12 @@
 
 .partGrip[aria-pressed='true']:focus-visible {
   outline: none;
+}
+
+/* 悬停到题卡上给一圈虚线：不用先点一下才知道这里能选/能拖。 */
+.editor :global([data-theme-question]:hover) {
+  outline: 1px dashed rgb(52 123 171 / 55%);
+  outline-offset: 4px;
 }
 
 .selectionOutline {

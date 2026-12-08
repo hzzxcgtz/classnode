@@ -826,7 +826,13 @@ export function WorksheetQuestionList({
           </section>
           );
           if (!placement) return { question, footer: null };
-          const overlay = <div key={node.id} className={themeStyles.overlayQuestion} style={{ ...themePosition(placement, placement.offset), ...themeInk(placement.color) }}
+          const overlay = <div key={node.id} className={themeStyles.overlayQuestion} style={{
+            ...themePosition(placement, placement.offset),
+            ...themeInk(placement.color),
+            ...(placement.widthPercent !== undefined
+              ? { '--theme-card-scale': String(placement.widthPercent / 100) } as React.CSSProperties
+              : {}),
+          }}
             data-theme-ink={Boolean(placement.color) || undefined}
             data-theme-question={node.id}
             data-theme-active={activeOverlay === node.id || themeEditor?.isQuestionSelected(node.id) || undefined}>

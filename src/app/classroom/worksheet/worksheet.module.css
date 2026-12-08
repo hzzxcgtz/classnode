@@ -4129,17 +4129,17 @@
 .questions [data-theme-stage] .matchItem[data-match-side] {
   min-height: 46px;
   padding: 8px 14px;
-  border: 1px solid rgb(255 255 255 / 13%);
+  border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 8px;
-  background: rgb(18 23 30 / 76%);
-  color: #eef3f8;
-  box-shadow: 0 2px 8px rgb(2 8 16 / 20%);
+  background: rgb(21 25 40 / 82%);
+  color: #eef1f9;
+  box-shadow: 0 2px 8px rgb(2 5 16 / 22%);
   cursor: grab;
   transition: background-color .15s ease-out, border-color .15s ease-out, box-shadow .15s ease-out;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:hover {
-  background: rgb(26 33 42 / 82%);
+  background: rgb(29 35 54 / 86%);
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:active {
@@ -4147,23 +4147,23 @@
 }
 
 .questions [data-theme-stage] .matchItem .placeholder {
-  color: rgb(255 255 255 / 50%);
+  color: rgb(255 255 255 / 48%);
 }
 
 .questions [data-theme-stage] .matchItemSelected[data-match-side] {
-  border-color: #c97973;
-  background: rgb(52 28 28 / 72%);
-  box-shadow: inset 0 0 0 1px rgb(201 121 115 / 45%), 0 2px 8px rgb(2 8 16 / 18%);
+  border-color: #e2b45c;
+  background: rgb(45 38 28 / 82%);
+  box-shadow: inset 0 0 0 1px rgb(226 180 92 / 38%), 0 2px 8px rgb(2 5 16 / 20%);
 }
 
 .questions [data-theme-stage] .matchItemLinked[data-match-side] {
-  border-color: rgb(201 121 115 / 55%);
+  border-color: rgb(226 180 92 / 50%);
 }
 
 .questions [data-theme-stage] .matchItem.dropActive[data-match-side] {
-  border-color: #c97973;
+  border-color: #e2b45c;
   border-style: dashed;
-  background: rgb(52 28 28 / 60%);
+  background: rgb(45 38 28 / 72%);
 }
 
 /* 连接口按参考图的细节：
@@ -4184,19 +4184,19 @@
   width: 10px;
   height: 20px;
   box-sizing: border-box;
-  border: 1.5px solid rgb(255 255 255 / 38%);
-  background: rgb(18 23 30 / 95%);
+  border: 1.5px solid rgb(255 255 255 / 32%);
+  background: rgb(21 25 40 / 96%);
 }
 
 .questions [data-theme-stage] .matchHandle::after {
   display: block;
-  top: 4px;
-  left: 4px;
-  width: 12px;
-  height: 12px;
+  top: 6px;
+  left: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #7b838d;
-  box-shadow: 0 0 0 2px rgb(18 23 30 / 95%);
+  background: #8f9ab4;
+  box-shadow: 0 0 0 2px rgb(21 25 40 / 96%);
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -10px; }
@@ -4213,28 +4213,28 @@
 }
 
 .questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::before {
-  border-color: #e7b4b0;
-  background: rgb(52 28 28 / 95%);
+  border-color: #f0d49a;
+  background: rgb(45 38 28 / 96%);
 }
 
 .questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::after {
-  background: #c97973;
-  box-shadow: 0 0 0 2px rgb(52 28 28 / 95%);
+  background: #e2b45c;
+  box-shadow: 0 0 0 2px rgb(45 38 28 / 96%);
 }
 
 .questions [data-theme-stage] .matchLine {
-  stroke: #c97973;
+  stroke: #e2b45c;
   stroke-width: 2;
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 30%));
 }
 
 .questions [data-theme-stage] .matchGhostLine {
-  stroke: #c97973;
+  stroke: #e2b45c;
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 30%));
 }
 
 .questions [data-theme-stage] .matchLineDelete {
-  fill: #c97973;
+  fill: #e2b45c;
 }
 
 /* 主题文字随底图宽度等比缩放（positions/宽度是比例，字号是 pt）。 */

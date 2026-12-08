@@ -73,30 +73,17 @@ interface MatchLine {
   y2: number;
 }
 
-/** Measure the visible dot center, including the protruding connector. */
+/**
+ * 连线端点量在半圆的**外沿中点**（不是圆心）：线从框线外的半圆尖出去，
+ * 视觉上就是「框线 → 半圆 → 线」的连接。
+ */
 function connectionPoint(el: HTMLElement) {
   const rect = (el.querySelector<HTMLElement>('[data-match-handle]') ?? el).getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-}
-
-/**
- * 连线路径：参考工作流那种「右 → 竖 → 右」的圆角直角走线，
- * 两端是圆点，拐角用 Q 收圆。两列高度差很小时退化成一条直线。
- */
-function connectionPath(x1: number, y1: number, x2: number, y2: number) {
-  const mid = (x1 + x2) / 2;
-  const dy = y2 - y1;
-  if (Math.abs(dy) < 2) return `M ${x1} ${y1} L ${x2} ${y2}`;
-  const dir = dy > 0 ? 1 : -1;
-  const r = Math.max(0, Math.min(12, Math.abs(dy) / 2, Math.abs(mid - x1), Math.abs(x2 - mid)));
-  return [
-    `M ${x1} ${y1}`,
-    `L ${mid - r} ${y1}`,
-    `Q ${mid} ${y1} ${mid} ${y1 + dir * r}`,
-    `L ${mid} ${y2 - dir * r}`,
-    `Q ${mid} ${y2} ${mid + r} ${y2}`,
-    `L ${x2} ${y2}`,
-  ].join(' ');
+  const side = el.dataset.matchSide;
+  return {
+    x: side === 'left' ? rect.right : side === 'right' ? rect.left : rect.left + rect.width / 2,
+    y: rect.top + rect.height / 2,
+  };
 }
 
 /**
@@ -312,9 +299,11 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
   const connectionLines = (
     <svg className={styles.matchLines} style={lineStage ? { zIndex: 2 } : undefined} aria-label="已连接的配对">
       {lines.map((line) => {
-        const path = connectionPath(line.x1, line.y1, line.x2, line.y2);
-        const deleteX = (line.x1 + line.x2) / 2;
-        const deleteY = (line.y1 + line.y2) / 2;
+        const middle = (line.x1 + line.x2) / 2;
+        const path = `M ${line.x1} ${line.y1} C ${middle} ${line.y1}, ${middle} ${line.y2}, ${line.x2} ${line.y2}`;
+        const t = .22;
+        const deleteX = (1 - t) ** 3 * line.x1 + 3 * (1 - t) * t * middle + t ** 3 * line.x2;
+        const deleteY = line.y1 + (line.y2 - line.y1) * t * t * (3 - 2 * t);
         return (
           <g
             className={styles.matchLineGroup}

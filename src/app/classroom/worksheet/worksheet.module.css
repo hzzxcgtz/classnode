@@ -4166,26 +4166,43 @@
   background: rgb(52 28 28 / 60%);
 }
 
-/* 工作流式连接点：实心小圆点，一半露在框外，不再画成「环 + 中心点」。 */
+/* 连接口：从框线长出一个半圆，线接在半圆外沿；不再是悬在外面的整圆。 */
 .questions [data-theme-stage] .matchHandle {
-  width: 16px;
-  height: 16px;
-  border: 1px solid rgb(255 255 255 / 38%);
-  border-radius: 50%;
-  background: #79818b;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  width: 20px;
+  height: 20px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   opacity: 1;
 }
 
-.questions [data-theme-stage] .matchHandle::before,
+.questions [data-theme-stage] .matchHandle::before {
+  top: 0;
+  width: 10px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1.5px solid rgb(255 255 255 / 38%);
+  background: rgb(18 23 30 / 90%);
+}
+
 .questions [data-theme-stage] .matchHandle::after {
   display: none;
 }
 
-.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -8px; }
-.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle { left: -8px; }
+.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle { right: -10px; }
+.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle { left: -10px; }
+.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before {
+  right: 0;
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+}
+.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before {
+  left: 0;
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+}
 
-.questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle {
+.questions [data-theme-stage] :is(.matchItemSelected, .matchItemLinked) .matchHandle::before {
   border-color: #e7b4b0;
   background: #c97973;
 }

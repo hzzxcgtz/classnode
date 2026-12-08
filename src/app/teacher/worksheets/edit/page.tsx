@@ -79,6 +79,22 @@ export default function WorksheetEditPage() {
   );
 }
 
+/** 当前正在编辑哪个主题/题目 —— 刷新后回到原处（按学习单分开记）。 */
+const ACTIVE_SELECTION_PREFIX = 'classnode.worksheet-editor-active:';
+
+function readActiveSelection(key: string): { taskId: string | null; questionId: string | null } {
+  try {
+    if (typeof window === 'undefined') return { taskId: null, questionId: null };
+    const value = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+    return {
+      taskId: typeof value?.taskId === 'string' ? value.taskId : null,
+      questionId: typeof value?.questionId === 'string' ? value.questionId : null,
+    };
+  } catch {
+    return { taskId: null, questionId: null };
+  }
+}
+
 function WorksheetEditorBody() {
   const searchParams = useSearchParams();
   const id = searchParams.get('id') || null;
@@ -121,10 +137,12 @@ function WorksheetEditorBody() {
    * 迁移之后顶层的题都在任务里，所以绝大多数情况 `parentId` 是一个任务 id ——
    * 旧写法（没有这个参数）会让教师新加的题永远落在任务**外面**。
    */
-  /** 当前在主工作区编辑的题。目录的主题展开状态单独管理。 */
-  const [openId, setOpenId] = useState<string | null>(null);
+  /** 当前在主工作区编辑的题。目录的主题展开状态单独管理。
+   *  初始值从 localStorage 恢复：刷新页面不该把教师从第二个主题弹回第一个。 */
+  const activeSelectionKey = `${ACTIVE_SELECTION_PREFIX}${id ?? 'new'}`;
+  const [openId, setOpenId] = useState<string | null>(() => readActiveSelection(activeSelectionKey).questionId);
   const [promptFocusId, setPromptFocusId] = useState<string | null>(null);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(() => readActiveSelection(activeSelectionKey).taskId);
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<Set<string>>(() => new Set());
 
   const [pickerFor, setPickerFor] = useState<{ parentId: string | null } | null>(null);
@@ -165,6 +183,8 @@ function WorksheetEditorBody() {
    * 空任务仍可单独选中并编辑标题与说明。
    */
   useEffect(() => {
+    // 加载完成前 blocks 是空的：此时跑下面的兜底会把刚恢复的选中项清成「第一题」。
+    if (editor.loading) return;
     const currentBlock = blocks.find(block => block.questions.some(row => row.node.id === openId));
     if (currentBlock) {
       const taskId = currentBlock.task?.node.id ?? null;
@@ -186,7 +206,16 @@ function WorksheetEditorBody() {
     setOpenId(null);
     const firstTaskId = blocks.find(block => block.task)?.task?.node.id ?? null;
     if (activeTaskId !== firstTaskId) setActiveTaskId(firstTaskId);
-  }, [activeTaskId, blocks, openId]);
+  }, [activeTaskId, blocks, openId, editor.loading]);
+
+  // 记住当前主题/题目（按学习单分键）；刷新后由上面的初始值恢复。
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(activeSelectionKey, JSON.stringify({ taskId: activeTaskId, questionId: openId }));
+    } catch {
+      // 隐私模式 / 站点数据被禁：不记也行。
+    }
+  }, [activeSelectionKey, activeTaskId, openId]);
 
   const activeBlock = useMemo(() => {
     if (openId) {

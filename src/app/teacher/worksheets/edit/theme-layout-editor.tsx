@@ -469,11 +469,30 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       || style.weight !== undefined || style.align !== undefined || style.halo !== undefined ? style : undefined;
   }
 
+  /**
+   * 改字号/字重前先把各部件按当前位置冻结成自由摆放：否则题干变高会把下面的选项
+   * 顺着文档流顶下去。冻结用 `flow` 占位保住卡片原来的空间。
+   */
+  function freezeLayout(placement: ThemeQuestionPlacement): ThemeQuestionPlacement {
+    const stage = stageRef.current;
+    if (!stage) return placement;
+    const parts = { ...placement.parts };
+    for (const element of stage.querySelectorAll<HTMLElement>('[data-theme-part][data-theme-owner]')) {
+      if (element.dataset.themeOwner !== placement.questionId || element.closest('[data-theme-drag-preview]')) continue;
+      const key = element.dataset.themePart;
+      if (!key || parts[key]) continue;
+      const position = measurePart(element, placement, key);
+      if (position) parts[key] = position;
+    }
+    return { ...placement, parts };
+  }
+
   function updateStyle(patch: { color?: string; textSize?: ThemePartStyle['textSize']; weight?: ThemePartStyle['weight']; align?: ThemePartStyle['align']; halo?: boolean }) {
     if (!layout || !styledPlacement || !targetParts.length) return;
-    const partColors = { ...styledPlacement.partColors };
-    const partStyles = { ...styledPlacement.partStyles };
-    let baseColor = styledPlacement.color;
+    const base = ('textSize' in patch || 'weight' in patch) ? freezeLayout(styledPlacement) : styledPlacement;
+    const partColors = { ...base.partColors };
+    const partStyles = { ...base.partStyles };
+    let baseColor = base.color;
     for (const key of targetParts) {
       if ('color' in patch && selectedPart) {
         if (patch.color) partColors[key] = patch.color;
@@ -496,7 +515,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       for (const key of Object.keys(partColors)) delete partColors[key];
     }
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? {
-      ...item,
+      ...base,
       color: baseColor,
       partColors: Object.keys(partColors).length ? partColors : undefined,
       partStyles: Object.keys(partStyles).length ? partStyles : undefined,

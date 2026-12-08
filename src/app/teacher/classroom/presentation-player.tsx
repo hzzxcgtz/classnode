@@ -293,9 +293,10 @@ export function PresentationPlayer({ presentationId, classroomId }: { presentati
       hit.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return;
     }
-    const current = player.index;
-    const next = player.presentation.slides.findIndex((slide, index) => index > current && !slide.hidden);
-    if (next >= 0) player.goTo(next);
+    // 一次点击只推进一个动画批次；本页动画播完，下一次点击才翻到下一张。
+    // 与方向键、空格、工具栏「下一页」共用 Viewer.next()（它内部先 playNextAnimation，
+    // 没有待播动画才 goTo 下一页）——点击不能成为唯一会吞掉动画的入口。
+    player.next();
   }
 
   function jumpTo(page: number) {

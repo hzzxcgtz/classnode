@@ -169,7 +169,10 @@ export function WorksheetThemeImage({ layout, stageRef, editorZoom, editorToolba
   }, [stageRef]);
   const fitWidth = `${62 * layout.width / layout.height}vh`;
   const stageContent = <div ref={attachStage} className={styles.stage} data-theme-stage
-    style={{ ...(editorZoom === undefined ? { maxWidth: fitWidth } : {
+    style={{ ...(editorZoom === undefined ? {
+      // 学生端/预览：底图铺满学习单内容区，不再按 62vh 的宽度缩成一张小图。
+      width: '100%',
+    } : {
       width: `${10000 / editorZoom}%`, margin: 0, transform: `scale(${editorZoom / 100})`, transformOrigin: 'top left',
     }), ...themeInk(themeContrastInk(layout.contrast)), ...themeTokens(layout.contrast) }}>
       <img src={worksheetAssetUrl(layout.imageUrl)} width={layout.width} height={layout.height}

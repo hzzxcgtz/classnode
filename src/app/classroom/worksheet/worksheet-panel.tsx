@@ -425,7 +425,6 @@ export function WorksheetQuestionList({
   // 两个都叫 locked 会让 `controlsDisabled` 那一行读不出是哪一条在起作用。
   answersLocked: classroomLocked,
 }: WorksheetQuestionListProps) {
-  const [activeOverlay, setActiveOverlay] = useState<string | null>(null);
   const [pendingCanvas, setPendingCanvas] = useState<Record<string, boolean>>({});
   if (groups.length === 0) {
     return (
@@ -835,8 +834,8 @@ export function WorksheetQuestionList({
           }}
             data-theme-ink={Boolean(placement.color) || undefined}
             data-theme-question={node.id}
-            data-theme-active={activeOverlay === node.id || themeEditor?.isQuestionSelected(node.id) || undefined}>
-            <ThemePartsContext.Provider value={{ placement, heading, controls: themeEditor, active: activeOverlay === node.id }}>
+            data-theme-active={themeEditor?.isQuestionSelected(node.id) || undefined}>
+            <ThemePartsContext.Provider value={{ placement, heading, controls: themeEditor, active: false }}>
 
               {question}
             </ThemePartsContext.Provider>
@@ -871,15 +870,6 @@ export function WorksheetQuestionList({
             {overlays.map(item => item.question)}
             {themeEditor?.selectionOutline}
           </WorksheetThemeImage>}
-          {!themeEditor && placedItems.length > 1 && <nav className={styles.themeQuestionPicker} aria-label="底图题目">
-            {placedItems.map(({ node, label }) => <button type="button" key={node.id} className={styles.themeQuestionPickerButton}
-              aria-pressed={activeOverlay === node.id} onClick={event => {
-                setActiveOverlay(node.id);
-                const sections = event.currentTarget.closest('[data-worksheet-group]')?.querySelectorAll<HTMLElement>('[data-worksheet-question]');
-                const section = sections && [...sections].find(element => element.dataset.worksheetQuestion === node.id);
-                section?.focus({ preventScroll: true });
-              }}>第 {label} 题</button>)}
-          </nav>}
           {overlays.map(item => item.footer)}
           {!themeEditor && group.items.filter(({ node }) => !placements.has(node.id)).map(item => renderQuestion(item).question)}
         </div>

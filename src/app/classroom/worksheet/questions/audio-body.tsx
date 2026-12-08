@@ -141,9 +141,9 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
   const player = hasAudio && !busy && <VoiceAnswerPlayer compact={compact} stackedTimeline={inlineCanvas} key={clip?.preview || draft.url}
     src={clip?.preview || worksheetAssetUrl(draft.url)} durationMs={clip?.durationMs || draft.durationMs} />;
   const recordingActions = !disabled && canRecord && hasAudio && !busy && <>
-    <button type="button" className={styles.voiceAction} aria-label="重新录音" title="重新录音" disabled={!supported || uploading}
+    <button type="button" data-voice-control className={styles.voiceAction} aria-label="重新录音" title="重新录音" disabled={!supported || uploading}
       onClick={() => { setTapMode(true); begin(null); }}><IconRefresh size={18} aria-hidden="true" /></button>
-    <button type="button" className={`${styles.voiceAction} ${styles.voiceDelete}`} aria-label="删除录音" title="删除录音" disabled={uploading}
+    <button type="button" data-voice-control className={`${styles.voiceAction} ${styles.voiceDelete}`} aria-label="删除录音" title="删除录音" disabled={uploading}
       onClick={() => { setClip(null); setError(''); onChange({ kind: 'audio', url: '', durationMs: 0 }); }}><IconTrash size={18} aria-hidden="true" /></button>
   </>;
   return <div className={`${styles.voiceAnswer} ${compact ? styles.voiceAnswerCompact : ''}`} data-has-audio={hasAudio && !busy} data-inline-canvas={inlineCanvas}>
@@ -154,7 +154,7 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
     {!disabled && (!supported || !canRecord) && <p className={styles.voiceNote} title={localOnly ? '学生将在这里录音、试听后提交。' : '请通过 HTTPS 打开课堂，并允许麦克风。'}>{compact ? localOnly ? '语音作答' : '需开启 HTTPS 录音' : localOnly ? '学生将在这里录音、试听后提交。' : '语音作答需要通过 HTTPS 打开课堂，并使用支持录音的浏览器。请联系老师。'}</p>}
     {(staticPreview || (!disabled && canRecord && (supported || hasAudio))) && <>
       <div className={`${styles.voiceRecordRow} ${inlineCanvas ? styles.canvasVoiceButtons : ''}`} data-two-buttons={!hasAudio && !busy}>
-      {(!hasAudio || busy) && <button type="button" className={`${styles.voiceRecordButton} ${inlineCanvas ? styles.canvasVoiceMain : ''} ${state === 'recording' ? styles.voiceRecording : ''} ${cancelIntent ? styles.voiceCancel : ''}`} disabled={!supported || uploading || state === 'stopping' || staticPreview}
+      {(!hasAudio || busy) && <button type="button" data-voice-record className={`${styles.voiceRecordButton} ${inlineCanvas ? styles.canvasVoiceMain : ''} ${state === 'recording' ? styles.voiceRecording : ''} ${cancelIntent ? styles.voiceCancel : ''}`} disabled={!supported || uploading || state === 'stopping' || staticPreview}
         aria-label={customLabel ? `${customLabel}，${label}` : undefined} title={customLabel ? label : undefined}
         onPointerDown={event => { if (tapMode || !event.isPrimary || event.button !== 0) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); begin(event.pointerId, event.clientY); }}
         onPointerMove={event => { if (!tapMode) setCancelIntent(gesture.current?.move(event.pointerId, event.clientY) ?? false); }}
@@ -167,7 +167,7 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
         onClick={event => { if (tapMode) { if (state === 'recording') gesture.current?.release(null); else if (state === 'requesting') gesture.current?.cancel(); else begin(null); } else if (event.detail === 0 && state === 'idle') setTapMode(true); }}>
         <IconMicrophone size={24} stroke={1.7} aria-hidden="true" /><strong>{customLabel || label}</strong>{state === 'recording' && <time>{audioTime(seconds)}</time>}
       </button>}
-        {!hasAudio && !busy && <button type="button" className={`${styles.voiceModeButton} ${inlineCanvas ? styles.canvasVoiceSwitch : ''}`} aria-label={tapMode ? '改为按住录音' : '改为点按录音'} title={tapMode ? '改为按住录音' : '改为点按录音'} disabled={staticPreview || undefined} onClick={() => setTapMode(value => !value)} aria-pressed={tapMode}><IconHandClick size={18} aria-hidden="true" /></button>}
+        {!hasAudio && !busy && <button type="button" data-voice-control className={`${styles.voiceModeButton} ${inlineCanvas ? styles.canvasVoiceSwitch : ''}`} aria-label={tapMode ? '改为按住录音' : '改为点按录音'} title={tapMode ? '改为按住录音' : '改为点按录音'} disabled={staticPreview || undefined} onClick={() => setTapMode(value => !value)} aria-pressed={tapMode}><IconHandClick size={18} aria-hidden="true" /></button>}
       </div>
       <div className={styles.voiceActions}>
         {!inlineCanvas && recordingActions}
@@ -175,7 +175,6 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
         {uploading && <span role="status">正在保存录音…</span>}
         {clip && !draft.url && !uploading && !busy && <button type="button" className={styles.voiceAction} onClick={() => void uploadClip(clip)}>重试保存</button>}
       </div>
-      {!compact && !busy && !error && <p className={styles.voiceNote}>{hasAudio ? draft.url ? '听一听，准备好了就提交本题。' : '录音已保留，保存完成后即可提交。' : '最长 5 分钟，录好后可以试听。'}</p>}
     </>}
     {error && error !== '已取消录音' && <p className={styles.voiceError} role="status">{error}</p>}
     {disabled && !hasAudio && !staticPreview && <p className={styles.voiceNote}>暂无语音作答</p>}

@@ -1,7 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFilePlus, IconFolderPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPlus } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -756,7 +756,7 @@ function WorksheetEditorBody() {
                       </div>
 
                       <button type="button" className="worksheet-editor-outline-add-question" onClick={() => setPickerFor({ parentId: task.node.id })}>
-                        <IconFilePlus size={15} aria-hidden="true" />
+                        <IconPlus size={14} aria-hidden="true" />
                         添加任务
                       </button>
                     </div>
@@ -767,7 +767,7 @@ function WorksheetEditorBody() {
           </div>
 
           <button type="button" className="btn btn-secondary worksheet-editor-add" onClick={addTaskAndFocusTitle}>
-            <IconFolderPlus size={16} aria-hidden="true" />
+            <IconFolderPlus size={15} aria-hidden="true" />
             添加主题
           </button>
         </aside>

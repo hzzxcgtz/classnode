@@ -6926,46 +6926,50 @@ tr:hover td {
   }
 }
 
-.worksheet-editor-outline-add-question {
+/* 大纲里的两个「＋」：虚线幽灵按钮。原来一个是实心浅蓝块、一个是整条大按钮，
+   在窄栏里都显得笨重；改成与主题/题目行同一套轻量语言。 */
+.worksheet-editor-outline-add-question,
+.worksheet-editor .worksheet-editor-outline > .worksheet-editor-add {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  margin: 5px 0 0 14px;
-  padding: 5px 8px;
-  border: 1px solid #d6e3f0;
-  border-radius: 6px;
-  background: #eef4fb;
-  color: #304f71;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-height: 30px;
+  margin: 4px 0 0 10px;
+  padding: 0 9px;
+  border: 1px dashed #c8d7e6;
+  border-radius: 7px;
+  background: transparent;
+  color: #6a8198;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: .76rem;
   font-weight: 600;
+  box-shadow: none;
   cursor: pointer;
+  transition: border-color .15s ease-out, background-color .15s ease-out, color .15s ease-out;
 }
 
-.worksheet-editor-outline-add-question:hover {
-  background: var(--primary-soft);
-  color: var(--primary-dark);
+.worksheet-editor-outline-add-question:hover,
+.worksheet-editor .worksheet-editor-outline > .worksheet-editor-add:hover {
+  border-color: #91b2ce;
+  background: #f2f7fc;
+  color: #31567b;
 }
 
-.worksheet-editor-outline-add-question:focus {
+.worksheet-editor-outline-add-question:focus,
+.worksheet-editor .worksheet-editor-outline > .worksheet-editor-add:focus {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
+/* 「添加主题」是顶层动作：整行虚线、居中，比行内小按钮略高一点。 */
 .worksheet-editor .worksheet-editor-outline > .worksheet-editor-add {
-  flex: 0 0 auto;
+  display: flex;
   width: 100%;
-  padding: 10px;
-  border-radius: 8px;
-  border-color: #c6d3e0;
-  background: #f7f9fc;
-  color: #395a7e;
-  box-shadow: none;
-}
-
-.worksheet-editor .worksheet-editor-outline > .worksheet-editor-add:hover {
-  background: #eaf1f8;
+  min-height: 36px;
+  margin: 6px 0 0;
+  font-size: .8rem;
 }
 
 .worksheet-editor-canvas {

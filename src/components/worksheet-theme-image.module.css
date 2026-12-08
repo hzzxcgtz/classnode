@@ -34,6 +34,11 @@
   pointer-events: auto;
 }
 
+.workspace[data-panning] {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .zoomedPage {
   flex: none;
   align-self: center;

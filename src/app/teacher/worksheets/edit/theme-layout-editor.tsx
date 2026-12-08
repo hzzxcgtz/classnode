@@ -135,6 +135,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [trayOpen, setTrayOpen] = useState(true);
 
   useEffect(() => () => { requestRef.current += 1; }, []);
   useEffect(() => { currentNode.current = node; }, [node]);
@@ -372,7 +373,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const directQuestions = questions.filter(question => childIds.has(question.node.id));
   const unplaced = directQuestions.filter(question => !placements.has(question.node.id));
   const activeQuestion = directQuestions.find(question => question.node.id === activeQuestionId);
-  const selectedPlacement = activeQuestionId ? placements.get(activeQuestionId) : undefined;
 
   const selectedPart = selection?.part;
   const styledPlacement = selection ? placements.get(selection.questionId) : undefined;
@@ -657,6 +657,25 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             </>
           ) : <p className={styles.styleHint}>选中底图上的题目或部件后，可调整文字颜色与字号。</p>}
         </div>
+        {styledPlacement && (
+          <details className={styles.moreMenu}>
+            <summary className={styles.moreSummary}>更多</summary>
+            <div className={styles.moreBody}>
+              <button type="button" onClick={event => {
+                event.currentTarget.closest('details')?.removeAttribute('open');
+                unplace(styledPlacement.questionId);
+                setSelection(null);
+              }}>移回图下</button>
+              {styledPlacement.parts && Object.keys(styledPlacement.parts).length > 0 && (
+                <button type="button" onClick={event => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                  onChange({ ...layout, placements: layout.placements.map(item =>
+                    item.questionId === styledPlacement.questionId ? { ...item, parts: undefined } : item) });
+                }}>合并为整题</button>
+              )}
+            </div>
+          </details>
+        )}
         <div className={styles.zoomControls} role="group" aria-label="画布缩放">
           <button type="button" className={styles.action} aria-label="缩小画布" title="缩小画布"
             disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 25))}><IconZoomOut size={16} aria-hidden="true" /></button>
@@ -707,16 +726,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               }} />;
           },
         }} />
-      <div className={styles.tray}>
+      <div className={styles.tray} data-open={trayOpen || undefined}>
         <div className={styles.trayHeading}>
-          <span className={styles.trayTitle}>图下题目{unplaced.length > 0 && <em>{unplaced.length}</em>}</span>
+          <button type="button" className={styles.trayToggle} aria-expanded={trayOpen}
+            title={trayOpen ? '收起图下题目' : '展开图下题目'} onClick={() => setTrayOpen(open => !open)}>
+            <IconChevronDown size={15} aria-hidden="true" />
+            <span className={styles.trayTitle}>图下题目{unplaced.length > 0 && <em>{unplaced.length}</em>}</span>
+          </button>
           <div className={styles.trayActions}>
-            {selectedPlacement && <button type="button" className={styles.action} disabled={uploading}
-              onClick={() => unplace(selectedPlacement.questionId)}>将选中题目移回图下</button>}
-            {selectedPlacement?.parts && Object.keys(selectedPlacement.parts).length > 0 && <button type="button"
-              className={styles.action} disabled={uploading} onClick={() => onChange({ ...layout, placements: layout.placements.map(
-                item => item.questionId === selectedPlacement.questionId ? { ...item, parts: undefined } : item,
-              ) })}>合并所选题的各部分</button>}
             {activeQuestion && moveTargets.length > 0 && <select
               className={styles.action} value="" disabled={uploading}
               aria-label={`将第 ${activeQuestion.label} 题移到其他主题`}
@@ -728,8 +745,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             </select>}
           </div>
         </div>
-        {unplaced.length === 0 && <p className={styles.hint}>当前没有图下题目。</p>}
-        {unplaced.map(({ node: question, label }) => {
+        {trayOpen && unplaced.length === 0 && <p className={styles.hint}>当前没有图下题目。</p>}
+        {trayOpen && unplaced.map(({ node: question, label }) => {
           const placeable = isThemePlaceable(question.type);
           return (
           <div className={styles.row} key={question.id} data-active={activeQuestionId === question.id || undefined}

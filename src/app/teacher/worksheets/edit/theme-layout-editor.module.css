@@ -231,12 +231,91 @@
   border-radius: 8px;
 }
 
+.trayToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.trayToggle svg {
+  transition: transform .15s ease-out;
+}
+
+.tray:not([data-open]) .trayToggle svg {
+  transform: rotate(-90deg);
+}
+
+/* 选中已上图题目的操作收进「更多」，不再和图下题目混在同一排。 */
+.moreMenu {
+  position: relative;
+  flex: none;
+}
+
+.moreSummary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid #d5e0ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #4a6278;
+  font-size: .75rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.moreSummary::-webkit-details-marker {
+  display: none;
+}
+
+.moreBody {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid #d8e2ec;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgb(27 48 74 / 12%);
+  z-index: 20;
+}
+
+.moreBody button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #3d566d;
+  font: inherit;
+  font-size: .78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.moreBody button:hover {
+  background: #eef4fa;
+}
+
 .row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: #f1f6fa;

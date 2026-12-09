@@ -74,6 +74,7 @@ export function ThemePart({ part, label, children, inline = false }: { part: str
   const size = typeof textSize === 'number' ? `calc(${textSize}pt * ${scale})`
     : textSize === 'small' ? `calc(.875rem * ${scale})` : textSize === 'large' ? `calc(1.25rem * ${scale})` : undefined;
   const widthPercent = decoration?.widthPercent;
+  const height = decoration?.height;
   const weight = decoration?.weight;
   const align = decoration?.align;
   const halo = decoration?.halo;
@@ -82,6 +83,7 @@ export function ThemePart({ part, label, children, inline = false }: { part: str
     ...(decoration?.imageOpacity ? { opacity: decoration.imageOpacity / 100 } : {}),
     ...(align ? { textAlign: align } : {}),
     ...(halo ? { textShadow: 'var(--theme-halo)' } : {}),
+    ...(height ? { height: `${height}em` } : {}),
   } as CSSProperties;
   const detachedColor = color ?? theme.placement.color;
   const handle = theme.controls?.dragHandle(theme.placement.questionId, label, part);

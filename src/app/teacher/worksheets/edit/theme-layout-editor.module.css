@@ -658,6 +658,42 @@
   font-style: normal;
 }
 
+/* 拍照作答区高度输入（只在选中拍照题的 answer 部件时出现）。 */
+.heightField {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 7px;
+  border: 1px solid #d5e0ec;
+  border-radius: 8px;
+  color: #4a6278;
+  font-size: .72rem;
+}
+
+.heightField input {
+  width: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: .72rem;
+  text-align: center;
+}
+
+.heightField input:focus-visible {
+  outline: 2px solid #91b2ce;
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+
+.heightField em {
+  color: #8296aa;
+  font-size: .65rem;
+  font-style: normal;
+}
+
 .moveSelect {
   min-height: 30px;
   padding: 0 8px;

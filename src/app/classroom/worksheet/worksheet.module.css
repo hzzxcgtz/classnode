@@ -4144,6 +4144,19 @@
   box-shadow: none;
 }
 
+/* 拍照作答区：主题部件设了高度时，上传框/预览铺满整个高度。 */
+.questions [data-theme-stage] [data-theme-part='answer'] .photoAnswer {
+  height: 100%;
+}
+
+.questions [data-theme-stage] [data-theme-part='answer'] .photoAnswerPlaceholder {
+  height: 100%;
+}
+
+.questions [data-theme-stage] [data-theme-part='answer'] .photoAnswerPreview {
+  height: 100%;
+}
+
 .questions [data-theme-stage] textarea {
   color: inherit;
   /* 文字作答区：浅玻璃底 + 横线本一样的等距横线，输入区域一眼能看出来。 */
@@ -4156,6 +4169,7 @@
     var(--theme-glass-border, rgb(148 163 184 / 35%)) 1.75em
   );
   background-attachment: local;
+  background-position: 0 -0.45em;
   border: 1px solid var(--theme-glass-border, var(--theme-border, currentColor));
   border-radius: 8px;
   box-shadow: none;

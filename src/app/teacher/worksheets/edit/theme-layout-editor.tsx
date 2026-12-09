@@ -5,6 +5,7 @@ import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconPhotoUp, IconRe
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
+import { isPhotoNode } from '@/lib/worksheet-answer-value';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { editorQuestionTypeLabel } from './worksheet-editor-core';
@@ -466,20 +467,26 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const targetWeight = targetStyle?.weight;
   const sameWeight = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.weight === targetWeight);
   const targetHalo = targetStyle?.halo === true;
+  const styledQuestion = styledPlacement
+    ? directQuestions.find(entry => entry.node.id === styledPlacement.questionId)
+    : undefined;
+  const photoAnswerSelected = selectedPart === 'answer' && Boolean(styledQuestion && isPhotoNode(styledQuestion.node));
   const sameHalo = targetParts.length > 0 && targetParts.every(key => Boolean(styledPlacement?.partStyles?.[key]?.halo) === targetHalo);
   const visibleColor = (sameColor ? targetColor : undefined) ?? styledPlacement?.color ?? themeContrastInk(layout?.contrast) ?? DEFAULT_THEME_INK;
   const canResetStyle = targetParts.some(key => styledPlacement?.partColors?.[key]
     || styledPlacement?.partStyles?.[key]?.textSize || styledPlacement?.partStyles?.[key]?.weight
-    || styledPlacement?.partStyles?.[key]?.align || styledPlacement?.partStyles?.[key]?.halo)
+    || styledPlacement?.partStyles?.[key]?.align || styledPlacement?.partStyles?.[key]?.halo
+    || styledPlacement?.partStyles?.[key]?.height)
     || (!selectedPart && Boolean(styledPlacement?.color));
 
-  function mergeStyle(existing: ThemePartStyle | undefined, patch: Partial<Pick<ThemePartStyle, 'textSize' | 'weight' | 'align' | 'halo'>>) {
+  function mergeStyle(existing: ThemePartStyle | undefined, patch: Partial<Pick<ThemePartStyle, 'textSize' | 'weight' | 'align' | 'halo' | 'height'>>) {
     const style: ThemePartStyle = { ...existing, ...patch };
-    for (const field of ['textSize', 'weight', 'align', 'halo'] as const) {
+    for (const field of ['textSize', 'weight', 'align', 'halo', 'height'] as const) {
       if (style[field] === undefined) delete style[field];
     }
     return style.textSize !== undefined || style.imageOpacity !== undefined || style.widthPercent !== undefined
-      || style.weight !== undefined || style.align !== undefined || style.halo !== undefined ? style : undefined;
+      || style.weight !== undefined || style.align !== undefined || style.halo !== undefined
+      || style.height !== undefined ? style : undefined;
   }
 
   /**
@@ -500,7 +507,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     return { ...placement, parts };
   }
 
-  function updateStyle(patch: { color?: string; textSize?: ThemePartStyle['textSize']; weight?: ThemePartStyle['weight']; align?: ThemePartStyle['align']; halo?: boolean }) {
+  function updateStyle(patch: { color?: string; textSize?: ThemePartStyle['textSize']; weight?: ThemePartStyle['weight']; align?: ThemePartStyle['align']; halo?: boolean; height?: number }) {
     if (!layout || !styledPlacement || !targetParts.length) return;
     const base = ('textSize' in patch || 'weight' in patch) ? freezeLayout(styledPlacement) : styledPlacement;
     const partColors = { ...base.partColors };
@@ -511,12 +518,13 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         if (patch.color) partColors[key] = patch.color;
         else delete partColors[key];
       }
-      if ('textSize' in patch || 'weight' in patch || 'align' in patch || 'halo' in patch) {
+      if ('textSize' in patch || 'weight' in patch || 'align' in patch || 'halo' in patch || 'height' in patch) {
         const next = mergeStyle(partStyles[key], {
           ...('textSize' in patch ? { textSize: patch.textSize } : {}),
           ...('weight' in patch ? { weight: patch.weight } : {}),
           ...('align' in patch ? { align: patch.align } : {}),
           ...('halo' in patch ? { halo: patch.halo } : {}),
+          ...('height' in patch ? { height: patch.height } : {}),
         });
         if (next) partStyles[key] = next;
         else delete partStyles[key];
@@ -760,6 +768,20 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   </div>
                   <FontSizeField key={`${styledPlacement.questionId}:${selectedPart ?? 'whole'}`} size={targetStyle?.textSize}
                     mixed={!sameSize} disabled={uploading} onChange={textSize => updateStyle({ textSize })} />
+                  {photoAnswerSelected && (
+                    <label className={styles.heightField}>
+                      <span>高</span>
+                      <input type="number" min={1} max={100} step={1} inputMode="decimal"
+                        value={targetStyle?.height ?? ''} placeholder="自动" disabled={uploading}
+                        aria-label="拍照作答区高度（em）"
+                        onChange={event => {
+                          const raw = event.target.value.trim();
+                          const value = Number(raw);
+                          updateStyle({ height: raw && Number.isFinite(value) ? Math.max(1, Math.min(100, value)) : undefined });
+                        }} />
+                      <em>em</em>
+                    </label>
+                  )}
                   <label className={styles.formatField}>
                     <span>字重</span>
                     <span className={styles.formatSelect}>
@@ -782,7 +804,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   </button>
                   <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
                     aria-label="恢复样式" title="恢复样式"
-                    onClick={() => updateStyle({ color: undefined, textSize: undefined, weight: undefined, align: undefined, halo: undefined })}>
+                    onClick={() => updateStyle({ color: undefined, textSize: undefined, weight: undefined, align: undefined, halo: undefined, height: undefined })}>
                     <IconRotate size={15} aria-hidden="true" />
                   </button>
                 </>

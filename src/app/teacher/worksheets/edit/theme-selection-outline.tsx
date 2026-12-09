@@ -96,11 +96,12 @@ export interface ThemeResizeRequest {
   height?: number;
 }
 
-export function ThemeSelectionOutline({ selection, width, height, leftAnchored = false, centerAnchored = false, hoverQuestionId = null, onUnplace, onResize, onCancelResize }: {
+export function ThemeSelectionOutline({ selection, width, height, minWidth = THEME_PART_WIDTH.min, minHeight = 1, centerAnchored = false, hoverQuestionId = null, onUnplace, onResize, onCancelResize }: {
   selection: ThemeSelection | null;
   width?: number;
   height?: number;
-  leftAnchored?: boolean;
+  minWidth?: number;
+  minHeight?: number;
   /** 整题卡片以中心为锚：缩放时左右两边同时走，dx 是中心的位移（stage 比例）。 */
   centerAnchored?: boolean;
   /** 悬停的整题：画一圈淡虚线预选框，右上角给一个小的「移至图外」按钮。 */
@@ -223,7 +224,7 @@ export function ThemeSelectionOutline({ selection, width, height, leftAnchored =
   }, [stage, selection, percent, width, centerAnchored, hoverQuestionId]);
 
   function boundedWidth(next: number) {
-    return Math.round(Math.max(THEME_PART_WIDTH.min, Math.min(THEME_PART_WIDTH.max, next)));
+    return Math.round(Math.max(minWidth, Math.min(THEME_PART_WIDTH.max, next)));
   }
 
   /** 左侧把手：宽度变了多少，就把左边缘挪多少，右边缘不动。 */
@@ -303,7 +304,7 @@ export function ThemeSelectionOutline({ selection, width, height, leftAnchored =
     const drag = heightResize.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const delta = event.clientY - drag.start;
-    const next = Math.max(1, Math.min(100, Math.round((drag.em + delta / drag.fontSize) * 2) / 2));
+    const next = Math.max(minHeight, Math.min(100, Math.round((drag.em + delta / drag.fontSize) * 2) / 2));
     if (commit) heightResize.current = null;
     onResize({ height: next }, commit);
   }
@@ -358,7 +359,7 @@ export function ThemeSelectionOutline({ selection, width, height, leftAnchored =
         <IconPhotoDown size={16} aria-hidden="true" />
       </button>}
       {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
-      {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}{heightGrip()}</>}
+      {selection?.part && selection.part !== 'options' && <>{widthGrip('right')}{heightGrip()}</>}
     </div>
   </>;
 }

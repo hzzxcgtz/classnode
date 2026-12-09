@@ -5,6 +5,7 @@ import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconPhotoUp, IconRe
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
+import { isPhotoNode } from '@/lib/worksheet-answer-value';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { editorQuestionTypeLabel } from './worksheet-editor-core';
@@ -443,8 +444,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   const selectedPart = selection?.part;
   const styledPlacement = selection ? placements.get(selection.questionId) : undefined;
-  /** 只有自由摆放的部件有左边缘可钉（行内部件没有独立坐标）。 */
-  const canResizeFromLeft = Boolean(selectedPart && styledPlacement?.parts?.[selectedPart]?.width !== undefined);
   // 选择即范围：选中整题 = 全部部件；选中某个部件 = 只改这个部件。
   // 语义块收口后不再需要「设置范围」下拉（那个下拉在整题选中时默认落到题干，最容易误导）。
   const optionsGroupSelected = selectedPart === 'options';
@@ -466,6 +465,9 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const targetWeight = targetStyle?.weight;
   const sameWeight = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.weight === targetWeight);
   const targetHalo = targetStyle?.halo === true;
+  const styledQuestion = styledPlacement
+    ? directQuestions.find(entry => entry.node.id === styledPlacement.questionId)
+    : undefined;
   const sameHalo = targetParts.length > 0 && targetParts.every(key => Boolean(styledPlacement?.partStyles?.[key]?.halo) === targetHalo);
   const visibleColor = (sameColor ? targetColor : undefined) ?? styledPlacement?.color ?? themeContrastInk(layout?.contrast) ?? DEFAULT_THEME_INK;
   const canResetStyle = targetParts.some(key => styledPlacement?.partColors?.[key]
@@ -842,7 +844,15 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               setSelection(null);
               setHoverQuestionId(null);
             }}
-            leftAnchored={canResizeFromLeft}
+            minWidth={30}
+            minHeight={(() => {
+              if (selection?.part !== 'answer') return 2;
+              const node = styledQuestion?.node;
+              if (!node) return 2;
+              if (isPhotoNode(node)) return 6;
+              if (node.type === 'short-answer' || node.type === 'open-ended') return 3;
+              return 2.5;
+            })()}
             width={selection?.part
               ? resizing?.width ?? styledPlacement?.partStyles?.[selection.part]?.widthPercent
               : cardResizing?.width ?? styledPlacement?.widthPercent}

@@ -707,6 +707,19 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   }
 
   return <div className={styles.editor}
+    onPointerDownCapture={event => {
+      if (event.button !== 0) return;
+      // 画布里的输入框优先：即使点击被某个装饰层接走，也要把焦点交给指针下的输入控件。
+      const fields = document.elementsFromPoint(event.clientX, event.clientY)
+        .filter((element): element is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+          element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)
+        .filter(element => !element.hasAttribute('disabled'));
+      const field = fields[0];
+      if (!field) return;
+      window.setTimeout(() => {
+        if (document.activeElement !== field) field.focus({ preventScroll: true });
+      }, 0);
+    }}
     onPointerMove={event => {
       setHoverQuestionId(questionAtPoint(event.clientX, event.clientY));
     }}

@@ -738,13 +738,7 @@ function WorksheetEditorBody() {
                 return block.questions.map(row => (
                   <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
                     <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}>
-                      <button type="button" draggable
-                        onDragStart={event => {
-                          event.dataTransfer.setData('application/x-classnode-question', row.node.id);
-                          event.dataTransfer.setData('text/plain', row.node.id);
-                          event.dataTransfer.effectAllowed = 'move';
-                        }}
-                        onClick={() => selectQuestion(row.node.id, null)}>
+                      <button type="button" onClick={() => selectQuestion(row.node.id, null)}>
                         <span className="worksheet-editor-outline-number">{row.heading}</span>
                         <span className="worksheet-editor-outline-question-copy">
                           <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
@@ -812,8 +806,16 @@ function WorksheetEditorBody() {
                                 aria-label={`拖动第 ${row.label} 项任务调整顺序`}
                                 title="拖动调整任务顺序"
                               >⠿</button>
-                              <button type="button" className="worksheet-editor-outline-select" draggable
+                              <button type="button" className="worksheet-editor-outline-select"
+                                draggable={activeBlock?.task?.node.id === task.node.id
+                                  && Boolean(activeThemeLayout)
+                                  && !taskLayout?.placements.some(item => item.questionId === row.node.id)}
                                 onDragStart={event => {
+                                  if (!activeThemeLayout || activeBlock?.task?.node.id !== task.node.id
+                                    || taskLayout?.placements.some(item => item.questionId === row.node.id)) {
+                                    event.preventDefault();
+                                    return;
+                                  }
                                   event.dataTransfer.setData('application/x-classnode-question', row.node.id);
                                   event.dataTransfer.setData('text/plain', row.node.id);
                                   event.dataTransfer.effectAllowed = 'move';

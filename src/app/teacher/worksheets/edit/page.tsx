@@ -1,7 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPhoto, IconPhotoOff, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPhoto, IconPlus } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -768,16 +768,12 @@ function WorksheetEditorBody() {
                                   <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
                                 </span>
                               </button>
-                              {taskLayout && isThemePlaceable(row.node.type) && (() => {
-                                const placed = taskLayout.placements.some(item => item.questionId === row.node.id);
-                                return (
-                                  <span className={`worksheet-editor-outline-placement${placed ? ' is-on' : ''}`}
-                                    title={placed ? '已在图上' : '不在图上'}
-                                    aria-label={placed ? '已在图上' : '不在图上'}>
-                                    {placed ? <IconPhoto size={13} aria-hidden="true" /> : <IconPhotoOff size={13} aria-hidden="true" />}
-                                  </span>
-                                );
-                              })()}
+                              {taskLayout && isThemePlaceable(row.node.type)
+                                && taskLayout.placements.some(item => item.questionId === row.node.id) && (
+                                <span className="worksheet-editor-outline-placement is-on" title="已在图上" aria-label="已在图上">
+                                  <IconPhoto size={13} aria-hidden="true" />
+                                </span>
+                              )}
                             </div>
                           </div>
                         ))}

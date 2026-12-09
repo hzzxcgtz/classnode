@@ -6737,7 +6737,7 @@ tr:hover td {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 6px 3px;
+  padding: 5px 6px;
   border: 0;
   border-radius: 8px;
   background: transparent;

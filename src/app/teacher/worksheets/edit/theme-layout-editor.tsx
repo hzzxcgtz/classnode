@@ -703,6 +703,17 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           onSelect(questionId);
           return;
         }
+        // 选择题：整题 → 所有选项 → 单个选项 → 取消。
+        const part = target?.closest<HTMLElement>('[data-theme-part]')?.dataset.themePart;
+        if (selection?.questionId === questionId && part?.startsWith('option:')) {
+          const next = selection.part === undefined ? 'options'
+            : selection.part === 'options' ? part
+            : selection.part === part ? null
+            : part;
+          setSelection(next === null ? null : { questionId, part: next });
+          onSelect(questionId);
+          return;
+        }
         setSelection({ questionId });
         onSelect(questionId);
         return;

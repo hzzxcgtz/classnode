@@ -4263,8 +4263,8 @@
   border-radius: var(--theme-radius, 9px);
 }
 
-/* 连线题（主题层）：白卡片 + 细边框，连接点做成醒目的实心圆点（白环 + 光晕）。
-   选中/连线/拖放统一用主蓝，端点始终可见，悬停和选中时放大。 */
+/* 连线题（主题层）：参考图 2 的轻纸面卡片 + 细环圆点端口。
+   卡片是近白纸面、极细边框、底部稍重；端口是浅灰细环 + 深灰实心点。 */
 .questions [data-theme-stage] .matchGrid {
   gap: 48px;
 }
@@ -4276,19 +4276,21 @@
 .questions [data-theme-stage] .matchItem[data-match-side] {
   min-height: 48px;
   padding: 9px 16px;
-  border: 1px solid #dbe4ee;
-  border-radius: 12px;
-  background: #fff;
-  color: #1f2a37;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+  border: 1px solid #e8eef4;
+  border-bottom-color: #d6e1ec;
+  border-radius: 10px;
+  background: #fcfdfe;
+  color: #2a3542;
+  font-weight: 500;
+  box-shadow: none;
   cursor: grab;
-  transition: border-color .16s ease-out, background-color .16s ease-out, box-shadow .16s ease-out;
+  transition: border-color .16s ease-out, background-color .16s ease-out;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:hover {
-  border-color: #b9cbdc;
-  background: #fbfdff;
-  box-shadow: 0 2px 6px rgb(15 23 42 / 8%);
+  border-color: #d7e2ec;
+  border-bottom-color: #c6d5e4;
+  background: #fff;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:active {
@@ -4296,111 +4298,98 @@
 }
 
 .questions [data-theme-stage] .matchItem .placeholder {
-  color: #94a3b8;
+  color: #9aa8b6;
 }
 
 .questions [data-theme-stage] .matchItemSelected[data-match-side] {
-  border-color: #2f6b9a;
-  background: #f1f7fc;
-  box-shadow: inset 0 0 0 1px rgb(47 107 154 / 20%), 0 2px 8px rgb(47 107 154 / 12%);
+  border-color: #b9d2e6;
+  border-bottom-color: #8fb4d2;
+  background: #f8fbfe;
 }
 
 .questions [data-theme-stage] .matchItemLinked[data-match-side] {
-  border-color: #6f9cbe;
+  border-color: #cdddea;
 }
 
 .questions [data-theme-stage] .matchItem.dropActive[data-match-side] {
-  border-color: #2f6b9a;
+  border-color: #8fb4d2;
   border-style: dashed;
-  background: #f1f7fc;
+  background: #f8fbfe;
 }
 
-/* 连接点：半圆形凸起直接长在卡片边框上，边框线与卡片边框相接；
-   圆点压在边框线上（一半在卡片内、一半在外），连线从半圆外缘接出。 */
+/* 端口：浅灰细环 + 深灰实心点；环心透明，卡片边框从环里穿过。 */
 .questions [data-theme-stage] .matchHandle {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border: 0;
   background: transparent;
   box-shadow: none;
-  transition: transform .15s ease-out;
 }
 
 .questions [data-theme-stage] .matchHandle::before {
   content: '';
-  display: block;
   position: absolute;
-  top: 50%;
-  width: 9px;
-  height: 18px;
-  border: 1px solid;
-  border-color: inherit;
-  background: var(--match-fill, #fff);
-  transform: translateY(-50%);
+  inset: 0;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #d9e3ed;
+  border-radius: 50%;
+  background: transparent;
 }
 
 .questions [data-theme-stage] .matchHandle::after {
   content: '';
   position: absolute;
   top: 50%;
-  width: 8px;
-  height: 8px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: #2f6b9a;
+  background: #5b6b7d;
   transform: translate(-50%, -50%);
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle {
-  right: -9px;
-}
-
-.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before {
-  right: 0;
-  left: auto;
-  border-left: 0;
-  border-radius: 0 9px 9px 0;
-}
-
-.questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::after {
-  left: 3px;
+  right: -10px;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle {
-  left: -9px;
-}
-
-.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before {
-  left: 0;
-  right: auto;
-  border-right: 0;
-  border-radius: 9px 0 0 9px;
-}
-
-.questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::after {
-  left: 5px;
+  left: -10px;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:hover .matchHandle::after {
   transform: translate(-50%, -50%) scale(1.15);
 }
 
-.questions [data-theme-stage] .matchItemLinked[data-match-side] .matchHandle::after {
-  box-shadow: 0 0 0 2px rgb(47 107 154 / 16%);
+.questions [data-theme-stage] .matchItemSelected[data-match-side] .matchHandle::before {
+  border-color: #8fb4d2;
+}
+
+.questions [data-theme-stage] .matchItemSelected[data-match-side] .matchHandle::after {
+  background: #3f5f7c;
+}
+
+.questions [data-theme-stage] .matchItemLinked[data-match-side] .matchHandle::before {
+  border-color: #a9c3d9;
+}
+
+.questions [data-theme-stage] .matchItem.dropActive[data-match-side] .matchHandle::before {
+  border-color: #8fb4d2;
 }
 
 .questions [data-theme-stage] .matchItem.dropActive[data-match-side] .matchHandle::after {
   background: #fff;
-  border: 1.5px solid #2f6b9a;
+  border: 1.5px solid #8fb4d2;
 }
 
 .questions [data-theme-stage] .matchLine {
-  stroke: #2f6b9a;
-  stroke-width: 2.5;
+  stroke: #7d95ad;
+  stroke-width: 2;
   filter: none;
 }
 
 .questions [data-theme-stage] .matchGhostLine {
-  stroke: #2f6b9a;
+  stroke: #7d95ad;
   stroke-dasharray: none;
   stroke-width: 2;
   stroke-linecap: round;
@@ -4408,7 +4397,7 @@
 }
 
 .questions [data-theme-stage] .matchLineDelete {
-  fill: #2f6b9a;
+  fill: #5b7590;
 }
 
 /* 主题文字随底图宽度等比缩放（positions/宽度是比例，字号是 pt）。 */

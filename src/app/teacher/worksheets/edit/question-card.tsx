@@ -79,7 +79,7 @@ import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 // ★ 2026-10-06：判断「这一题的作图工具是不是流程图」只有这一份判据 —— 教师端那个
 // 作图工具选择器（`bodies/drawing-settings.tsx`）与学生端画布读的是同一个函数。
 import { readDrawingTool } from '@/lib/worksheet-drawing';
-import { IconChevronDown, IconChevronUp, IconMicrophone } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronUp, IconMicrophone, IconPhotoDown, IconPhotoUp } from '@tabler/icons-react';
 import { EditorIcon, TrashIcon } from './editor-icons';
 
 /**
@@ -178,7 +178,7 @@ function HeadSwitch({ checked, onChange, label, title, text }: {
  * 保存失败时会把逐题的原因原样带回来。这里重复一遍是为了**不必先保存一次才知道**，
  * 但它们可能与服务端漂移 —— 漂移的后果只是提示早晚，不是放行。
  */
-export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, taskId, onDragStart, node, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
+export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, themePlacement, taskId, onDragStart, node, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
   /**
    * ★ 2026-09-25（第二轮终审 F3）：卡片上显示的**两级题号**（`任务一 · 2`）——
    * 与看板列头 / 抽屉 / 导出 / **保存失败的报错**同一份，由 `editorRenderRows` 给出。
@@ -202,6 +202,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   focusedMode?: boolean;
   onToggle: () => void;
   onRemove?: () => void;
+  /** 主题里这道题当前在不在图上；提供时卡片头显示「移至图上 / 移至图外」开关。 */
+  themePlacement?: { placed: boolean; onToggle: () => void };
   /** ★ 2026-09-26（spec 第 5 步）：它所在的那一层 —— 任务 id，顶层散题是 `null`。 */
   taskId: string | null;
   /** ★ 2026-09-26：指针落在把手上 ⇒ 开始拖（拖动中不该顺手把卡片展开）。 */
@@ -453,6 +455,16 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             </span>
           </div>
           <div className="worksheet-editor-question-actions">
+            {themePlacement && <button type="button"
+              className={`worksheet-editor-icon-button worksheet-editor-question-place${themePlacement.placed ? ' is-on' : ''}`}
+              aria-label={themePlacement.placed ? '移至图外' : '移至图上'}
+              aria-pressed={themePlacement.placed}
+              title={themePlacement.placed ? '移至图外（保留摆放设置）' : '移至图上'}
+              onClick={themePlacement.onToggle}>
+              {themePlacement.placed
+                ? <IconPhotoDown size={17} aria-hidden="true" />
+                : <IconPhotoUp size={17} aria-hidden="true" />}
+            </button>}
             {onRemove && <button type="button"
               className="worksheet-editor-icon-button worksheet-editor-question-remove is-danger"
               aria-label={`删除第 ${label} 项任务`} title="删除任务" onClick={onRemove}>

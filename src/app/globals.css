@@ -4429,6 +4429,16 @@ tr:hover td {
   gap: 8px;
 }
 
+.worksheet-editor-question-actions .worksheet-editor-question-place {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+}
+
+.worksheet-editor-question-actions .worksheet-editor-question-place.is-on {
+  color: #3f7a5e;
+}
+
 .worksheet-editor-question-actions .worksheet-editor-question-remove,
 .worksheet-editor-theme-actions .worksheet-editor-theme-remove {
   flex: 0 0 auto;
@@ -6871,6 +6881,21 @@ tr:hover td {
 
 .worksheet-editor-outline-question.is-active::before {
   background: var(--primary);
+}
+
+/* 题目当前在不在主题图上：只做状态标识，不接点击。 */
+.worksheet-editor-outline-placement {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 26px;
+  margin-right: 2px;
+  color: #b8c5d2;
+}
+
+.worksheet-editor-outline-placement.is-on {
+  color: #3f7a5e;
 }
 
 .worksheet-editor-outline-question > .worksheet-editor-outline-select {

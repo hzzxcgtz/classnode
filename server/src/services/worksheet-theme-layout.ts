@@ -201,6 +201,50 @@ function readPlacement(entry: unknown, questionId: string, childType: string): T
   return placement;
 }
 
+function clampPosition(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/** 移出图外：保留这次摆放的全部设置，放到 stash 里，下次移回时原样还原。 */
+export function unplaceThemeQuestion(layout: WorksheetThemeLayout, questionId: string): WorksheetThemeLayout | null {
+  const placement = layout.placements.find(item => item.questionId === questionId);
+  if (!placement) return null;
+  const stash = [...(layout.stash ?? []).filter(item => item.questionId !== questionId), placement];
+  return {
+    ...layout,
+    placements: layout.placements.filter(item => item.questionId !== questionId),
+    stash,
+  };
+}
+
+/** 移至图上：有 stash 原样还原；没有就放到一个空位（之后可直接拖）。 */
+export function placeThemeQuestion(layout: WorksheetThemeLayout, questionId: string): WorksheetThemeLayout {
+  if (layout.placements.some(item => item.questionId === questionId)) return layout;
+  const stashed = layout.stash?.find(item => item.questionId === questionId);
+  if (stashed) {
+    const stash = (layout.stash ?? []).filter(item => item.questionId !== questionId);
+    return {
+      ...layout,
+      placements: [...layout.placements, stashed],
+      ...(stash.length ? { stash } : { stash: undefined }),
+    };
+  }
+  const slots = Array.from({ length: 25 }, (_, index) => ({
+    x: 0.18 + (index % 5) * 0.16,
+    y: 0.18 + Math.floor(index / 5) * 0.16,
+  }));
+  const point = slots.find(slot => !layout.placements.some(item =>
+    Math.abs(item.x - slot.x) < 0.09 && Math.abs(item.y - slot.y) < 0.09)) ?? { x: 0.5, y: 0.5 };
+  return {
+    ...layout,
+    placements: [...layout.placements, {
+      questionId,
+      x: clampPosition(point.x),
+      y: clampPosition(point.y),
+    }],
+  };
+}
+
 export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
   const value = node.data?.themeLayout;
   if (node.type !== 'task' || !value || typeof value !== 'object' || Array.isArray(value)) return null;

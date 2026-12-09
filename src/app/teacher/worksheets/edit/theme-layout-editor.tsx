@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconPhotoUp, IconRefresh, IconRotate, IconTextOutline, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRotate, IconTextOutline, IconTrash, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
@@ -9,8 +9,7 @@ import type { AnswerDraft } from '@/lib/worksheet-answer-value';
 import { isPhotoNode } from '@/lib/worksheet-answer-value';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
-import { editorQuestionTypeLabel } from './worksheet-editor-core';
-import { isThemeFontSize, isThemePlaceable, readThemeLayout, THEME_FONT_SIZE, THEME_PART_WIDTH, type ThemePartPosition, type ThemePartStyle, type ThemePoint, type ThemeQuestionPlacement, type WorksheetThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
+import { isThemeFontSize, isThemePlaceable, readThemeLayout, THEME_FONT_SIZE, THEME_PART_WIDTH, unplaceThemeQuestion, type ThemePartPosition, type ThemePartStyle, type ThemePoint, type ThemeQuestionPlacement, type WorksheetThemeLayout } from '../../../../../server/src/services/worksheet-theme-layout';
 import { ThemeSelectionOutline, type ThemeSelection, type ThemeResizeRequest } from './theme-selection-outline';
 import styles from './theme-layout-editor.module.css';
 
@@ -193,43 +192,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   /** 移出图外：保留这次摆放的全部设置，放到 stash 里，下次移回时原样还原。 */
   function unplace(questionId: string) {
     if (!layout) return;
-    const placement = placements.get(questionId);
-    if (!placement) return;
-    const stash = [...(layout.stash ?? []).filter(item => item.questionId !== questionId), placement];
-    onChange({
-      ...layout,
-      placements: layout.placements.filter(item => item.questionId !== questionId),
-      stash,
-    });
-  }
-
-  function restoreFromStash(questionId: string): boolean {
-    if (!layout) return false;
-    const placement = layout.stash?.find(item => item.questionId === questionId);
-    if (!placement) return false;
-    const stash = (layout.stash ?? []).filter(item => item.questionId !== questionId);
-    onChange({
-      ...layout,
-      placements: [...layout.placements, placement],
-      ...(stash.length ? { stash } : { stash: undefined }),
-    });
-    return true;
-  }
-
-  /** 一键移至图上：有 stash 原样还原；没有就放到一个空位（之后可直接拖）。 */
-  function moveToImage(questionId: string) {
-    if (!layout) return;
-    if (!restoreFromStash(questionId)) {
-      const slots = Array.from({ length: 25 }, (_, index) => ({
-        x: 0.18 + (index % 5) * 0.16,
-        y: 0.18 + Math.floor(index / 5) * 0.16,
-      }));
-      const point = slots.find(slot => !layout.placements.some(item =>
-        Math.abs(item.x - slot.x) < 0.09 && Math.abs(item.y - slot.y) < 0.09)) ?? { x: 0.5, y: 0.5 };
-      place({ questionId, x: clamp(point.x), y: clamp(point.y) });
-    }
-    setSelection({ questionId });
-    onSelect(questionId);
+    const next = unplaceThemeQuestion(layout, questionId);
+    if (next) onChange(next);
   }
 
   function placeGroup(questionId: string, parts: Record<string, ThemePartPosition>) {
@@ -440,7 +404,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   const childIds = new Set(Array.isArray(node.children) ? node.children.map(child => child?.id) : []);
   const directQuestions = questions.filter(question => childIds.has(question.node.id));
-  const unplaced = directQuestions.filter(question => !placements.has(question.node.id));
   const activeQuestion = directQuestions.find(question => question.node.id === activeQuestionId);
 
 
@@ -931,33 +894,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               }} />;
           },
         }} />
-      {unplaced.length > 0 && (
-        <div className={styles.pendingStrip}>
-          <span className={styles.pendingTitle}>图外题目 <em>{unplaced.length}</em></span>
-          <div className={styles.pendingList}>
-            {unplaced.map(({ node: question, label }) => {
-              const placeable = isThemePlaceable(question.type);
-              return (
-                <div key={question.id} className={styles.pendingChip}
-                  data-unsupported={!placeable || undefined}>
-                  <span className={styles.pendingIndex}>{label}</span>
-                  <span className={styles.pendingType}>{editorQuestionTypeLabel(question)}</span>
-                  <span className={styles.pendingText}>{question.prompt.trim() || '未填写题干'}</span>
-                  {placeable ? (
-                    <button type="button" className={styles.pendingPlace}
-                      disabled={uploading}
-                      title="移至图上"
-                      aria-label={`将第 ${label} 题移至图上`}
-                      onClick={() => moveToImage(question.id)}>
-                      <IconPhotoUp size={16} aria-hidden="true" />
-                    </button>
-                  ) : <em className={styles.pendingTag} title="该题型不能移至图上">不支持</em>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </>}
   </div>;
 }

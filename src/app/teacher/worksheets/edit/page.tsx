@@ -1,7 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPhoto, IconPhotoOff, IconPlus } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -26,6 +26,7 @@ import { ThemeLayoutEditor } from './theme-layout-editor';
 import { TaskCard } from './task-card';
 import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
 import { TASK_TYPE } from '@/lib/worksheet-questions';
+import { isThemePlaceable, placeThemeQuestion, readThemeLayout, unplaceThemeQuestion } from '../../../../../server/src/services/worksheet-theme-layout';
 import { WorksheetPreviewModal } from './preview-modal';
 import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 import {
@@ -543,10 +544,22 @@ function WorksheetEditorBody() {
 
 
   const activeQuestion = activeBlock?.questions.find(row => row.node.id === openId) ?? null;
+  const activeThemeLayout = activeBlock?.task ? readThemeLayout(activeBlock.task.node) : null;
+  const toggleThemePlacement = (questionId: string) => {
+    if (!activeBlock?.task || !activeThemeLayout) return;
+    const next = activeThemeLayout.placements.some(item => item.questionId === questionId)
+      ? unplaceThemeQuestion(activeThemeLayout, questionId)
+      : placeThemeQuestion(activeThemeLayout, questionId);
+    if (next) editor.updateData(activeBlock.task.node.id, { themeLayout: next });
+  };
   const questionProgress = activeQuestion ? `${activeQuestion.label} / ${totals.questions}` : undefined;
   const renderQuestionCard = (row: EditorBlock['questions'][number]) => (
     <QuestionCard
       key={row.node.id}
+      themePlacement={activeThemeLayout && isThemePlaceable(row.node.type) ? {
+        placed: activeThemeLayout.placements.some(item => item.questionId === row.node.id),
+        onToggle: () => toggleThemePlacement(row.node.id),
+      } : undefined}
       worksheetId={worksheetId}
       worksheetDirty={editor.dirty}
       heading={row.heading}
@@ -693,6 +706,7 @@ function WorksheetEditorBody() {
               }
 
               const task = block.task;
+              const taskLayout = readThemeLayout(task.node);
               const taskActive = activeTaskId === task.node.id;
               const taskTitle = task.node.prompt.trim() || `主题 ${blockIndex + 1}`;
               const taskCollapsed = collapsedTaskIds.has(task.node.id);
@@ -754,6 +768,16 @@ function WorksheetEditorBody() {
                                   <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
                                 </span>
                               </button>
+                              {taskLayout && isThemePlaceable(row.node.type) && (() => {
+                                const placed = taskLayout.placements.some(item => item.questionId === row.node.id);
+                                return (
+                                  <span className={`worksheet-editor-outline-placement${placed ? ' is-on' : ''}`}
+                                    title={placed ? '已在图上' : '不在图上'}
+                                    aria-label={placed ? '已在图上' : '不在图上'}>
+                                    {placed ? <IconPhoto size={13} aria-hidden="true" /> : <IconPhotoOff size={13} aria-hidden="true" />}
+                                  </span>
+                                );
+                              })()}
                             </div>
                           </div>
                         ))}

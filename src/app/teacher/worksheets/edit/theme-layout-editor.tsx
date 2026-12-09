@@ -912,12 +912,12 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           dragHandle: (questionId, label, part) => {
             const placement = placements.get(questionId);
             const selected = selection?.questionId === questionId;
-            // 没有模式：点/拖部件直接作用于该部件；选中整题后（Esc 或样式栏「整题」）
-            // 再拖部件才是移动整张卡。
+            // 虚线框（未选中）时默认拖整题；选中整题后拖部件也是整题；
+            // 只有明确选中某个部件/栏之后，拖它才是移动该部件。
             const selectedPart = selected ? selection?.part : undefined;
             const wholeSelected = selected && !selectedPart;
             const gripMode = !selected ? undefined : wholeSelected ? 'whole' : selectedPart === part ? 'part' : undefined;
-            const movePart = wholeSelected ? undefined : part;
+            const movePart = wholeSelected || !selected ? undefined : part;
             return <button type="button" className={styles.partGrip} data-theme-part-grip data-selection={gripMode}
               disabled={uploading || !placement} aria-label={gripMode === 'whole' ? `整题已选中，选取${label}` : `选取${label}`}
               aria-pressed={Boolean(gripMode)}

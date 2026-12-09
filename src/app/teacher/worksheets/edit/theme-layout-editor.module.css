@@ -484,7 +484,7 @@
    按钮本身留 20×30 的命中区，可见的只有中间 8×18 的小条。 */
 .widthGrip {
   position: absolute;
-  inset-inline-end: -18px;
+  inset-inline-end: -10px;
   inset-block-start: 50%;
   transform: translateY(-50%);
   display: grid;
@@ -519,7 +519,7 @@
 .heightGrip {
   position: absolute;
   left: 50%;
-  bottom: -18px;
+  bottom: -10px;
   transform: translateX(-50%);
   display: grid;
   place-items: center;

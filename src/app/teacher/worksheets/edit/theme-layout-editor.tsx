@@ -603,7 +603,9 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       return;
     }
     setResizing(null);
-    const parts = basePart && !existing
+    // 预览阶段量到的基准部件可能只存在于 resizing 状态里；提交时不能因此丢掉它，
+    // 否则部件会留在行内、宽高百分比按父容器算，松手后尺寸就不对。
+    const parts = basePart && !styledPlacement.parts?.[selectedPart]
       ? { ...styledPlacement.parts, [selectedPart]: basePart }
       : styledPlacement.parts;
     const currentX = parts?.[selectedPart]?.x ?? 0;

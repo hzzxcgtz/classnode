@@ -4159,9 +4159,11 @@
   height: 100%;
 }
 
-.questions [data-theme-stage] textarea {
+.questions [data-theme-stage] .textarea {
   color: inherit;
-  /* 文字作答区：浅玻璃底 + 横线本一样的等距横线；横线落在每行文字的下方。 */
+  /* 文字作答区：浅玻璃底 + 横线本一样的等距横线；横线落在每行文字的下方。
+     选择器必须压过 `.question[data-question-type] .textarea` 的 1.85rem 行高，
+     否则文字行高和横线间距对不上，第一行会显得压线。 */
   background-color: var(--theme-glass, rgb(255 255 255 / 10%));
   background-image: repeating-linear-gradient(
     to bottom,
@@ -4171,10 +4173,12 @@
     var(--theme-glass-border, rgb(148 163 184 / 35%)) 2.15em
   );
   background-attachment: local;
+  background-position: 0 0.2em;
   border: 1px solid var(--theme-glass-border, var(--theme-border, currentColor));
   border-radius: 8px;
   box-shadow: none;
   line-height: 2.15;
+  min-height: 0;
   padding: 8px 12px;
   text-shadow: inherit;
   box-sizing: border-box;

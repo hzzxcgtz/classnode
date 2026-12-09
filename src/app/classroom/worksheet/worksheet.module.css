@@ -4349,6 +4349,7 @@
 
 .questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before {
   left: -5px;
+  right: auto;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle {
@@ -4357,6 +4358,7 @@
 
 .questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before {
   right: -5px;
+  left: auto;
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side]:hover .matchHandle {

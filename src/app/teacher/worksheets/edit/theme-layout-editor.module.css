@@ -519,7 +519,7 @@
 .heightGrip {
   position: absolute;
   left: 50%;
-  bottom: -10px;
+  bottom: 1px;
   transform: translateX(-50%);
   display: grid;
   place-items: center;

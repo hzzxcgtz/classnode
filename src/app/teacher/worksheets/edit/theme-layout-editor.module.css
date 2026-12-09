@@ -515,6 +515,44 @@
   background: #e9f5f7;
 }
 
+/* 底部高度把手：与宽度把手同一套外观，光标上下。 */
+.heightGrip {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ns-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.heightGrip::before {
+  content: '';
+  width: 18px;
+  height: 8px;
+  border: 1px solid #8fb2c8;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(19 59 76 / 18%);
+}
+
+.heightGrip:hover::before,
+.heightGrip:focus-visible::before {
+  border-color: #278997;
+  background: #e9f5f7;
+}
+
+.selectionOutline[data-theme-outline-moving] .heightGrip {
+  pointer-events: none;
+}
+
 .selectionOutline[data-theme-outline-moving] .widthGrip {
   pointer-events: none;
 }
@@ -655,42 +693,6 @@
   flex: none;
   color: #9a7b5a;
   font-size: .64rem;
-  font-style: normal;
-}
-
-/* 拍照作答区高度输入（只在选中拍照题的 answer 部件时出现）。 */
-.heightField {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 30px;
-  padding: 0 7px;
-  border: 1px solid #d5e0ec;
-  border-radius: 8px;
-  color: #4a6278;
-  font-size: .72rem;
-}
-
-.heightField input {
-  width: 36px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: .72rem;
-  text-align: center;
-}
-
-.heightField input:focus-visible {
-  outline: 2px solid #91b2ce;
-  outline-offset: 1px;
-  border-radius: 3px;
-}
-
-.heightField em {
-  color: #8296aa;
-  font-size: .65rem;
   font-style: normal;
 }
 

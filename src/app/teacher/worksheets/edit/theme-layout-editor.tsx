@@ -5,7 +5,6 @@ import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconPhotoUp, IconRe
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
-import { isPhotoNode } from '@/lib/worksheet-answer-value';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { editorQuestionTypeLabel } from './worksheet-editor-core';
@@ -125,7 +124,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const dragRef = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const [selection, setSelection] = useState<ThemeSelection | null>(null);
-  const [resizing, setResizing] = useState<{ questionId: string; part: string; width: number; dx?: number; basePart?: ThemePartPosition } | null>(null);
+  const [resizing, setResizing] = useState<{ questionId: string; part: string; width?: number; height?: number; dx?: number; basePart?: ThemePartPosition } | null>(null);
   const [cardResizing, setCardResizing] = useState<{ questionId: string; width: number; dx?: number } | null>(null);
   const [groupLive, setGroupLive] = useState<{ questionId: string; base: Record<string, ThemePartPosition>; dx: number; dy: number } | null>(null);
   const [live, setLive] = useState<ThemeQuestionPlacement | null>(null);
@@ -467,10 +466,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const targetWeight = targetStyle?.weight;
   const sameWeight = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.weight === targetWeight);
   const targetHalo = targetStyle?.halo === true;
-  const styledQuestion = styledPlacement
-    ? directQuestions.find(entry => entry.node.id === styledPlacement.questionId)
-    : undefined;
-  const photoAnswerSelected = selectedPart === 'answer' && Boolean(styledQuestion && isPhotoNode(styledQuestion.node));
   const sameHalo = targetParts.length > 0 && targetParts.every(key => Boolean(styledPlacement?.partStyles?.[key]?.halo) === targetHalo);
   const visibleColor = (sameColor ? targetColor : undefined) ?? styledPlacement?.color ?? themeContrastInk(layout?.contrast) ?? DEFAULT_THEME_INK;
   const canResetStyle = targetParts.some(key => styledPlacement?.partColors?.[key]
@@ -546,7 +541,16 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   function withWidth(placement: ThemeQuestionPlacement, part: string, width: number) {
     const partStyles = { ...placement.partStyles };
     const style = { ...partStyles[part], widthPercent: width === THEME_PART_WIDTH.standard ? undefined : width };
-    if (style.textSize || style.imageOpacity || style.widthPercent || style.weight || style.align || style.halo) partStyles[part] = style;
+    if (style.textSize || style.imageOpacity || style.widthPercent || style.weight || style.align || style.halo || style.height) partStyles[part] = style;
+    else delete partStyles[part];
+    return { ...placement, partStyles: Object.keys(partStyles).length ? partStyles : undefined };
+  }
+
+  function withHeight(placement: ThemeQuestionPlacement, part: string, height: number | undefined) {
+    const partStyles = { ...placement.partStyles };
+    const style = { ...partStyles[part], height };
+    if (height === undefined) delete style.height;
+    if (style.textSize || style.imageOpacity || style.widthPercent || style.weight || style.align || style.halo || style.height) partStyles[part] = style;
     else delete partStyles[part];
     return { ...placement, partStyles: Object.keys(partStyles).length ? partStyles : undefined };
   }
@@ -566,7 +570,9 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     const base = resizing.basePart && !placement.parts?.[resizing.part]
       ? { ...placement.parts, [resizing.part]: resizing.basePart }
       : placement.parts;
-    const updated = withWidth({ ...placement, parts: base }, resizing.part, resizing.width);
+    let updated: ThemeQuestionPlacement = { ...placement, parts: base };
+    if (resizing.width !== undefined) updated = withWidth(updated, resizing.part, resizing.width);
+    if (resizing.height !== undefined) updated = withHeight(updated, resizing.part, resizing.height);
     if (resizing.dx === undefined) return updated;
     return withPartX(updated, resizing.part, (base?.[resizing.part]?.x ?? 0) + resizing.dx);
   }
@@ -581,21 +587,32 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     const element = existing ? undefined : stageRef.current?.querySelector<HTMLElement>(
       `[data-theme-part="${CSS.escape(selectedPart)}"][data-theme-owner="${CSS.escape(styledPlacement.questionId)}"]`);
     const basePart = existing ?? (element ? measurePart(element, styledPlacement, selectedPart) : undefined);
+    const previousWidth = styledPlacement.partStyles?.[selectedPart]?.widthPercent ?? THEME_PART_WIDTH.standard;
+    const previousHeight = styledPlacement.partStyles?.[selectedPart]?.height;
+    const widthRequested = request.widthPercent !== undefined;
+    const heightRequested = 'height' in request;
     if (!commit) {
-      setResizing({ questionId: styledPlacement.questionId, part: selectedPart, width: request.widthPercent, dx: request.dx, basePart });
+      setResizing({
+        questionId: styledPlacement.questionId, part: selectedPart,
+        width: widthRequested ? request.widthPercent : undefined,
+        height: heightRequested ? request.height : undefined,
+        dx: request.dx, basePart,
+      });
       return;
     }
     setResizing(null);
-    const previous = styledPlacement.partStyles?.[selectedPart]?.widthPercent ?? THEME_PART_WIDTH.standard;
     const parts = basePart && !existing
       ? { ...styledPlacement.parts, [selectedPart]: basePart }
       : styledPlacement.parts;
     const currentX = parts?.[selectedPart]?.x ?? 0;
     const nextX = request.dx ? currentX + request.dx : currentX;
-    if (previous === request.widthPercent && nextX === currentX) return;
-    const withBase = { ...styledPlacement, parts };
-    const widthUpdated = withWidth(withBase, selectedPart, request.widthPercent);
-    const next = nextX !== currentX ? withPartX(widthUpdated, selectedPart, nextX) : widthUpdated;
+    const widthChanged = widthRequested && request.widthPercent !== previousWidth;
+    const heightChanged = heightRequested && request.height !== previousHeight;
+    if (!widthChanged && !heightChanged && nextX === currentX) return;
+    let next: ThemeQuestionPlacement = { ...styledPlacement, parts };
+    if (widthRequested) next = withWidth(next, selectedPart, request.widthPercent as number);
+    if (heightRequested) next = withHeight(next, selectedPart, request.height);
+    if (nextX !== currentX) next = withPartX(next, selectedPart, nextX);
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
   }
 
@@ -627,14 +644,15 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
 
   function resizeCard(request: ThemeResizeRequest, commit: boolean) {
     if (!layout || !styledPlacement || selection?.part) return;
+    const widthPercent = request.widthPercent ?? styledPlacement.widthPercent ?? THEME_PART_WIDTH.standard;
     if (!commit) {
-      setCardResizing({ questionId: styledPlacement.questionId, width: request.widthPercent, dx: request.dx });
+      setCardResizing({ questionId: styledPlacement.questionId, width: widthPercent, dx: request.dx });
       return;
     }
     setCardResizing(null);
     const previous = styledPlacement.widthPercent ?? THEME_PART_WIDTH.standard;
-    if (previous === request.widthPercent && request.dx === undefined) return;
-    const next = withCardWidth(styledPlacement, request.widthPercent, request.dx);
+    if (previous === widthPercent && request.dx === undefined) return;
+    const next = withCardWidth(styledPlacement, widthPercent, request.dx);
     onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
   }
 
@@ -768,20 +786,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   </div>
                   <FontSizeField key={`${styledPlacement.questionId}:${selectedPart ?? 'whole'}`} size={targetStyle?.textSize}
                     mixed={!sameSize} disabled={uploading} onChange={textSize => updateStyle({ textSize })} />
-                  {photoAnswerSelected && (
-                    <label className={styles.heightField}>
-                      <span>高</span>
-                      <input type="number" min={1} max={100} step={1} inputMode="decimal"
-                        value={targetStyle?.height ?? ''} placeholder="自动" disabled={uploading}
-                        aria-label="拍照作答区高度（em）"
-                        onChange={event => {
-                          const raw = event.target.value.trim();
-                          const value = Number(raw);
-                          updateStyle({ height: raw && Number.isFinite(value) ? Math.max(1, Math.min(100, value)) : undefined });
-                        }} />
-                      <em>em</em>
-                    </label>
-                  )}
                   <label className={styles.formatField}>
                     <span>字重</span>
                     <span className={styles.formatSelect}>
@@ -842,6 +846,9 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
             width={selection?.part
               ? resizing?.width ?? styledPlacement?.partStyles?.[selection.part]?.widthPercent
               : cardResizing?.width ?? styledPlacement?.widthPercent}
+            height={selection?.part
+              ? resizing?.height ?? styledPlacement?.partStyles?.[selection.part]?.height
+              : undefined}
             centerAnchored={!selection?.part}
             onResize={selection?.part ? resizePart : resizeCard}
             onCancelResize={() => { setResizing(null); setCardResizing(null); }} />,

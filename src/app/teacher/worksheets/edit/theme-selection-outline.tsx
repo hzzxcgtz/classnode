@@ -89,14 +89,17 @@ function setBox(element: HTMLElement, relativeTo: HTMLElement, bounds?: Bounds) 
 }
 
 export interface ThemeResizeRequest {
-  widthPercent: number;
+  widthPercent?: number;
   /** 左侧把手：为保持右边缘不动，部件需要做的横向位移（stage 宽度比例）。 */
   dx?: number;
+  /** 底部高度把手：部件高度（em）。 */
+  height?: number;
 }
 
-export function ThemeSelectionOutline({ selection, width, leftAnchored = false, centerAnchored = false, hoverQuestionId = null, onUnplace, onResize, onCancelResize }: {
+export function ThemeSelectionOutline({ selection, width, height, leftAnchored = false, centerAnchored = false, hoverQuestionId = null, onUnplace, onResize, onCancelResize }: {
   selection: ThemeSelection | null;
   width?: number;
+  height?: number;
   leftAnchored?: boolean;
   /** 整题卡片以中心为锚：缩放时左右两边同时走，dx 是中心的位移（stage 比例）。 */
   centerAnchored?: boolean;
@@ -114,10 +117,14 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
     pointerId: number; side: 'left' | 'right'; start: number;
     pixels: number; percent: number; stageWidth: number; left: number; right: number;
   } | null>(null);
+  const heightResize = useRef<{
+    pointerId: number; start: number; em: number; fontSize: number;
+  } | null>(null);
   const percent = width ?? THEME_PART_WIDTH.standard;
 
   useLayoutEffect(() => {
     resize.current = null;
+    heightResize.current = null;
   }, [selection?.questionId, selection?.part]);
 
   useLayoutEffect(() => {
@@ -278,6 +285,47 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
         : leftRequest({ pixels: rect.width, percent, stageWidth }, bounded), true);
   }
 
+  function startHeightResize(event: ReactPointerEvent<HTMLButtonElement>) {
+    const element = selectedElement.current;
+    const rect = element?.getBoundingClientRect();
+    if (!event.isPrimary || event.button !== 0 || !rect?.height) return;
+    const fontSize = Number.parseFloat(window.getComputedStyle(element as HTMLElement).fontSize) || 16;
+    heightResize.current = {
+      pointerId: event.pointerId,
+      start: event.clientY,
+      em: height ?? Math.round((rect.height / fontSize) * 2) / 2,
+      fontSize,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveHeightResize(event: ReactPointerEvent<HTMLButtonElement>, commit: boolean) {
+    const drag = heightResize.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const delta = event.clientY - drag.start;
+    const next = Math.max(1, Math.min(100, Math.round((drag.em + delta / drag.fontSize) * 2) / 2));
+    if (commit) heightResize.current = null;
+    onResize({ height: next }, commit);
+  }
+
+  function cancelHeightResize() {
+    if (!heightResize.current) return;
+    heightResize.current = null;
+    onCancelResize();
+  }
+
+  function heightGrip() {
+    return <button type="button" className={styles.heightGrip} data-theme-resize-handle
+      aria-label={`调整高度，当前 ${height ?? '自动'}${height === undefined ? '' : ' em'}`}
+      title="上下拖动调整高度；双击恢复默认高度"
+      onPointerDown={startHeightResize}
+      onPointerMove={event => moveHeightResize(event, false)}
+      onPointerUp={event => moveHeightResize(event, true)}
+      onPointerCancel={cancelHeightResize}
+      onLostPointerCapture={cancelHeightResize}
+      onDoubleClick={() => onResize({ height: undefined }, true)} />;
+  }
+
   function widthGrip(side: 'left' | 'right') {
     const isLeft = side === 'left';
     return <button type="button" className={`${styles.widthGrip}${isLeft ? ` ${styles.widthGripLeft}` : ''}`}
@@ -310,7 +358,7 @@ export function ThemeSelectionOutline({ selection, width, leftAnchored = false, 
         <IconPhotoDown size={16} aria-hidden="true" />
       </button>}
       {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
-      {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}</>}
+      {selection?.part && selection.part !== 'options' && <>{leftAnchored && widthGrip('left')}{widthGrip('right')}{heightGrip()}</>}
     </div>
   </>;
 }

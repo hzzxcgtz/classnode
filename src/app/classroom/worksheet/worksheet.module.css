@@ -4159,24 +4159,28 @@
 
 .questions [data-theme-stage] textarea {
   color: inherit;
-  /* 文字作答区：浅玻璃底 + 横线本一样的等距横线，输入区域一眼能看出来。 */
+  /* 文字作答区：浅玻璃底 + 横线本一样的等距横线；横线落在每行文字的下方。 */
   background-color: var(--theme-glass, rgb(255 255 255 / 10%));
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(1.75em - 1px),
-    var(--theme-glass-border, rgb(148 163 184 / 35%)) calc(1.75em - 1px),
-    var(--theme-glass-border, rgb(148 163 184 / 35%)) 1.75em
+    transparent calc(1.85em - 1px),
+    var(--theme-glass-border, rgb(148 163 184 / 35%)) calc(1.85em - 1px),
+    var(--theme-glass-border, rgb(148 163 184 / 35%)) 1.85em
   );
   background-attachment: local;
-  background-position: 0 -0.45em;
   border: 1px solid var(--theme-glass-border, var(--theme-border, currentColor));
   border-radius: 8px;
   box-shadow: none;
-  line-height: 1.75;
+  line-height: 1.85;
   padding: 8px 12px;
   text-shadow: inherit;
   box-sizing: border-box;
+  resize: none;
+}
+
+.questions [data-theme-stage] [data-theme-part='answer'] textarea {
+  height: 100%;
 }
 .questions [data-theme-stage] textarea::placeholder {
   color: inherit;

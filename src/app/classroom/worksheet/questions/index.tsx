@@ -214,12 +214,15 @@ export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange,
   // 🔴 这里**不能**再画一份：那会让待选词出现两组，而两组各有一份选中态。
   if (node.type === 'choice-blank' || node.type === 'fill-blank') return null;
   if (node.type === 'short-answer' || node.type === 'open-ended') {
+    // 文字作答区在主题里也是独立部件：宽度/高度都能用手柄调。
     return (
-      <TextBody
-        draft={pick('text') ?? { kind: 'text', text: '' }}
-        onChange={(next) => onChange?.(node, next)}
-        disabled={disabled}
-      />
+      <ThemePart part="answer" label="文字作答">
+        <TextBody
+          draft={pick('text') ?? { kind: 'text', text: '' }}
+          onChange={(next) => onChange?.(node, next)}
+          disabled={disabled}
+        />
+      </ThemePart>
     );
   }
   if (node.type === 'order') {

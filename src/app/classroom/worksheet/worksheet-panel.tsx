@@ -512,7 +512,8 @@ export function WorksheetQuestionList({
         const submitDisabled = ratingIncomplete || Boolean(submitting[node.id]) || pendingCanvas[node.id] || awaitingDeskRating || (composite && completeRegions < widgets.length) || reviewPending || (raw?.kind === 'fill' && Boolean(raw.pendingAudio?.length)) || (!submitted && untouched);
         // ★ M5a：课堂级锁定也禁用控件（停笔），但它**不**收起提交按钮 ——
         // 裁定 ③ 是「停笔，但还能交卷」。见下面渲染那一段。
-        const controlsDisabled = !interactive || locked || classroomLocked || (canvasTask && Boolean(submitting[node.id]));
+        // 教师预览（previewOnly）是试填：不受已提交/AI 评价次数锁影响，否则输入框会被禁用。
+        const controlsDisabled = !interactive || (!previewOnly && locked) || classroomLocked || (canvasTask && Boolean(submitting[node.id]));
         const promptRuns = readPromptRunsFor(node);
         // 填空题的空 ↔ 作答草稿的绑定（见 `PromptText` 的 `blanks`）。
         const fillDraft = draft && draft.kind === 'fill' ? draft : null;

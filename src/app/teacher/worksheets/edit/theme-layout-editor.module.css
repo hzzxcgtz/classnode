@@ -403,6 +403,21 @@
   cursor: pointer;
 }
 
+/* 编辑画布是静态的：不要把鼠标悬停/焦点时的「作答态」外观带进来。
+   ⚠️ 选择器要压过 worksheet.module.css 里的
+   `.question[data-question-type] .option:hover:not(.optionSelected)`。 */
+.editor [data-theme-stage] .question[data-question-type] .option:hover:not(.optionSelected) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+
+.editor [data-theme-stage] .question[data-question-type] .option:focus-within {
+  outline: none;
+  box-shadow: none;
+}
+
 /* 从左侧结构树拖题目到画布：底图出现虚线投放框。 */
 .externalDragHint {
   margin: 8px 0 0;

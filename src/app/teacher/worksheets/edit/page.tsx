@@ -1,7 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconList, IconPhoto, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPlus } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -718,13 +718,12 @@ function WorksheetEditorBody() {
                         onClick={() => selectTask(block)}
                       >
                         <span>
-                          <strong>{taskTitle}</strong>
-                          <span className={`worksheet-editor-theme-kind${task.node.data.themeLayout ? ' is-image' : ''}`}>
-                            {task.node.data.themeLayout
-                              ? <IconPhoto size={10} aria-hidden="true" />
-                              : <IconList size={10} aria-hidden="true" />}
-                            {task.node.data.themeLayout ? '图文主题' : '普通主题'}
-                          </span>
+                          <strong>
+                            {taskTitle}
+                            <span className={`worksheet-editor-theme-kind${task.node.data.themeLayout ? ' is-image' : ''}`}>
+                              {task.node.data.themeLayout ? '图文' : '普通'}
+                            </span>
+                          </strong>
                         </span>
                       </button>
                       <button

@@ -11791,35 +11791,25 @@ tr:hover td {
   background: transparent;
 }
 
-/* 主题类型小标识：没有底图 = 普通主题；带底图 = 图文主题。
-   放在主题名下面那一行，做成带图标的浅色胶囊，不与「当前主题」的强调色抢。 */
+/* 主题类型标识：图文主题在主题名后面跟一个文字型小标签；普通主题不标。 */
 .worksheet-editor-theme-kind {
-  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  width: fit-content;
-  margin-top: 1px;
-  padding: 0 5px;
-  border: 1px solid #e2e8f0;
-  border-radius: 999px;
-  background: #f8fafc;
-  color: #64748b;
-  font-size: .6rem;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #f3f6f9;
+  color: #8191a3;
+  font-size: .62rem;
   font-weight: 600;
-  line-height: 1.6;
-  letter-spacing: .01em;
+  line-height: 1.5;
+  vertical-align: 1px;
   white-space: nowrap;
 }
 
-.worksheet-editor-theme-kind svg {
-  opacity: .75;
-}
-
 .worksheet-editor-theme-kind.is-image {
-  border-color: #cfe3f5;
-  background: linear-gradient(180deg, #eef6fd, #e3effa);
-  color: #3d6c96;
+  background: #eef5fb;
+  color: #4c6f91;
 }
 
 .worksheet-editor-theme-index {

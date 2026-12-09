@@ -22,6 +22,7 @@ import { ChoiceBody } from './choice-body';
 import { InkBody } from './ink-body';
 import { MatchBody } from './match-body';
 import { OrderBody } from './order-body';
+import { ThemePart } from '@/components/worksheet-theme-parts';
 import styles from '../worksheet.module.css';
 
 /**
@@ -143,15 +144,18 @@ export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange,
   }
 
   if (isPhotoNode(node)) {
+    // 拍照作答区在主题底图上是一个独立部件：能选中、能用宽度把手调大小。
     return (
-      <PhotoBody
-        localOnly={localOnly}
-        onBusyChange={onMediaBusyChange}
-        renderCanvasTrigger={renderCanvasPhotoTrigger}
-        draft={pick('photo') ?? { kind: 'photo', url: '' }}
-        onChange={(next) => onChange?.(node, next)}
-        disabled={disabled}
-      />
+      <ThemePart part="answer" label="拍照作答">
+        <PhotoBody
+          localOnly={localOnly}
+          onBusyChange={onMediaBusyChange}
+          renderCanvasTrigger={renderCanvasPhotoTrigger}
+          draft={pick('photo') ?? { kind: 'photo', url: '' }}
+          onChange={(next) => onChange?.(node, next)}
+          disabled={disabled}
+        />
+      </ThemePart>
     );
   }
 
@@ -371,7 +375,7 @@ function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderC
       {!inlineTrigger && error && <p className={styles.photoAnswerError}>{error}</p>}
     </>
   );
-  return inlineTrigger ? content : <div className={styles.photoAnswer}>{content}</div>;
+  return inlineTrigger ? content : <div className={styles.photoAnswer} data-photo-answer>{content}</div>;
 }
 
 /**

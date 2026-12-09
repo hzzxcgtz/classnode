@@ -118,7 +118,7 @@ function FontSizeField({ size, mixed, disabled, onChange }: {
   </div>;
 }
 
-export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove }: {
+export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove, onExternalDrop }: {
   node: WorksheetQuestionNode;
   questions: readonly EditorQuestion[];
   activeQuestionId: string | null;
@@ -126,6 +126,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   onSelect: (questionId: string) => void;
   moveTargets: readonly { id: string; label: string }[];
   onMove: (questionId: string, targetId: string) => void;
+  /** 从左侧结构树把题目拖到画布上：按落点比例放置。 */
+  onExternalDrop?: (questionId: string, point: ThemePoint) => void;
 }) {
   const layout = readThemeLayout(node);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -142,6 +144,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const [hoverQuestionId, setHoverQuestionId] = useState<string | null>(null);
+  const [externalDropActive, setExternalDropActive] = useState(false);
 
   useEffect(() => () => { requestRef.current += 1; }, []);
   useEffect(() => { currentNode.current = node; }, [node]);
@@ -683,6 +686,33 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   }
 
   return <div className={styles.editor}
+    data-theme-drop={externalDropActive || undefined}
+    onDragOver={event => {
+      if (!onExternalDrop || !Array.from(event.dataTransfer.types).includes('application/x-classnode-question')) return;
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!rect || event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      setExternalDropActive(true);
+    }}
+    onDragLeave={event => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      setExternalDropActive(false);
+    }}
+    onDrop={event => {
+      setExternalDropActive(false);
+      if (!onExternalDrop) return;
+      const questionId = event.dataTransfer.getData('application/x-classnode-question')
+        || event.dataTransfer.getData('text/plain');
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!questionId || !rect) return;
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+      event.preventDefault();
+      onExternalDrop(questionId, {
+        x: clamp((event.clientX - rect.left) / rect.width),
+        y: clamp((event.clientY - rect.top) / rect.height),
+      });
+    }}
     onPointerMove={event => {
       setHoverQuestionId(questionAtPoint(event.clientX, event.clientY));
     }}

@@ -403,6 +403,12 @@
   cursor: pointer;
 }
 
+/* 从左侧结构树拖题目到画布：底图出现虚线投放框。 */
+.editor[data-theme-drop] [data-theme-stage] {
+  outline: 2px dashed #4c7fa3;
+  outline-offset: 4px;
+}
+
 .editor [data-theme-stage] > [data-theme-part] {
   cursor: pointer;
 }

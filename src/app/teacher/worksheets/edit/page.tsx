@@ -26,7 +26,7 @@ import { ThemeLayoutEditor } from './theme-layout-editor';
 import { TaskCard } from './task-card';
 import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
 import { TASK_TYPE } from '@/lib/worksheet-questions';
-import { isThemePlaceable, placeThemeQuestion, readThemeLayout, unplaceThemeQuestion } from '../../../../../server/src/services/worksheet-theme-layout';
+import { isThemePlaceable, placeThemeQuestion, readThemeLayout, unplaceThemeQuestion, type ThemePoint } from '../../../../../server/src/services/worksheet-theme-layout';
 import { WorksheetPreviewModal } from './preview-modal';
 import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 import {
@@ -552,6 +552,37 @@ function WorksheetEditorBody() {
       : placeThemeQuestion(activeThemeLayout, questionId);
     if (next) editor.updateData(activeBlock.task.node.id, { themeLayout: next });
   };
+
+  /**
+   * 从左侧结构树把题目拖到主题底图上：先（必要时）移进当前主题，再按落点比例放置。
+   * 散题（根级、没有任务）也能拖进来。
+   */
+  const placeQuestionOnTheme = (questionId: string, point: ThemePoint) => {
+    const task = activeBlock?.task;
+    if (!task) return;
+    const layout = readThemeLayout(task.node);
+    if (!layout) return;
+    const questionRow = blocks.flatMap(block => block.questions).find(row => row.node.id === questionId);
+    if (!questionRow || !isThemePlaceable(questionRow.node.type)) return;
+    const inActiveTask = activeBlock.questions.some(row => row.node.id === questionId);
+    if (!inActiveTask) {
+      const source = blocks.find(block => block.questions.some(row => row.node.id === questionId));
+      editor.moveQuestionToTheme(questionId, source?.task?.node.id ?? null, task.node.id);
+    }
+    const existing = layout.placements.find(item => item.questionId === questionId);
+    const stash = (layout.stash ?? []).filter(item => item.questionId !== questionId);
+    const placement = existing
+      ? { ...existing, x: point.x, y: point.y }
+      : { questionId, x: point.x, y: point.y };
+    editor.updateData(task.node.id, {
+      themeLayout: {
+        ...layout,
+        placements: [...layout.placements.filter(item => item.questionId !== questionId), placement],
+        ...(stash.length ? { stash } : { stash: undefined }),
+      },
+    });
+    selectQuestion(questionId, task.node.id);
+  };
   const questionProgress = activeQuestion ? `${activeQuestion.label} / ${totals.questions}` : undefined;
   const renderQuestionCard = (row: EditorBlock['questions'][number]) => (
     <QuestionCard
@@ -693,7 +724,13 @@ function WorksheetEditorBody() {
                 return block.questions.map(row => (
                   <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
                     <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}>
-                      <button type="button" onClick={() => selectQuestion(row.node.id, null)}>
+                      <button type="button" draggable
+                        onDragStart={event => {
+                          event.dataTransfer.setData('application/x-classnode-question', row.node.id);
+                          event.dataTransfer.setData('text/plain', row.node.id);
+                          event.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onClick={() => selectQuestion(row.node.id, null)}>
                         <span className="worksheet-editor-outline-number">{row.heading}</span>
                         <span className="worksheet-editor-outline-question-copy">
                           <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
@@ -761,7 +798,13 @@ function WorksheetEditorBody() {
                                 aria-label={`拖动第 ${row.label} 项任务调整顺序`}
                                 title="拖动调整任务顺序"
                               >⠿</button>
-                              <button type="button" className="worksheet-editor-outline-select" onClick={() => selectQuestion(row.node.id, task.node.id)}>
+                              <button type="button" className="worksheet-editor-outline-select" draggable
+                                onDragStart={event => {
+                                  event.dataTransfer.setData('application/x-classnode-question', row.node.id);
+                                  event.dataTransfer.setData('text/plain', row.node.id);
+                                  event.dataTransfer.effectAllowed = 'move';
+                                }}
+                                onClick={() => selectQuestion(row.node.id, task.node.id)}>
                                 <span className="worksheet-editor-outline-number">{row.label}</span>
                                 <span className="worksheet-editor-outline-question-copy">
                                   <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
@@ -823,6 +866,7 @@ function WorksheetEditorBody() {
                 activeQuestionId={activeQuestion?.node.id ?? null}
                 onChange={themeLayout => editor.updateData(activeBlock.task!.node.id, { themeLayout })}
                 onSelect={id => selectQuestion(id, activeBlock.task!.node.id)}
+                onExternalDrop={placeQuestionOnTheme}
                 moveTargets={blocks.flatMap(({ task }) => task && task.node.id !== activeBlock.task!.node.id
                   ? [{ id: task.node.id, label: task.node.prompt.trim() || `主题 ${task.index + 1}` }] : [])}
                 onMove={(id, targetId) => {

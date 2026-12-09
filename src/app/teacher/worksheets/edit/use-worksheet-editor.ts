@@ -515,7 +515,7 @@ export function useWorksheetEditor({ id, onNotice }: {
     dispatch({ kind: 'reorder', id: questionId, toIndex });
   }, []);
 
-  const moveQuestionToTheme = useCallback((id: string, fromId: string, toId: string) => {
+  const moveQuestionToTheme = useCallback((id: string, fromId: string | null, toId: string) => {
     dispatch({ kind: 'moveToTheme', id, fromId, toId });
   }, []);
 

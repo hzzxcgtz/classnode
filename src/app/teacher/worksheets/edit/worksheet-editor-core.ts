@@ -179,7 +179,7 @@ export type ContentAction =
    * 而教师按一次 `⌘Z` 只会退回一位 —— 「撤销」在那时就不再是「撤销我刚才那一个动作」了。
    */
   | { kind: 'reorder'; id: string; toIndex: number }
-  | { kind: 'moveToTheme'; id: string; fromId: string; toId: string }
+  | { kind: 'moveToTheme'; id: string; fromId: string | null; toId: string }
   | { kind: 'remove'; id: string }
   | { kind: 'reset'; content: WorksheetContent }
   | { kind: 'undo' }
@@ -2936,10 +2936,16 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
 
     case 'moveToTheme': {
       if (action.fromId === action.toId) return content;
-      const source = content.nodes.find(node => node.type === TASK_TYPE && node.id === action.fromId);
       const target = content.nodes.find(node => node.type === TASK_TYPE && node.id === action.toId);
-      const question = source && kidsOf(source).find(node => node.type !== TASK_TYPE && node.id === action.id);
-      if (!target || !question) return content;
+      if (!target) return content;
+      // fromId = null：散题（根级、不在任何任务里）也能直接拖进主题。
+      const source = action.fromId
+        ? content.nodes.find(node => node.type === TASK_TYPE && node.id === action.fromId)
+        : undefined;
+      const question = source
+        ? kidsOf(source).find(node => node.type !== TASK_TYPE && node.id === action.id)
+        : content.nodes.find(node => node.type !== TASK_TYPE && node.id === action.id);
+      if (!question) return content;
       const nodes = removeFromTree(content.nodes, question.id);
       return replaceNode({ ...content, nodes }, target.id, node => ({ ...node, children: [...kidsOf(node), question] }));
     }

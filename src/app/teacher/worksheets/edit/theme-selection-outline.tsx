@@ -96,12 +96,14 @@ export interface ThemeResizeRequest {
   height?: number;
 }
 
-export function ThemeSelectionOutline({ selection, width, height, minWidth = THEME_PART_WIDTH.min, minHeight = 1, centerAnchored = false, hoverQuestionId = null, onUnplace, onResize, onCancelResize }: {
+export function ThemeSelectionOutline({ selection, width, height, minWidth = THEME_PART_WIDTH.min, minHeight = 1, showHeight = true, centerAnchored = false, hoverQuestionId = null, onUnplace, onResize, onCancelResize }: {
   selection: ThemeSelection | null;
   width?: number;
   height?: number;
   minWidth?: number;
   minHeight?: number;
+  /** 只有真正需要固定高度作答区的部件（拍照/文字）才给底部高度手柄。 */
+  showHeight?: boolean;
   /** 整题卡片以中心为锚：缩放时左右两边同时走，dx 是中心的位移（stage 比例）。 */
   centerAnchored?: boolean;
   /** 悬停的整题：画一圈淡虚线预选框，右上角给一个小的「移至图外」按钮。 */
@@ -359,7 +361,7 @@ export function ThemeSelectionOutline({ selection, width, height, minWidth = THE
         <IconPhotoDown size={16} aria-hidden="true" />
       </button>}
       {/* 只有单个部件有宽度把手；整题是内容并集，调宽没有明确语义；所有选项只框不调宽。 */}
-      {selection?.part && selection.part !== 'options' && <>{widthGrip('right')}{heightGrip()}</>}
+      {selection?.part && selection.part !== 'options' && <>{widthGrip('right')}{showHeight && heightGrip()}</>}
     </div>
   </>;
 }

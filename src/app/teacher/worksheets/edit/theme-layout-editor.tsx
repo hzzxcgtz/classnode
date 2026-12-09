@@ -845,6 +845,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
               setHoverQuestionId(null);
             }}
             minWidth={30}
+            showHeight={Boolean(selection?.part === 'answer' && styledQuestion && (isPhotoNode(styledQuestion.node)
+              || styledQuestion.node.type === 'short-answer' || styledQuestion.node.type === 'open-ended'))}
             minHeight={(() => {
               if (selection?.part !== 'answer') return 2;
               const node = styledQuestion?.node;

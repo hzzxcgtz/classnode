@@ -22,7 +22,6 @@ import { ChoiceBody } from './choice-body';
 import { InkBody } from './ink-body';
 import { MatchBody } from './match-body';
 import { OrderBody } from './order-body';
-import { ThemePart } from '@/components/worksheet-theme-parts';
 import styles from '../worksheet.module.css';
 
 /**
@@ -144,18 +143,17 @@ export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange,
   }
 
   if (isPhotoNode(node)) {
-    // 拍照作答区在主题底图上是一个独立部件：能选中、能用宽度把手调大小。
+    // 拍照作答区已经是外层 ThemePart part="answer"（worksheet-panel）的一部分，
+    // 这里不要再包一层，否则两个自由部件叠在同一位置，空占位会挡住上传按钮/输入框。
     return (
-      <ThemePart part="answer" label="拍照作答">
-        <PhotoBody
-          localOnly={localOnly}
-          onBusyChange={onMediaBusyChange}
-          renderCanvasTrigger={renderCanvasPhotoTrigger}
-          draft={pick('photo') ?? { kind: 'photo', url: '' }}
-          onChange={(next) => onChange?.(node, next)}
-          disabled={disabled}
-        />
-      </ThemePart>
+      <PhotoBody
+        localOnly={localOnly}
+        onBusyChange={onMediaBusyChange}
+        renderCanvasTrigger={renderCanvasPhotoTrigger}
+        draft={pick('photo') ?? { kind: 'photo', url: '' }}
+        onChange={(next) => onChange?.(node, next)}
+        disabled={disabled}
+      />
     );
   }
 
@@ -214,15 +212,13 @@ export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange,
   // 🔴 这里**不能**再画一份：那会让待选词出现两组，而两组各有一份选中态。
   if (node.type === 'choice-blank' || node.type === 'fill-blank') return null;
   if (node.type === 'short-answer' || node.type === 'open-ended') {
-    // 文字作答区在主题里也是独立部件：宽度/高度都能用手柄调。
+    // 同上：外层 worksheet-panel 已经提供了 part="answer" 的主题部件，不要再嵌套。
     return (
-      <ThemePart part="answer" label="文字作答">
-        <TextBody
-          draft={pick('text') ?? { kind: 'text', text: '' }}
-          onChange={(next) => onChange?.(node, next)}
-          disabled={disabled}
-        />
-      </ThemePart>
+      <TextBody
+        draft={pick('text') ?? { kind: 'text', text: '' }}
+        onChange={(next) => onChange?.(node, next)}
+        disabled={disabled}
+      />
     );
   }
   if (node.type === 'order') {

@@ -4180,23 +4180,21 @@
   /* 文字作答区：横线本纸面 —— 浅色纸 + 蓝灰横线 + 左侧书脊线。
      选择器必须压过 `.question[data-question-type] .textarea` 的 1.85rem 行高。 */
   background-color: var(--theme-paper, rgb(255 255 255 / 58%));
-  background-image:
-    linear-gradient(to right, transparent 0 30px, var(--theme-margin, rgb(169 85 80 / 32%)) 30px 31px, transparent 31px),
-    repeating-linear-gradient(
-      to bottom,
-      transparent 0,
-      transparent calc(2.15em - 1px),
-      var(--theme-rule, rgb(70 90 115 / 22%)) calc(2.15em - 1px),
-      var(--theme-rule, rgb(70 90 115 / 22%)) 2.15em
-    );
-  background-attachment: local, local;
-  background-position: 0 0, 0 0.2em;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(2.15em - 1px),
+    var(--theme-rule, rgb(70 90 115 / 22%)) calc(2.15em - 1px),
+    var(--theme-rule, rgb(70 90 115 / 22%)) 2.15em
+  );
+  background-attachment: local;
+  background-position: 0 0.2em;
   border: 1px solid var(--theme-glass-border, var(--theme-border, currentColor));
   border-radius: 10px;
   box-shadow: 0 1px 3px rgb(15 23 42 / 8%);
   line-height: 2.15;
   min-height: 0;
-  padding: 8px 12px 8px 40px;
+  padding: 8px 12px;
   text-shadow: inherit;
   box-sizing: border-box;
   resize: none;

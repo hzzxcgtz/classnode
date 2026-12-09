@@ -6727,7 +6727,7 @@ tr:hover td {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 6px;
+  padding: 7px 6px 3px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -6806,9 +6806,9 @@ tr:hover td {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   /* 只保留一层轻缩进；竖线改成带上淡出渐变的圆角线，不额外占宽。 */
-  margin: 2px 0 3px 8px;
+  margin: 0 0 3px 8px;
   padding-left: 10px;
 }
 

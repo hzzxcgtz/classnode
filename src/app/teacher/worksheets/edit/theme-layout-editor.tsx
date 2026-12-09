@@ -869,7 +869,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           <div className={styles.pendingList}>
             {unplaced.map(({ node: question, label }) => {
               const placeable = isThemePlaceable(question.type);
-              const stashed = (layout.stash ?? []).some(item => item.questionId === question.id);
               return (
                 <div key={question.id} className={styles.pendingChip}
                   data-unsupported={!placeable || undefined}>
@@ -879,7 +878,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   {placeable ? (
                     <button type="button" className={styles.pendingPlace}
                       disabled={uploading}
-                      title={stashed ? '移至图上：恢复上次位置和样式' : '移至图上'}
+                      title="移至图上"
                       aria-label={`将第 ${label} 题移至图上`}
                       onClick={() => moveToImage(question.id)}>
                       <IconPhotoUp size={16} aria-hidden="true" />

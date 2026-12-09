@@ -2247,7 +2247,6 @@
 }
 
 .photoAnswerPlaceholder strong { font-size: 0.938rem; }
-.photoAnswerPlaceholder small { color: #7890aa; }
 .photoAnswerPlaceholder:disabled { cursor: default; opacity: .68; }
 
 .photoAnswerPreview {

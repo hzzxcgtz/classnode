@@ -352,8 +352,7 @@ function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderC
           onClick={openCamera}
         >
           <span aria-hidden="true">＋</span>
-          <strong>{uploading ? '正在上传照片…' : '在这里拍照或上传作答照片'}</strong>
-          <small>支持 JPG、PNG、WebP</small>
+          <strong>{uploading ? '正在上传照片…' : '拍照或从相册上传'}</strong>
         </button>
       )}
       {preview && draft.url && <ClassroomImagePreview key={draft.url} src={worksheetAssetUrl(draft.url)} onClose={() => setPreview(false)} />}

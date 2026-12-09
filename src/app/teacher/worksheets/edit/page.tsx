@@ -6,7 +6,7 @@ import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, I
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
 import { createPortal } from 'react-dom';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { WORKSHEET_GRADES, WORKSHEET_SUBJECTS, worksheetCurriculumError } from '@/lib/worksheet-curriculum';
 import type { WorksheetIssue } from './worksheet-issues';
 import { useSearchParams } from 'next/navigation';
@@ -131,6 +131,7 @@ function WorksheetEditorBody() {
   const [issuesOpen, setIssuesOpen] = useState(false);
   const issuesRef = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [outlineDrag, setOutlineDrag] = useState<{ id: string; label: string; type: string } | null>(null);
   /**
    * 加题弹窗现在要知道**加到哪儿**（★ 2026-09-25）：
    *   `null`      = 弹窗没开；
@@ -553,6 +554,21 @@ function WorksheetEditorBody() {
     if (next) editor.updateData(activeBlock.task.node.id, { themeLayout: next });
   };
 
+  /** 开始从结构树拖题到画布：自定义拖拽影像 + 全局“正在拖动”状态。 */
+  const startOutlineDrag = (event: ReactDragEvent<HTMLButtonElement>, row: EditorBlock['questions'][number]) => {
+    const type = editorQuestionTypeLabel(row.node);
+    event.dataTransfer.setData('application/x-classnode-question', row.node.id);
+    event.dataTransfer.setData('text/plain', row.node.id);
+    event.dataTransfer.effectAllowed = 'move';
+    const chip = document.createElement('div');
+    chip.className = 'worksheet-editor-drag-chip';
+    chip.textContent = `第 ${row.label} 题 · ${type}`;
+    document.body.appendChild(chip);
+    event.dataTransfer.setDragImage(chip, 16, 16);
+    window.setTimeout(() => chip.remove(), 0);
+    setOutlineDrag({ id: row.node.id, label: row.label, type });
+  };
+
   /**
    * 从左侧结构树把题目拖到主题底图上：先（必要时）移进当前主题，再按落点比例放置。
    * 散题（根级、没有任务）也能拖进来。
@@ -798,7 +814,7 @@ function WorksheetEditorBody() {
                       <div className="worksheet-editor-outline-questions">
                         {block.questions.map(row => (
                           <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
-                            <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}>
+                            <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}${outlineDrag?.id === row.node.id ? ' is-dragging' : ''}`}>
                               <button
                                 type="button"
                                 className="worksheet-editor-outline-drag"
@@ -816,10 +832,9 @@ function WorksheetEditorBody() {
                                     event.preventDefault();
                                     return;
                                   }
-                                  event.dataTransfer.setData('application/x-classnode-question', row.node.id);
-                                  event.dataTransfer.setData('text/plain', row.node.id);
-                                  event.dataTransfer.effectAllowed = 'move';
+                                  startOutlineDrag(event, row);
                                 }}
+                                onDragEnd={() => setOutlineDrag(null)}
                                 onClick={() => selectQuestion(row.node.id, task.node.id)}>
                                 <span className="worksheet-editor-outline-number">{row.label}</span>
                                 <span className="worksheet-editor-outline-question-copy">
@@ -883,6 +898,7 @@ function WorksheetEditorBody() {
                 onChange={themeLayout => editor.updateData(activeBlock.task!.node.id, { themeLayout })}
                 onSelect={id => selectQuestion(id, activeBlock.task!.node.id)}
                 onExternalDrop={placeQuestionOnTheme}
+                externalDrag={outlineDrag ? { label: outlineDrag.label, type: outlineDrag.type } : null}
                 moveTargets={blocks.flatMap(({ task }) => task && task.node.id !== activeBlock.task!.node.id
                   ? [{ id: task.node.id, label: task.node.prompt.trim() || `主题 ${task.index + 1}` }] : [])}
                 onMove={(id, targetId) => {

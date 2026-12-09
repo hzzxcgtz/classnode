@@ -404,9 +404,35 @@
 }
 
 /* 从左侧结构树拖题目到画布：底图出现虚线投放框。 */
+.externalDragHint {
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border: 1px solid #bcd6e8;
+  border-radius: 8px;
+  background: #eef6fc;
+  color: #2f5d80;
+  font-size: .78rem;
+  font-weight: 600;
+}
+
 .editor[data-theme-drop] [data-theme-stage] {
+  position: relative;
   outline: 2px dashed #4c7fa3;
   outline-offset: 4px;
+}
+
+.editor[data-theme-drop] [data-theme-stage]::after {
+  content: '松手放到画布';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgb(47 107 154 / 8%);
+  color: #2f6b9a;
+  font-size: .9rem;
+  font-weight: 700;
+  pointer-events: none;
 }
 
 .editor [data-theme-stage] > [data-theme-part] {

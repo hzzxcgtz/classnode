@@ -118,7 +118,7 @@ function FontSizeField({ size, mixed, disabled, onChange }: {
   </div>;
 }
 
-export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove, onExternalDrop }: {
+export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange, onSelect, moveTargets, onMove, onExternalDrop, externalDrag }: {
   node: WorksheetQuestionNode;
   questions: readonly EditorQuestion[];
   activeQuestionId: string | null;
@@ -128,6 +128,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   onMove: (questionId: string, targetId: string) => void;
   /** 从左侧结构树把题目拖到画布上：按落点比例放置。 */
   onExternalDrop?: (questionId: string, point: ThemePoint) => void;
+  /** 正在从结构树拖动的题目（用于画布上方的提示）。 */
+  externalDrag?: { label: string; type: string } | null;
 }) {
   const layout = readThemeLayout(node);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -802,6 +804,11 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       </div>
     </div>
     {notice && <p className={styles.notice} role="status">{notice}</p>}
+    {externalDrag && (
+      <p className={styles.externalDragHint} role="status">
+        正在拖动第 {externalDrag.label} 题 · {externalDrag.type}，拖到下方底图松手放置
+      </p>
+    )}
     {layout && <>
       <div className={styles.styleBar}>
         <div className={styles.inkToolbar} role="group" aria-label="元素修饰">

@@ -384,6 +384,16 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     if (!drag.moved) return;
     suppressClick.current = true;
     const point = getPoint(event, drag);
+    // 整题拖出底图 = 移到图外：保留这次的全部摆放设置，之后还能再拖回来。
+    if (point && !point.inside && !drag.part && !drag.group && drag.placement) {
+      const question = directQuestions.find(entry => entry.node.id === drag.id);
+      unplace(drag.id);
+      setSelection(null);
+      setNotice(question
+        ? `第 ${question.label} 题已移到图外，摆放设置已保留，可再拖回来。`
+        : '题目已移到图外，摆放设置已保留，可再拖回来。');
+      return;
+    }
     if (point && (drag.placement || point.inside)) {
       if (drag.group) {
         const dx = point.placement.x - (drag.origin?.x ?? 0);

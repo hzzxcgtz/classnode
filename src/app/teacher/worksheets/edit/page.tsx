@@ -569,6 +569,20 @@ function WorksheetEditorBody() {
       const source = blocks.find(block => block.questions.some(row => row.node.id === questionId));
       editor.moveQuestionToTheme(questionId, source?.task?.node.id ?? null, task.node.id);
     }
+    // 从图外拖回来：原样还原上次的摆放，而不是按落点重新摆。
+    const stashed = layout.stash?.find(item => item.questionId === questionId);
+    if (stashed) {
+      const remaining = (layout.stash ?? []).filter(item => item.questionId !== questionId);
+      editor.updateData(task.node.id, {
+        themeLayout: {
+          ...layout,
+          placements: [...layout.placements, stashed],
+          ...(remaining.length ? { stash: remaining } : { stash: undefined }),
+        },
+      });
+      selectQuestion(questionId, task.node.id);
+      return;
+    }
     const existing = layout.placements.find(item => item.questionId === questionId);
     const stash = (layout.stash ?? []).filter(item => item.questionId !== questionId);
     const placement = existing

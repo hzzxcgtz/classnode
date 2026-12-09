@@ -13,8 +13,8 @@ export interface ThemeSelection {
 
 const PART = '[data-theme-part][data-theme-owner]';
 const GRIP = '[data-theme-part-grip]';
-// 选框紧贴内容：之前 5px 的命中留白会让拍照区等底部多出一条。
-const HIT_PADDING = 0;
+// 选框和内容之间留一点呼吸空隙；5px 时代加上外挂手柄会显得多一条，2px 刚好。
+const HIT_PADDING = 2;
 // 连线题的每一项有底色框，文字范围量不到框；把条目本身也算进内容范围，
 // 否则整题选框会贴着文字、把右侧的框漏在外面。
 const VISIBLE_CONTROL = 'img, svg, canvas, textarea, input:not([type="checkbox"]):not([type="radio"]), [data-theme-mark], [data-match-side], [data-match-handle], [data-voice-record], [data-voice-player], [data-voice-control], [data-photo-answer]';

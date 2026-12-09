@@ -46,6 +46,17 @@ const INK_PRESETS = [
 
 const round = (value: number) => Math.round(value * 10000) / 10000;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
+
+/** 恢复整题时回到一个空位（和「移至图上」用同一套 5×5 槽位）。 */
+function autoThemePoint(layout: WorksheetThemeLayout, questionId: string) {
+  const slots = Array.from({ length: 25 }, (_, index) => ({
+    x: 0.18 + (index % 5) * 0.16,
+    y: 0.18 + Math.floor(index / 5) * 0.16,
+  }));
+  const point = slots.find(slot => !layout.placements.some(item => item.questionId !== questionId
+    && Math.abs(item.x - slot.x) < 0.09 && Math.abs(item.y - slot.y) < 0.09)) ?? { x: 0.5, y: 0.5 };
+  return { x: clamp(point.x), y: clamp(point.y) };
+}
 const zero: ThemePoint = { x: 0, y: 0 };
 // 常用字号预设到 72 为止；更大的值（96–144）仍可在输入框里手工输入。
 const FONT_SIZES = [6, 7, 8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
@@ -437,9 +448,13 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const visibleColor = (sameColor ? targetColor : undefined) ?? styledPlacement?.color ?? themeContrastInk(layout?.contrast) ?? DEFAULT_THEME_INK;
   // 只要这个范围里有任何一项自定义（颜色/字号/字重/对齐/描边/高度/宽度）就能恢复。
   // ⚠️ 以前漏了 `widthPercent`：只拖过宽度的部件，恢复按钮会一直是灰的。
-  const canResetStyle = targetParts.some(key => Boolean(styledPlacement?.partColors?.[key])
-    || Object.values(styledPlacement?.partStyles?.[key] ?? {}).some(value => value !== undefined))
-    || (!selectedPart && Boolean(styledPlacement?.color));
+  const canResetStyle = selectedPart
+    ? targetParts.some(key => Boolean(styledPlacement?.partColors?.[key])
+      || Object.values(styledPlacement?.partStyles?.[key] ?? {}).some(value => value !== undefined)
+      || Boolean(styledPlacement?.parts?.[key]))
+    : Boolean(styledPlacement?.color || styledPlacement?.offset || styledPlacement?.widthPercent
+      || styledPlacement?.parts || styledPlacement?.partStyles || styledPlacement?.partColors
+      || styledPlacement?.x !== undefined);
 
   function mergeStyle(existing: ThemePartStyle | undefined, patch: Partial<Pick<ThemePartStyle, 'textSize' | 'weight' | 'align' | 'halo' | 'height'>>) {
     const style: ThemePartStyle = { ...existing, ...patch };
@@ -807,21 +822,35 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                     <IconTextOutline size={16} aria-hidden="true" />
                   </button>
                   <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
-                    aria-label="恢复样式" title="恢复样式（颜色、字号、字重、描边、宽度、高度）"
+                    aria-label="恢复默认位置与样式" title="恢复默认位置与样式"
                     onClick={() => {
                       if (!layout || !styledPlacement) return;
+                      const parts = { ...styledPlacement.parts };
                       const partStyles = { ...styledPlacement.partStyles };
                       const partColors = { ...styledPlacement.partColors };
-                      for (const key of targetParts) {
+                      const keys = selectedPart
+                        ? targetParts
+                        : [...new Set([...Object.keys(parts), ...Object.keys(partStyles), ...Object.keys(partColors)])];
+                      for (const key of keys) {
+                        delete parts[key];
                         delete partStyles[key];
                         delete partColors[key];
                       }
                       const next = { ...styledPlacement };
+                      if (Object.keys(parts).length) next.parts = parts;
+                      else delete next.parts;
                       if (Object.keys(partStyles).length) next.partStyles = partStyles;
                       else delete next.partStyles;
                       if (Object.keys(partColors).length) next.partColors = partColors;
                       else delete next.partColors;
-                      if (!selectedPart && styledPlacement.color) delete next.color;
+                      if (!selectedPart) {
+                        delete next.color;
+                        delete next.offset;
+                        delete next.widthPercent;
+                        const point = autoThemePoint(layout, styledPlacement.questionId);
+                        next.x = point.x;
+                        next.y = point.y;
+                      }
                       onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
                     }}>
                     <IconRotate size={15} aria-hidden="true" />

@@ -3990,6 +3990,16 @@
   border: 0;
   background: transparent;
 }
+/* 主题题卡本身只做定位/装饰，不接收点击；表单控件和部件继续保持可交互，
+   否则预览里的输入框会被卡片层挡住、点不中。 */
+.questions [data-theme-question] {
+  pointer-events: none;
+}
+
+.questions [data-theme-question] :is(input, textarea, select, button, a, label, [data-theme-part], [data-theme-part] *) {
+  pointer-events: auto;
+}
+
 .questions [data-theme-question] .question[data-question-type] {
   padding: 0;
 }

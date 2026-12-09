@@ -9,7 +9,7 @@ import worksheetStyles from '@/app/classroom/worksheet/worksheet.module.css';
 import { getApiBaseUrl } from '@/lib/api-base';
 import type { WorksheetBoardParticipant, WorksheetQuestionNode, WorksheetSettings } from '@/lib/types';
 import { resolveWorksheetBackgroundSources } from '@/lib/worksheet-backgrounds';
-import { draftFromValue, questionTypeLabel, studentVisibleGroups } from '@/lib/worksheet-questions';
+import { draftFromValue, studentVisibleGroups } from '@/lib/worksheet-questions';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { resolveRewardScale, resolveWorksheetFullStep } from '@/lib/worksheet-reward';
 import { normalizeWorksheetSurfaceOpacity, surfaceAlphas } from '@/lib/worksheet-surface';
@@ -50,9 +50,12 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
   const activeRef = useRef(0);
   const titleId = useId();
   const groups = useMemo(() => studentVisibleGroups(nodes), [nodes]);
-  const slides = useMemo(() => groups.flatMap(group => group.items.map(item => ({
-    ...group, items: [item],
-  }))), [groups]);
+  // 与教师预览同一口径：翻页一个主题一页。
+  const slides = groups;
+  const questionCount = useMemo(
+    () => groups.reduce((count, group) => count + group.items.length, 0),
+    [groups],
+  );
   const activeIndex = Math.min(active, Math.max(0, slides.length - 1));
   activeRef.current = activeIndex;
   const { drafts, statuses, grades, scores, currentReviews, submitted } = useMemo(() => {
@@ -184,7 +187,7 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
         <span className={styles.avatar} aria-hidden="true">{participant.name.trim().slice(0, 1) || '学'}</span>
         <div>
           <h2 id={titleId}>{participant.name}的学习单</h2>
-          <p>{title} <span>· 已提交 {submitted}/{slides.length}</span></p>
+          <p>{title} <span>· 已提交 {submitted}/{questionCount}</span></p>
         </div>
       </div>
       <div className={styles.modes} role="group" aria-label="查看模式">
@@ -213,14 +216,14 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
           const current = index === activeIndex;
           return <div key={node.id} className={styles.slideSlot} data-active={current}>
             <section className={`${worksheetStyles.scroller} ${styles.slide}`} {...surfaceProps}
-              aria-label={`第 ${index + 1} 项 · ${questionTypeLabel(node.type)}`} aria-hidden={!current} inert={!current}
+              aria-label={`第 ${index + 1} 页 · ${slide.title?.trim() || '主题'}`} aria-hidden={!current} inert={!current}
               onScroll={event => {
                 if (current && event.target === event.currentTarget) pagePositions.current.set(node.id, event.currentTarget.scrollTop);
               }}>
               {Math.abs(index - activeIndex) <= 1 && renderQuestions([slide])}
             </section>
             {!current && Math.abs(index - activeIndex) === 1 && <button type="button" className={styles.sidePage}
-              aria-label={`翻到第 ${index + 1} 项任务`} onClick={() => goTo(index)} />}
+              aria-label={`翻到第 ${index + 1} 页`} onClick={() => goTo(index)} />}
           </div>;
         })}
       </div>

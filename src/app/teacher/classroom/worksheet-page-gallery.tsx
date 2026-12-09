@@ -2,7 +2,6 @@
 
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { AnswerableGroup } from '@/lib/worksheet-questions';
-import { questionTypeLabel } from '@/lib/worksheet-questions';
 import worksheetStyles from '@/app/classroom/worksheet/worksheet.module.css';
 import { WorksheetTaskNavigation } from './worksheet-task-navigation';
 import styles from './student-worksheet-viewer.module.css';
@@ -45,11 +44,11 @@ export function WorksheetPageGallery({ slides, activeIndex, onSelect, renderPage
         <section className={`${worksheetStyles.scroller} ${styles.slide}`} style={surfaceStyle}
           data-has-background={hasBackground?'1':'0'} data-has-portrait={hasPortrait?'1':'0'}
           data-preview-orientation={orientation}
-          aria-label={`第 ${index+1} 项 · ${questionTypeLabel(slide.items[0].node.type)}`} aria-hidden={index!==activeIndex} inert={index!==activeIndex}
+          aria-label={`第 ${index+1} 页 · ${slide.title?.trim() || '主题'}`} aria-hidden={index!==activeIndex} inert={index!==activeIndex}
           onScroll={event => {if(event.target===event.currentTarget && index===activeIndex) positions.current.set(slide.items[0].node.id,event.currentTarget.scrollTop);}}>
           {Math.abs(index-activeIndex)<=1 && renderPage(index)}
         </section>
-        {Math.abs(index-activeIndex)===1 && <button type="button" className={styles.sidePage} aria-label={`翻到第 ${index+1} 项任务`} onClick={()=>goTo(index)}/>}
+        {Math.abs(index-activeIndex)===1 && <button type="button" className={styles.sidePage} aria-label={`翻到第 ${index+1} 页`} onClick={()=>goTo(index)}/>}
       </div>)}
     </div>
     <WorksheetTaskNavigation slides={slides} activeIndex={activeIndex} goTo={goTo} swipe />

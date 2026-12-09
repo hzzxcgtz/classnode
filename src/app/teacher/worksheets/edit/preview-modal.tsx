@@ -76,10 +76,12 @@ export function WorksheetPreviewModal({ title, content, settings, onClose }: {
   // ⚠️ 不取 `flattenQuestions`：任务不是一道题（它没有作答控件），把它算进「共 N 题」
   // 会让这个数比屏幕上的卡片多几张 —— 而预览正是教师验收学生端的地方。
   const groups = useMemo(() => studentVisibleGroups(content.nodes), [content.nodes]);
-  const slides = useMemo(() => groups.flatMap(group => group.items.map(item => ({
-    ...group, items: [item],
-  }))), [groups]);
-  const questionCount = slides.length;
+  // 翻页查看按**主题**分页：一个主题一页，页内滚动看完这个主题的全部题目。
+  const slides = groups;
+  const questionCount = useMemo(
+    () => groups.reduce((count, group) => count + group.items.length, 0),
+    [groups],
+  );
   const activeIndex = Math.min(selectedIndex, Math.max(0, questionCount - 1));
   const activeSlide = viewMode === 'slides' ? slides[activeIndex] : undefined;
 
@@ -144,7 +146,7 @@ export function WorksheetPreviewModal({ title, content, settings, onClose }: {
           <div>
             <h3 id="worksheet-preview-title">学生端预览</h3>
             <p>
-             按 iPad {orientation === 'portrait' ? '竖屏' : '横屏'}尺寸渲染，共 {questionCount} 项任务。可以试填、手写、选择照片或录音试听。测试内容不保存，也不会调用 AI。
+             按 iPad {orientation === 'portrait' ? '竖屏' : '横屏'}尺寸渲染，共 {questionCount} 项任务。翻页查看时一个主题一页。可以试填、手写、选择照片或录音试听。测试内容不保存，也不会调用 AI。
             </p>
           </div>
           <div className="worksheet-editor-preview-actions">

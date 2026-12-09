@@ -4348,7 +4348,7 @@
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side='left'] .matchHandle::before {
-  left: -5px;
+  left: -7px;
   right: auto;
 }
 
@@ -4357,7 +4357,7 @@
 }
 
 .questions [data-theme-stage] .matchItem[data-match-side='right'] .matchHandle::before {
-  right: -5px;
+  right: -7px;
   left: auto;
 }
 

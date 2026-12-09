@@ -4124,6 +4124,17 @@
   align-items: center;
 }
 
+/* 带图选项：普通学习单的 `.options[data-illustrated] .option` 白卡片（padding/边框/底色）
+   优先级比主题的 `[data-theme-choice]` 高，会在底图上漏出一张白卡。这里按主题层
+   再压一次，让带图选项和文字选项一样是透明的。 */
+.questions [data-theme-stage] .question[data-question-type] .options[data-illustrated] .option[data-theme-choice] {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+
 .option[data-theme-choice='illustrated'] :is(.optionKey, .optionText) {
   grid-row: 2;
 }

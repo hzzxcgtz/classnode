@@ -435,10 +435,10 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     : undefined;
   const sameHalo = targetParts.length > 0 && targetParts.every(key => Boolean(styledPlacement?.partStyles?.[key]?.halo) === targetHalo);
   const visibleColor = (sameColor ? targetColor : undefined) ?? styledPlacement?.color ?? themeContrastInk(layout?.contrast) ?? DEFAULT_THEME_INK;
-  const canResetStyle = targetParts.some(key => styledPlacement?.partColors?.[key]
-    || styledPlacement?.partStyles?.[key]?.textSize || styledPlacement?.partStyles?.[key]?.weight
-    || styledPlacement?.partStyles?.[key]?.align || styledPlacement?.partStyles?.[key]?.halo
-    || styledPlacement?.partStyles?.[key]?.height)
+  // 只要这个范围里有任何一项自定义（颜色/字号/字重/对齐/描边/高度/宽度）就能恢复。
+  // ⚠️ 以前漏了 `widthPercent`：只拖过宽度的部件，恢复按钮会一直是灰的。
+  const canResetStyle = targetParts.some(key => Boolean(styledPlacement?.partColors?.[key])
+    || Object.values(styledPlacement?.partStyles?.[key] ?? {}).some(value => value !== undefined))
     || (!selectedPart && Boolean(styledPlacement?.color));
 
   function mergeStyle(existing: ThemePartStyle | undefined, patch: Partial<Pick<ThemePartStyle, 'textSize' | 'weight' | 'align' | 'halo' | 'height'>>) {
@@ -807,8 +807,23 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                     <IconTextOutline size={16} aria-hidden="true" />
                   </button>
                   <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
-                    aria-label="恢复样式" title="恢复样式"
-                    onClick={() => updateStyle({ color: undefined, textSize: undefined, weight: undefined, align: undefined, halo: undefined, height: undefined })}>
+                    aria-label="恢复样式" title="恢复样式（颜色、字号、字重、描边、宽度、高度）"
+                    onClick={() => {
+                      if (!layout || !styledPlacement) return;
+                      const partStyles = { ...styledPlacement.partStyles };
+                      const partColors = { ...styledPlacement.partColors };
+                      for (const key of targetParts) {
+                        delete partStyles[key];
+                        delete partColors[key];
+                      }
+                      const next = { ...styledPlacement };
+                      if (Object.keys(partStyles).length) next.partStyles = partStyles;
+                      else delete next.partStyles;
+                      if (Object.keys(partColors).length) next.partColors = partColors;
+                      else delete next.partColors;
+                      if (!selectedPart && styledPlacement.color) delete next.color;
+                      onChange({ ...layout, placements: layout.placements.map(item => item === styledPlacement ? next : item) });
+                    }}>
                     <IconRotate size={15} aria-hidden="true" />
                   </button>
                 </>

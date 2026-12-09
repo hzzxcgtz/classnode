@@ -234,12 +234,12 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     };
   }
 
-  function begin(event: PointerEvent<HTMLButtonElement>, questionId: string, part?: string) {
+  function begin(event: PointerEvent<HTMLElement>, questionId: string, part?: string) {
     if (!event.isPrimary || event.button !== 0 || uploading) return;
     const question = directQuestions.find(entry => entry.node.id === questionId);
     if (!question || !isThemePlaceable(question.node.type)) return;
     const placement = placements.get(questionId);
-    const source = part ? event.currentTarget.closest<HTMLElement>('[data-theme-part]') ?? undefined : undefined;
+    const source = part ? (event.target as Element | null)?.closest<HTMLElement>('[data-theme-part]') ?? undefined : undefined;
     const block = source?.getBoundingClientRect();
     const partPosition = part && placement ? measurePart(source, placement, part) : undefined;
     const groupDrag = Boolean(part?.startsWith('option:') && selection?.questionId === questionId && selection.part === 'options');
@@ -269,7 +269,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
-  function getPoint(event: PointerEvent<HTMLButtonElement>, drag: Drag) {
+  function getPoint(event: PointerEvent<HTMLElement>, drag: Drag) {
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect?.width || !rect.height) return null;
     const inside = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
@@ -308,7 +308,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     };
   }
 
-  function movePartPreview(event: PointerEvent<HTMLButtonElement>, drag: Drag) {
+  function movePartPreview(event: PointerEvent<HTMLElement>, drag: Drag) {
     const stage = stageRef.current;
     const { source, sourceBounds } = drag;
     if (!stage || !source || !sourceBounds) return;
@@ -341,7 +341,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     drag.ghost.style.top = `${(sourceBounds.top - stageBounds.top + event.clientY - drag.startY) / scale}px`;
   }
 
-  function move(event: PointerEvent<HTMLButtonElement>) {
+  function move(event: PointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
@@ -379,7 +379,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     setGroupLive(null);
   }
 
-  function end(event: PointerEvent<HTMLButtonElement>) {
+  function end(event: PointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     resetDrag();
@@ -725,11 +725,35 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         y: clamp((event.clientY - rect.top) / rect.height),
       });
     }}
+    onPointerDown={event => {
+      if (event.button !== 0 || !event.isPrimary || uploading) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target || target.closest('[data-theme-part-grip], [data-theme-resize-handle], button, input, textarea, select, a, label')) return;
+      const card = target.closest<HTMLElement>('[data-theme-question]');
+      const questionId = card?.dataset.themeQuestion;
+      if (!questionId || !placements.has(questionId)) return;
+      const partKey = target.closest<HTMLElement>('[data-theme-part]')?.dataset.themePart;
+      const selectedPart = selection?.questionId === questionId ? selection.part : undefined;
+      const part = selectedPart === 'options'
+        ? (partKey?.startsWith('option:') ? partKey : undefined)
+        : selectedPart && selectedPart === partKey ? selectedPart : undefined;
+      // 非文字区/卡片空白：默认拖整题；只有明确选中了某个部件/栏时才拖那个部件。
+      begin(event, questionId, part);
+      event.preventDefault();
+    }}
     onPointerMove={event => {
+      move(event);
       setHoverQuestionId(questionAtPoint(event.clientX, event.clientY));
     }}
+    onPointerUp={end}
+    onPointerCancel={resetDrag}
+    onLostPointerCapture={resetDrag}
     onPointerLeave={() => setHoverQuestionId(null)}
     onClick={event => {
+      if (suppressClick.current && event.detail !== 0) {
+        suppressClick.current = false;
+        return;
+      }
       const target = event.target instanceof HTMLElement ? event.target : null;
       // 点部件/把手的点击阶梯由它们自己处理（带 data-theme-part-grip / resize-handle）。
       if (target?.closest('[data-theme-part-grip], [data-theme-resize-handle]')) return;

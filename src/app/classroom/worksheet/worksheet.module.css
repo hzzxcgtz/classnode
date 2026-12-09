@@ -4000,6 +4000,12 @@
   pointer-events: auto;
 }
 
+/* 表单控件再抬一层：主题卡片/部件上的装饰层不能盖住输入区。 */
+.questions [data-theme-question] :is(input, textarea, select) {
+  position: relative;
+  z-index: 6;
+}
+
 .questions [data-theme-question] .question[data-question-type] {
   padding: 0;
 }

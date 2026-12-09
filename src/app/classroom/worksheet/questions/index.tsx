@@ -405,6 +405,8 @@ function TextBody({ draft, onChange, disabled }: {
       rows={3}
       disabled={disabled}
       placeholder="在这里作答"
+      // 主题卡片/部件是 pointer-events:none 的装饰层，输入框必须显式收回点击。
+      style={{ pointerEvents: 'auto' }}
       onChange={(event) => onChange({ kind: 'text', text: event.target.value })}
     />
   );

@@ -411,6 +411,11 @@
   pointer-events: none;
 }
 
+/* 编辑器里也要能试填：部件/题卡本身不接点击，但里面的输入控件要接。 */
+.editor [data-theme-stage] :is([data-theme-part], [data-theme-question]) :is(input, textarea, select, button, a, label, canvas, svg) {
+  pointer-events: auto;
+}
+
 .partGrip {
   position: absolute;
   z-index: 1;

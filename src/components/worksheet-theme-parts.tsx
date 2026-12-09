@@ -48,6 +48,10 @@ export function themeTokens(contrast?: import('../../server/src/services/workshe
     // 有底色的浅框：深底图用白玻璃，浅底图用深玻璃，两边都看得见。
     '--theme-glass': dark ? 'rgb(255 255 255 / 12%)' : 'rgb(20 35 55 / 7%)',
     '--theme-glass-border': dark ? 'rgb(255 255 255 / 26%)' : 'rgb(20 35 55 / 16%)',
+    // 文字作答区的「横线本」纸面：深底上深色纸 + 浅线，浅底上浅色纸 + 蓝灰线。
+    '--theme-paper': dark ? 'rgb(10 18 30 / 55%)' : 'rgb(255 255 255 / 58%)',
+    '--theme-rule': dark ? 'rgb(255 255 255 / 24%)' : 'rgb(70 90 115 / 22%)',
+    '--theme-margin': dark ? 'rgb(240 170 160 / 40%)' : 'rgb(169 85 80 / 32%)',
     '--theme-border': 'currentColor',
     '--theme-radius': '9px',
     '--theme-halo': dark

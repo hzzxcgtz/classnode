@@ -5,6 +5,7 @@ import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconPhotoUp, IconRe
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
+import type { AnswerDraft } from '@/lib/worksheet-answer-value';
 import { isPhotoNode } from '@/lib/worksheet-answer-value';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
@@ -132,6 +133,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const [hoverQuestionId, setHoverQuestionId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
 
   useEffect(() => () => { requestRef.current += 1; }, []);
   useEffect(() => { currentNode.current = node; }, [node]);
@@ -837,7 +839,8 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       ] } : groupLive ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === groupLive.questionId ? withGroupLive(item) : item) } : cardResizing ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === cardResizing.questionId ? withCardResizing(item) : item) } : resizing ? { ...layout, placements: layout.placements.map(item =>
-        item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
+        item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={drafts} statuses={{}} submitting={{}} interactive previewOnly
+        onChange={(node, draft) => setDrafts(previous => ({ ...previous, [node.id]: draft }))}
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom, onZoom: setZoom,
           selectionOutline: <ThemeSelectionOutline selection={styledPlacement ? selection : null}
             hoverQuestionId={hoverQuestionId}

@@ -4151,6 +4151,8 @@
 
 .questions [data-theme-stage] [data-theme-part='answer'] .photoAnswerPlaceholder {
   height: 100%;
+  /* 拍照区高度可以调到 6em；去掉原来 132px 的最小高度，否则上传框会从选区底部溢出去。 */
+  min-height: 0;
 }
 
 .questions [data-theme-stage] [data-theme-part='answer'] .photoAnswerPreview {

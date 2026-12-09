@@ -717,6 +717,15 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       if (target?.closest('[data-theme-part-grip], [data-theme-resize-handle]')) return;
       // 题目的整体区域（含卡片空白、悬停预选框内）都算「选中整题」。
       const questionId = questionAtPoint(event.clientX, event.clientY);
+      // 如果点击位置下面真的有一个输入框，先直接聚焦它 —— 装饰层/卡片层即使挡住事件，
+      // 也能让教师在画布里试填文字。
+      if (questionId) {
+        const fields = document.elementsFromPoint(event.clientX, event.clientY)
+          .filter((element): element is HTMLElement => element instanceof HTMLTextAreaElement
+            || element instanceof HTMLInputElement || element instanceof HTMLSelectElement);
+        const field = fields.find(element => !element.hasAttribute('disabled'));
+        field?.focus({ preventScroll: true });
+      }
       if (questionId) {
         setSelection({ questionId });
         onSelect(questionId);

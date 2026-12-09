@@ -703,6 +703,15 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         field?.focus({ preventScroll: true });
       }
       if (questionId) {
+        // 连线题是两级选择：整体 → 左栏/右栏。再点同一栏取消。
+        const column = target?.closest<HTMLElement>('[data-theme-match-column]')?.dataset.themeMatchColumn;
+        if (selection?.questionId === questionId && (column === 'left' || column === 'right')) {
+          const part = `match-${column}`;
+          const next = selection.part === undefined ? part : selection.part === part ? null : part;
+          setSelection(next === null ? null : { questionId, part: next });
+          onSelect(questionId);
+          return;
+        }
         setSelection({ questionId });
         onSelect(questionId);
         return;

@@ -341,7 +341,8 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
       {!theme && <p className={styles.dragHint}>点任一条目，再点对面那一列的对应项即可连线；也可以直接拖。连错的点一下就能删。</p>}
       <ThemePart part="match" label="连线板">
       <div className={styles.matchGrid} ref={containerRef}>
-        <div className={`${styles.matchColumn} ${styles.matchColumnLeft}`}>
+        <div className={`${styles.matchColumn} ${styles.matchColumnLeft}`} data-theme-match-column="left">
+          <ThemePart part="match-left" label="左栏">
           {left.map((entry) => {
             const picked = selection.kind === 'item' && selection.id === entry.id;
             const linked = links.some(item => item.leftId === entry.id);
@@ -370,8 +371,10 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
               </div>
             );
           })}
+          </ThemePart>
         </div>
-        <div className={`${styles.matchColumn} ${styles.matchColumnRight}`}>
+        <div className={`${styles.matchColumn} ${styles.matchColumnRight}`} data-theme-match-column="right">
+          <ThemePart part="match-right" label="右栏">
           {right.map((entry) => {
             const pickedRight = selection.kind === 'item' && selection.id === entry.id;
             const linked = links.some(item => item.rightId === entry.id);
@@ -402,6 +405,7 @@ export function MatchBody({ node, draft, onChange, disabled, correctBlanks }: Ma
               </div>
             );
           })}
+          </ThemePart>
         </div>
         {/* 连线层：`pointer-events: none`，否则它会挡住下面的落点（`elementFromPoint`
             返回的是这条路线上最上面那个元素）。 */}

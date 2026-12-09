@@ -1290,6 +1290,15 @@
   gap: 8px;
 }
 
+/* 左/右栏现在是独立的主题部件：部件包装层承担列的纵向排列与间距。 */
+.questions [data-theme-part='match-left'],
+.questions [data-theme-part='match-right'] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .matchItem {
   display: flex;
   align-items: center;
@@ -4270,6 +4279,11 @@
 }
 
 .questions [data-theme-stage] .matchColumn {
+  gap: 10px;
+}
+
+.questions [data-theme-stage] [data-theme-part='match-left'],
+.questions [data-theme-stage] [data-theme-part='match-right'] {
   gap: 10px;
 }
 

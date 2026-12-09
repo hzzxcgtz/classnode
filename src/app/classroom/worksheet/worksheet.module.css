@@ -4166,15 +4166,15 @@
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(1.85em - 1px),
-    var(--theme-glass-border, rgb(148 163 184 / 35%)) calc(1.85em - 1px),
-    var(--theme-glass-border, rgb(148 163 184 / 35%)) 1.85em
+    transparent calc(2.15em - 1px),
+    var(--theme-glass-border, rgb(148 163 184 / 35%)) calc(2.15em - 1px),
+    var(--theme-glass-border, rgb(148 163 184 / 35%)) 2.15em
   );
   background-attachment: local;
   border: 1px solid var(--theme-glass-border, var(--theme-border, currentColor));
   border-radius: 8px;
   box-shadow: none;
-  line-height: 1.85;
+  line-height: 2.15;
   padding: 8px 12px;
   text-shadow: inherit;
   box-sizing: border-box;

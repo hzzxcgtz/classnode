@@ -5,7 +5,6 @@ import { IconCheck, IconChevronDown, IconPalette, IconPhoto, IconRefresh, IconRo
 import { DEFAULT_THEME_INK, themeContrastInk } from '@/components/worksheet-theme-parts';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import { api } from '@/lib/api';
-import type { AnswerDraft } from '@/lib/worksheet-answer-value';
 import { isPhotoNode } from '@/lib/worksheet-answer-value';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import type { WorksheetQuestionNode } from '@/lib/types';
@@ -143,7 +142,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const [hoverQuestionId, setHoverQuestionId] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
 
   useEffect(() => () => { requestRef.current += 1; }, []);
   useEffect(() => { currentNode.current = node; }, [node]);
@@ -685,19 +683,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   }
 
   return <div className={styles.editor}
-    onPointerDownCapture={event => {
-      if (event.button !== 0) return;
-      // 画布里的输入框优先：即使点击被某个装饰层接走，也要把焦点交给指针下的输入控件。
-      const fields = document.elementsFromPoint(event.clientX, event.clientY)
-        .filter((element): element is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
-          element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement)
-        .filter(element => !element.hasAttribute('disabled'));
-      const field = fields[0];
-      if (!field) return;
-      window.setTimeout(() => {
-        if (document.activeElement !== field) field.focus({ preventScroll: true });
-      }, 0);
-    }}
     onPointerMove={event => {
       setHoverQuestionId(questionAtPoint(event.clientX, event.clientY));
     }}
@@ -708,15 +693,6 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       if (target?.closest('[data-theme-part-grip], [data-theme-resize-handle]')) return;
       // 题目的整体区域（含卡片空白、悬停预选框内）都算「选中整题」。
       const questionId = questionAtPoint(event.clientX, event.clientY);
-      // 如果点击位置下面真的有一个输入框，先直接聚焦它 —— 装饰层/卡片层即使挡住事件，
-      // 也能让教师在画布里试填文字。
-      if (questionId) {
-        const fields = document.elementsFromPoint(event.clientX, event.clientY)
-          .filter((element): element is HTMLElement => element instanceof HTMLTextAreaElement
-            || element instanceof HTMLInputElement || element instanceof HTMLSelectElement);
-        const field = fields.find(element => !element.hasAttribute('disabled'));
-        field?.focus({ preventScroll: true });
-      }
       if (questionId) {
         // 连线题是两级选择：整体 → 左栏/右栏。再点同一栏取消。
         const column = target?.closest<HTMLElement>('[data-theme-match-column]')?.dataset.themeMatchColumn;
@@ -877,8 +853,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
       ] } : groupLive ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === groupLive.questionId ? withGroupLive(item) : item) } : cardResizing ? { ...layout, placements: layout.placements.map(item =>
         item.questionId === cardResizing.questionId ? withCardResizing(item) : item) } : resizing ? { ...layout, placements: layout.placements.map(item =>
-        item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={drafts} statuses={{}} submitting={{}} interactive previewOnly
-        onChange={(node, draft) => setDrafts(previous => ({ ...previous, [node.id]: draft }))}
+        item.questionId === resizing.questionId ? withResizing(item) : item) } : layout }]} drafts={{}} statuses={{}} submitting={{}} interactive={false} previewOnly
         allowResubmit answersLocked={false} themeEditor={{ stageRef, zoom, onZoom: setZoom,
           selectionOutline: <ThemeSelectionOutline selection={styledPlacement ? selection : null}
             hoverQuestionId={hoverQuestionId}

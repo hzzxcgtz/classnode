@@ -6883,7 +6883,6 @@ tr:hover td {
   background: var(--primary);
 }
 
-/* 题目当前在不在主题图上：只做状态标识，不接点击。 */
 /* 从结构树拖题到画布时，浏览器跟随指针的拖拽影像。 */
 .worksheet-editor-drag-chip {
   position: fixed;
@@ -6921,14 +6920,30 @@ tr:hover td {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   margin-right: 2px;
-  color: #b8c5d2;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: #526f92;
+  background: transparent;
+  cursor: pointer;
 }
 
 .worksheet-editor-outline-placement.is-on {
-  color: #3f7a5e;
+  color: #267054;
+  background: #e3f3eb;
+}
+
+.worksheet-editor-outline-placement:hover {
+  background: #e1ecf9;
+  color: #265892;
+}
+
+.worksheet-editor-outline-placement.is-on:hover {
+  background: #cfeadd;
+  color: #17543c;
 }
 
 .worksheet-editor-outline-question > .worksheet-editor-outline-select {

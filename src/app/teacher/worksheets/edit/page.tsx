@@ -1,7 +1,7 @@
 'use client';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPhoto, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPhotoDown, IconPhotoUp, IconPlus } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
@@ -546,12 +546,17 @@ function WorksheetEditorBody() {
 
   const activeQuestion = activeBlock?.questions.find(row => row.node.id === openId) ?? null;
   const activeThemeLayout = activeBlock?.task ? readThemeLayout(activeBlock.task.node) : null;
-  const toggleThemePlacement = (questionId: string) => {
-    if (!activeBlock?.task || !activeThemeLayout) return;
-    const next = activeThemeLayout.placements.some(item => item.questionId === questionId)
-      ? unplaceThemeQuestion(activeThemeLayout, questionId)
-      : placeThemeQuestion(activeThemeLayout, questionId);
-    if (next) editor.updateData(activeBlock.task.node.id, { themeLayout: next });
+  const themePlacementFor = (row: EditorBlock['questions'][number], layout: ReturnType<typeof readThemeLayout>) => {
+    const { taskId, node } = row;
+    if (!taskId || !layout || !isThemePlaceable(node.type)) return undefined;
+    const placed = layout.placements.some(item => item.questionId === node.id);
+    return {
+      placed,
+      onToggle: () => {
+        const next = placed ? unplaceThemeQuestion(layout, node.id) : placeThemeQuestion(layout, node.id);
+        if (next) editor.updateData(taskId, { themeLayout: next });
+      },
+    };
   };
 
   /** 开始从结构树拖题到画布：自定义拖拽影像 + 全局“正在拖动”状态。 */
@@ -617,10 +622,7 @@ function WorksheetEditorBody() {
   const renderQuestionCard = (row: EditorBlock['questions'][number]) => (
     <QuestionCard
       key={row.node.id}
-      themePlacement={activeThemeLayout && isThemePlaceable(row.node.type) ? {
-        placed: activeThemeLayout.placements.some(item => item.questionId === row.node.id),
-        onToggle: () => toggleThemePlacement(row.node.id),
-      } : undefined}
+      themePlacement={themePlacementFor(row, activeThemeLayout)}
       worksheetId={worksheetId}
       worksheetDirty={editor.dirty}
       heading={row.heading}
@@ -812,45 +814,52 @@ function WorksheetEditorBody() {
 
                     <div id={taskListId} hidden={taskCollapsed}>
                       <div className="worksheet-editor-outline-questions">
-                        {block.questions.map(row => (
-                          <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
-                            <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}${outlineDrag?.id === row.node.id ? ' is-dragging' : ''}`}>
-                              <button
-                                type="button"
-                                className="worksheet-editor-outline-drag"
-                                onPointerDown={event => startDrag(event, row.node.id)}
-                                aria-label={`拖动第 ${row.label} 项任务调整顺序`}
-                                title="拖动调整任务顺序"
-                              >⠿</button>
-                              <button type="button" className="worksheet-editor-outline-select"
-                                draggable={activeBlock?.task?.node.id === task.node.id
-                                  && Boolean(activeThemeLayout)
-                                  && !taskLayout?.placements.some(item => item.questionId === row.node.id)}
-                                onDragStart={event => {
-                                  if (!activeThemeLayout || activeBlock?.task?.node.id !== task.node.id
-                                    || taskLayout?.placements.some(item => item.questionId === row.node.id)) {
-                                    event.preventDefault();
-                                    return;
-                                  }
-                                  startOutlineDrag(event, row);
-                                }}
-                                onDragEnd={() => setOutlineDrag(null)}
-                                onClick={() => selectQuestion(row.node.id, task.node.id)}>
-                                <span className="worksheet-editor-outline-number">{row.label}</span>
-                                <span className="worksheet-editor-outline-question-copy">
-                                  <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
-                                  <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
-                                </span>
-                              </button>
-                              {taskLayout && isThemePlaceable(row.node.type)
-                                && taskLayout.placements.some(item => item.questionId === row.node.id) && (
-                                <span className="worksheet-editor-outline-placement is-on" title="已在图上" aria-label="已在图上">
-                                  <IconPhoto size={13} aria-hidden="true" />
-                                </span>
-                              )}
+                        {block.questions.map(row => {
+                          const placement = themePlacementFor(row, taskLayout);
+                          const canDragToImage = activeBlock === block && !!placement && !placement.placed;
+                          const action = placement?.placed ? '移至图外' : '移至图上';
+                          return (
+                            <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
+                              <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}${outlineDrag?.id === row.node.id ? ' is-dragging' : ''}`}>
+                                <button
+                                  type="button"
+                                  className="worksheet-editor-outline-drag"
+                                  onPointerDown={event => startDrag(event, row.node.id)}
+                                  aria-label={`拖动第 ${row.label} 项任务调整顺序`}
+                                  title="拖动调整任务顺序"
+                                >⠿</button>
+                                <button type="button" className="worksheet-editor-outline-select"
+                                  draggable={canDragToImage}
+                                  onDragStart={event => {
+                                    if (!canDragToImage) {
+                                      event.preventDefault();
+                                      return;
+                                    }
+                                    startOutlineDrag(event, row);
+                                  }}
+                                  onDragEnd={() => setOutlineDrag(null)}
+                                  onClick={() => selectQuestion(row.node.id, task.node.id)}>
+                                  <span className="worksheet-editor-outline-number">{row.label}</span>
+                                  <span className="worksheet-editor-outline-question-copy">
+                                    <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
+                                    <em>{row.node.prompt.trim() || '未填写任务描述'}</em>
+                                  </span>
+                                </button>
+                                {placement && (
+                                  <button type="button"
+                                    className={`worksheet-editor-outline-placement${placement.placed ? ' is-on' : ''}`}
+                                    title={action}
+                                    aria-label={`将第 ${row.label} 题${action}`}
+                                    onClick={placement.onToggle}>
+                                    {placement.placed
+                                      ? <IconPhotoDown size={17} aria-hidden="true" />
+                                      : <IconPhotoUp size={17} aria-hidden="true" />}
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
 
                       <button type="button" className="worksheet-editor-outline-add-question" onClick={() => setPickerFor({ parentId: task.node.id })}>

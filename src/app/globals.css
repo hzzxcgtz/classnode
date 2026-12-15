@@ -11573,6 +11573,68 @@ tr:hover td {
 .worksheet-editor-option-image-preview img { margin-top: 0; }
 .worksheet-editor-option-image-preview img,
 .worksheet-editor-upload-preview img { min-width: 64px; min-height: 64px; }
+
+/* 选项/条目配图在编辑器里只展示缩略图；点击后走大图层。 */
+.worksheet-editor-option-image-preview img {
+  width: auto;
+  height: auto;
+  max-width: 120px;
+  max-height: 84px;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.worksheet-editor-option-image-preview .worksheet-editor-image-thumb {
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.worksheet-image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(8 15 28 / 72%);
+  cursor: zoom-out;
+}
+
+.worksheet-image-lightbox img {
+  max-width: 92vw;
+  max-height: 90vh;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
+  cursor: default;
+}
+
+.worksheet-image-lightbox-close {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 999px;
+  background: rgb(15 23 42 / 55%);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
 .worksheet-editor-upload-preview .worksheet-editor-image-remove,
 .worksheet-editor-option-image-preview .worksheet-editor-image-remove {
   position: absolute;

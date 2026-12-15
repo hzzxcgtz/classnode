@@ -1,10 +1,12 @@
 'use client';
 
 import { IconPhoto } from '@tabler/icons-react';
+import { useState } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { TrashIcon } from '../editor-icons';
 import { ImageDropOverlay, useImageUpload } from '../use-image-upload';
+import { ImageLightbox } from '../image-lightbox';
 import {
   categorizeAddItem,
   categorizeAddZone,
@@ -46,6 +48,7 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
   showAnswer?: boolean;
 }) {
   const categorize = readCategorize(node);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   const { items, zones, placement } = categorize;
   /** 三个键一起写（条目 + 框 + `placement`）—— 见内核里那一节的纪律 1。 */
   const commit = (next: CategorizeData) => onDataChange(writeCategorize(next.items, next.zones, next.placement));
@@ -66,6 +69,7 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
               showAnswer={showAnswer}
               canRemove={items.length > 1}
               onTextChange={text => commit({ ...categorize, items: renameEntryAt(items, index, text) })}
+              onPreviewImage={(src, alt) => setLightbox({ src, alt })}
               onImageChange={url => commit({
                 ...categorize,
                 items: items.map((item, itemIndex) => itemIndex === index
@@ -122,12 +126,13 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
         </div>
       </div>
 
+      {lightbox && <ImageLightbox src={lightbox.src} alt={lightbox.alt} onClose={() => setLightbox(null)} />}
     </div>
   );
 }
 
 /** 归类题的单个条目行：文字 + 配图上传/预览/移除 + 正确归属 + 删除。 */
-function CategorizeItemRow({ nodeId, entry, index, zoneId, zones, showAnswer, canRemove, onTextChange, onImageChange, onPlacementChange, onRemove }: {
+function CategorizeItemRow({ nodeId, entry, index, zoneId, zones, showAnswer, canRemove, onTextChange, onImageChange, onPreviewImage, onPlacementChange, onRemove }: {
   nodeId: string;
   entry: ItemEntry;
   index: number;
@@ -137,6 +142,7 @@ function CategorizeItemRow({ nodeId, entry, index, zoneId, zones, showAnswer, ca
   canRemove: boolean;
   onTextChange: (text: string) => void;
   onImageChange: (url?: string) => void;
+  onPreviewImage: (src: string, alt: string) => void;
   onPlacementChange: (zoneId: string) => void;
   onRemove: () => void;
 }) {
@@ -152,7 +158,15 @@ function CategorizeItemRow({ nodeId, entry, index, zoneId, zones, showAnswer, ca
       />
       {entry.imageUrl && (
         <div className="worksheet-editor-option-image-preview">
-          <img src={worksheetAssetUrl(entry.imageUrl)} alt={`条目 ${index + 1} 配图预览`} />
+          <button
+            type="button"
+            className="worksheet-editor-image-thumb"
+            title="点击查看大图"
+            aria-label={`查看条目 ${index + 1} 配图大图`}
+            onClick={() => onPreviewImage(worksheetAssetUrl(entry.imageUrl!), `条目 ${index + 1} 配图`)}
+          >
+            <img src={worksheetAssetUrl(entry.imageUrl)} alt={`条目 ${index + 1} 配图预览`} />
+          </button>
           <button
             type="button"
             className="worksheet-editor-image-remove"

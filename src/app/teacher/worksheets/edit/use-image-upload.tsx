@@ -5,6 +5,46 @@ import {api} from '@/lib/api';
 import {EditorIcon} from './editor-icons';
 
 /** Share the same validation, upload lock and file-drop behavior for task and option images. */
+/**
+ * 选项/条目配图不需要原图那么大：上传前压到最长边 720、WebP 0.82。
+ * ⚠️ 只给选项/条目配图用（`useImageUpload`）；主题底图、题干配图不走这里 ——
+ *    那些需要保留分辨率。
+ */
+const OPTION_IMAGE_MAX_SIDE = 720;
+const OPTION_IMAGE_QUALITY = 0.82;
+
+function loadImageElement(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片读取失败，请换一张图片。')); };
+    image.src = url;
+  });
+}
+
+async function compressOptionImage(file: File): Promise<File> {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return file;
+  let image: HTMLImageElement;
+  try { image = await loadImageElement(file); } catch { return file; }
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  if (!width || !height) return file;
+  const scale = Math.min(1, OPTION_IMAGE_MAX_SIDE / Math.max(width, height));
+  if (scale === 1 && file.size <= 200 * 1024) return file;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) return file;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', OPTION_IMAGE_QUALITY));
+  // 不支持 WebP 编码的浏览器会回退成 PNG（type 不是 image/webp）⇒ 保留原图。
+  if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file;
+  const base = file.name.replace(/\.[^.]+$/, '') || 'image';
+  return new File([blob], `${base}.webp`, { type: 'image/webp' });
+}
+
 export function useImageUpload(scope: string, onComplete: (url: string) => void) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +67,8 @@ export function useImageUpload(scope: string, onComplete: (url: string) => void)
     setUploading(true);
     setError('');
     try {
-      const result = await api.uploadWorksheetImage(file);
+      const prepared = await compressOptionImage(file);
+      const result = await api.uploadWorksheetImage(prepared);
       // Switching task or deleting a row must not attach its pending upload elsewhere.
       if (mounted.current && latest.current.scope === target) latest.current.onComplete(result.url);
     } catch (cause) {

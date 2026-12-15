@@ -1,7 +1,8 @@
 'use client';
 
-import { type ClipboardEvent as ReactClipboardEvent, type ReactNode } from 'react';
+import { useState, type ClipboardEvent as ReactClipboardEvent, type ReactNode } from 'react';
 import {useImageUpload, ImageDropOverlay} from '../use-image-upload';
+import { ImageLightbox } from '../image-lightbox';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 // ★ 2026-10-06：粘贴去格式那一个纯函数（唯一一份，题目卡里「评分标准」那个 textarea 用的也是它）。
@@ -44,6 +45,7 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
 }) {
   const options = readOptions(node);
   const correctKeys = readCorrectKeys(node);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
 
   const commit = (nextOptions: ChoiceOption[], nextCorrect: unknown) => {
     const written = multiple
@@ -160,7 +162,18 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
               </div>
               {option.imageUrl && (
                 <div className="worksheet-editor-option-image-preview">
-                  <img src={worksheetAssetUrl(option.imageUrl)} alt={`选项 ${option.key} 配图预览`} />
+                  <button
+                    type="button"
+                    className="worksheet-editor-image-thumb"
+                    title="点击查看大图"
+                    aria-label={`查看选项 ${option.key} 配图大图`}
+                    onClick={() => setLightbox({
+                      src: worksheetAssetUrl(option.imageUrl!),
+                      alt: `选项 ${option.key} 配图`,
+                    })}
+                  >
+                    <img src={worksheetAssetUrl(option.imageUrl)} alt={`选项 ${option.key} 配图预览`} />
+                  </button>
                   <button
                     type="button"
                     className="worksheet-editor-image-remove"
@@ -204,6 +217,7 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
         </button>
       </div>
 
+      {lightbox && <ImageLightbox src={lightbox.src} alt={lightbox.alt} onClose={() => setLightbox(null)} />}
     </>
   );
 }

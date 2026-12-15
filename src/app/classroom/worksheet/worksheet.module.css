@@ -4084,10 +4084,15 @@
   box-shadow: none;
 }
 
-.questions [data-theme-stage] :is(.orderItemSelected, .matchItemSelected, .choiceWordPicked, .dropActive) {
+.questions [data-theme-stage] :is(.orderItemSelected, .matchItemSelected, .choiceWordPicked) {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
+}
+
+/* 拖到容器上时，容器名/空态文字不要出现下划线；落点反馈用底色和描边表达。 */
+.questions [data-theme-stage] .dropActive {
+  text-decoration: none;
 }
 
 .questions [data-theme-stage] :is(.option, .orderItem, .matchItem, .choiceWord):focus-within {

@@ -789,6 +789,14 @@
 .choiceWordInline { min-height: 44px; padding: 0 1px; margin: 0 1px; font-size: .82rem; }
 .inlineChoices { display: inline-flex; align-items: center; white-space: nowrap; margin-left: 4px; }
 .poolItem { border-radius: 5px; border-color: #93c5fd; background: #f8fbff; }
+
+.poolItemImage {
+  display: block;
+  max-width: 100%;
+  max-height: 96px;
+  border-radius: 6px;
+  object-fit: contain;
+}
 .zoneGrid { gap: 22px; }
 .zone { border-radius: 8px; background: #f8fbff; }
 

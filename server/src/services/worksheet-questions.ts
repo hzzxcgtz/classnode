@@ -2004,7 +2004,7 @@ const VALIDATORS: Record<QuestionType, (node: QuestionNode, errors: string[]) =>
       ? node.data.placement as Record<string, unknown>
       : {};
     if (items.ids.length < 1) errors.push('归类题至少需要一个条目');
-    if (zones.ids.length < 2) errors.push('归类题至少需要两个框');
+    if (zones.ids.length < 1) errors.push('归类题至少需要一个分类框');
     if (!items.allValid) errors.push('归类题里有条目缺少 id');
     else if (new Set(items.ids).size !== items.ids.length) errors.push('归类题里有重复的条目 id');
     // ⚠️ 框的 id 重复**也要查**（与上面条目那条同一个理由）：两个框共用一个 id 时

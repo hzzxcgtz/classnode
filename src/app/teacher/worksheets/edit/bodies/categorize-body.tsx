@@ -1,7 +1,10 @@
 'use client';
 
+import { IconPhoto } from '@tabler/icons-react';
 import type { WorksheetQuestionNode } from '@/lib/types';
+import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { TrashIcon } from '../editor-icons';
+import { ImageDropOverlay, useImageUpload } from '../use-image-upload';
 import {
   categorizeAddItem,
   categorizeAddZone,
@@ -12,6 +15,7 @@ import {
   renameEntryAt,
   writeCategorize,
   type CategorizeData,
+  type ItemEntry,
 } from '../worksheet-editor-core';
 
 /** 框的名字（没写时也要能选、能读，所以给一句看得出是哪一个的话）。 */
@@ -51,54 +55,27 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
       <div className="worksheet-editor-block">
         <span className="worksheet-editor-block-label">{showAnswer ? '条目与正确分类' : '条目'}</span>
         <div className={`worksheet-editor-options worksheet-editor-category-items${showAnswer ? '' : ' is-collection'}`}>
-          {items.map((entry, index) => {
-            const zoneId = placement[entry.id] ?? '';
-            const zoneExists = zones.some(zone => zone.id === zoneId);
-            return (
-              <div className="worksheet-editor-option" key={index}>
-                <input
-                  className="input worksheet-editor-option-input"
-                  value={entry.text}
-                  placeholder={`条目 ${index + 1}`}
-                  onChange={event => commit({ ...categorize, items: renameEntryAt(items, index, event.target.value) })}
-                />
-                {showAnswer && (<>
-<select
-                  className="input worksheet-editor-pair-select"
-                  value={zoneId}
-                  aria-label={`「${entry.text.trim() || `条目 ${index + 1}`}」归到哪个框`}
-                  onChange={event => commit({ ...categorize, placement: placementSet(placement, entry.id, event.target.value) })}
-                >
-                  {/* 🔴 这些是**原生 `<option>`**，它只能装纯文本 ⇒ 下面那个框名里的
-                      数学公式（`$x^2$`）**在这里渲染不出来**（会显示源码）。
-                      这是**物理上限**，不是漏改：2026-09-30 那次「凡教师能打字处都支持」
-                      有一条边界，见 `specs/2026-09-30-题干-数学公式.md` 的「明确不做」。
-                      ⚠️ 要让它也渲染，得把这个下拉整个自绘掉 —— 成本远超收益，
-                      而且它只是一个**选择器**，不是题面。 */}
-                  <option value="">请选择</option>
-                  {zones.map((zone, zoneIndex) => (
-                    <option key={zone.id} value={zone.id}>{zoneLabel(zone.text, zoneIndex)}</option>
-                  ))}
-                  {zoneId && !zoneExists ? (
-                    // 归属指向一个已经被删掉的框（手工改过的行才会出现）：显式画出来，
-                    // 免得下拉显示成「请选择」而 `placement` 里其实还留着一条 —— 屏幕与数据必须一致。
-                    <option value={zoneId}>（原分类框已删除）</option>
-                  ) : null}
-                </select>
-                </>)}
-                <button
-                  type="button"
-                  className="worksheet-editor-icon-button is-danger"
-                  disabled={items.length <= 1}
-                  title={items.length <= 1 ? '至少保留一个条目' : '删除这个条目'}
-                  aria-label={`删除条目 ${entry.text.trim() || index + 1}`}
-                  onClick={() => commit(categorizeRemoveItem(categorize, index))}
-                >
-                  <TrashIcon />
-                </button>
-              </div>
-            );
-          })}
+          {items.map((entry, index) => (
+            <CategorizeItemRow
+              key={index}
+              nodeId={node.id}
+              entry={entry}
+              index={index}
+              zoneId={placement[entry.id] ?? ''}
+              zones={zones}
+              showAnswer={showAnswer}
+              canRemove={items.length > 1}
+              onTextChange={text => commit({ ...categorize, items: renameEntryAt(items, index, text) })}
+              onImageChange={url => commit({
+                ...categorize,
+                items: items.map((item, itemIndex) => itemIndex === index
+                  ? { ...item, ...(url ? { imageUrl: url } : { imageUrl: undefined }) }
+                  : item),
+              })}
+              onPlacementChange={zoneId => commit({ ...categorize, placement: placementSet(placement, entry.id, zoneId) })}
+              onRemove={() => commit(categorizeRemoveItem(categorize, index))}
+            />
+          ))}
         </div>
         <div className="worksheet-editor-inline-actions">
           <button type="button" className="btn btn-secondary worksheet-editor-add-item" onClick={() => commit(categorizeAddItem(categorize, ''))}>
@@ -119,8 +96,8 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
               <button
                 type="button"
                 className="worksheet-editor-icon-button is-danger"
-                disabled={zones.length <= 2}
-                title={zones.length <= 2 ? '至少保留两个分类框' : '删除分类框，其条目将恢复为未分类'}
+                disabled={zones.length <= 1}
+                title={zones.length <= 1 ? '至少保留一个分类框' : '删除分类框，其条目将恢复为未分类'}
                 aria-label={`删除${zoneLabel(zone.text, index)}`}
                 onClick={() => commit(categorizeRemoveZone(categorize, index))}
               >
@@ -145,6 +122,90 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
         </div>
       </div>
 
+    </div>
+  );
+}
+
+/** 归类题的单个条目行：文字 + 配图上传/预览/移除 + 正确归属 + 删除。 */
+function CategorizeItemRow({ nodeId, entry, index, zoneId, zones, showAnswer, canRemove, onTextChange, onImageChange, onPlacementChange, onRemove }: {
+  nodeId: string;
+  entry: ItemEntry;
+  index: number;
+  zoneId: string;
+  zones: ItemEntry[];
+  showAnswer: boolean;
+  canRemove: boolean;
+  onTextChange: (text: string) => void;
+  onImageChange: (url?: string) => void;
+  onPlacementChange: (zoneId: string) => void;
+  onRemove: () => void;
+}) {
+  const image = useImageUpload(`${nodeId}:categorize:${entry.id || index}`, url => onImageChange(url));
+  const zoneExists = zones.some(zone => zone.id === zoneId);
+  return (
+    <div className={`worksheet-editor-option worksheet-editor-image-row${image.dragging ? ' is-file-over' : ''}`} {...image.dropProps}>
+      <input
+        className="input worksheet-editor-option-input"
+        value={entry.text}
+        placeholder={`条目 ${index + 1}`}
+        onChange={event => onTextChange(event.target.value)}
+      />
+      {entry.imageUrl && (
+        <div className="worksheet-editor-option-image-preview">
+          <img src={worksheetAssetUrl(entry.imageUrl)} alt={`条目 ${index + 1} 配图预览`} />
+          <button
+            type="button"
+            className="worksheet-editor-image-remove"
+            aria-label={`移除条目 ${index + 1} 的图片`}
+            title={`移除条目 ${index + 1} 的图片`}
+            onClick={() => onImageChange(undefined)}
+          />
+        </div>
+      )}
+      <div className="worksheet-editor-option-image-action">
+        <label title={entry.imageUrl ? '更换条目配图，也可把图片拖到这一行' : '给条目添加图片，也可把图片拖到这一行'}>
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={image.uploading}
+            aria-label={`给条目 ${index + 1} 上传图片`}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void image.upload(file);
+              event.target.value = '';
+            }}
+          />
+          {image.uploading ? '…' : <IconPhoto size={14} aria-hidden="true" />}
+        </label>
+      </div>
+      {showAnswer && (
+        <select
+          className="input worksheet-editor-pair-select"
+          value={zoneId}
+          aria-label={`「${entry.text.trim() || `条目 ${index + 1}`}」归到哪个框`}
+          onChange={event => onPlacementChange(event.target.value)}
+        >
+          <option value="">请选择</option>
+          {zones.map((zone, zoneIndex) => (
+            <option key={zone.id} value={zone.id}>{zoneLabel(zone.text, zoneIndex)}</option>
+          ))}
+          {zoneId && !zoneExists ? (
+            <option value={zoneId}>（原分类框已删除）</option>
+          ) : null}
+        </select>
+      )}
+      <button
+        type="button"
+        className="worksheet-editor-icon-button is-danger"
+        disabled={!canRemove}
+        title={!canRemove ? '至少保留一个条目' : '删除这个条目'}
+        aria-label={`删除条目 ${entry.text.trim() || index + 1}`}
+        onClick={onRemove}
+      >
+        <TrashIcon />
+      </button>
+      {image.dragging && <ImageDropOverlay label={`条目 ${index + 1} 配图`} replacing={Boolean(entry.imageUrl)} />}
+      {image.error && <span className="worksheet-editor-option-upload-error" role="alert">{image.error}</span>}
     </div>
   );
 }

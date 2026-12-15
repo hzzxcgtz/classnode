@@ -15,6 +15,7 @@ import {
   type AnswerDraft,
 } from '@/lib/worksheet-answer-value';
 import type { WorksheetQuestionNode } from '@/lib/types';
+import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { usePointerDrag, type DragPoint } from '../use-pointer-drag';
 // ★ 2026-09-30：条目与框名里的数学公式。走题干那**同一个**渲染器。
 import { PromptText } from '@/lib/worksheet-prompt-text';
@@ -61,7 +62,8 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
   const assignment = draft.assignment;
 
   const textOf: Record<string, string> = {};
-  items.forEach((entry) => { textOf[entry.id] = entry.text; });
+  const imageOf: Record<string, string | undefined> = {};
+  items.forEach((entry) => { textOf[entry.id] = entry.text; imageOf[entry.id] = entry.imageUrl; });
 
   const place = (itemId: string, zoneId: string) => {
     setSelection(clearSelection());
@@ -160,7 +162,10 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
             所以改这一处两处都生效。 */}
         {textOf[itemId]
           ? <PromptText text={textOf[itemId]} placeholder="" />
-          : <span className={styles.placeholder}>（这一条还没写）</span>}
+          : imageOf[itemId] ? null : <span className={styles.placeholder}>（这一条还没写）</span>}
+        {imageOf[itemId] && (
+          <img className={styles.poolItemImage} src={worksheetAssetUrl(imageOf[itemId]!)} alt={textOf[itemId] || '条目配图'} />
+        )}
       </div>
     );
   };
@@ -186,9 +191,7 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
             <div key={zone.id} className={className} style={{ '--zone-tint': zoneTint(zoneIndex) } as CSSProperties} {...drag.targetProps(zone.id)}>
               <div className={styles.zoneHead}>
                 {/* ★ 2026-09-30：框名走 `PromptText`。 */}
-                {zone.text
-                  ? <PromptText text={zone.text} placeholder="" />
-                  : <span className={styles.placeholder}>（这个框还没写名字）</span>}
+                {zone.text ? <PromptText text={zone.text} placeholder="" /> : null}
               </div>
               {inside.length === 0 ? <p className={styles.cardNote}>（空的）</p> : inside.map((entry) => chip(entry.id, zoneTint(zoneIndex)))}
             </div>

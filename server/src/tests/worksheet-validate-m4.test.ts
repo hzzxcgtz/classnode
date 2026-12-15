@@ -326,7 +326,9 @@ test('归类题：缺归属 / 指向不存在的框 都要拒绝', () => {
   rejected('categorize', { items: [{ id: 'i1', text: '猫' }], zones: ZONES, placement: { i1: 'z9' } });
   rejected('categorize', { items: [{ id: 'i1', text: '猫' }, { id: 'i2', text: '麻雀' }], zones: ZONES, placement: { i1: 'z1' } });
   rejected('categorize', { items: [], zones: ZONES, placement: {} });
-  rejected('categorize', { items: [{ id: 'i1', text: '猫' }], zones: [{ id: 'z1', label: '只有一个框' }], placement: { i1: 'z1' } });
+  accepted('categorize', { items: [{ id: 'i1', text: '猫' }], zones: [{ id: 'z1', label: '只有一个框' }], placement: { i1: 'z1' } });
+  accepted('categorize', { items: [{ id: 'i1', text: '猫' }], zones: [{ id: 'z1', label: '' }], placement: { i1: 'z1' } });
+  accepted('categorize', { items: [{ id: 'i1', text: '猫', imageUrl: '/uploads/cat.png' }], zones: [{ id: 'z1', label: '' }], placement: { i1: 'z1' } });
   // 框的 id 重复
   rejected('categorize', { items: [{ id: 'i1', text: '猫' }], zones: [{ id: 'z1', label: '甲' }, { id: 'z1', label: '乙' }], placement: { i1: 'z1' } });
 });

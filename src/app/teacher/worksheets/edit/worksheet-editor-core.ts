@@ -229,6 +229,8 @@ function randomIdSuffix(): string {
 export interface ItemEntry {
   id: string;
   text: string;
+  /** 归类题条目可选配图（其余条目类型不渲染，但读写时原样保留）。 */
+  imageUrl?: string;
 }
 
 /** 条目文本的键名：`items` / `left` / `right` 用 `text`，`zones` 用 `label`。 */
@@ -304,9 +306,11 @@ export function readEntries(raw: unknown, field: EntryTextField = 'text'): ItemE
     if (!item || typeof item !== 'object' || Array.isArray(item)) return;
     const row = item as Record<string, unknown>;
     const text = row[field];
+    const imageUrl = row.imageUrl;
     entries.push({
       id: typeof row.id === 'string' ? row.id : '',
       text: typeof text === 'string' ? text : '',
+      ...(typeof imageUrl === 'string' && imageUrl ? { imageUrl } : {}),
     });
   });
   return entries;
@@ -321,7 +325,11 @@ export function readEntries(raw: unknown, field: EntryTextField = 'text'): ItemE
  * 触发补 id 的是教师**动一下这个列表**（改文字 / 增删），不是「打开页面」。
  */
 export function writeEntries(entries: ItemEntry[], field: EntryTextField = 'text'): Array<Record<string, unknown>> {
-  return entries.map((entry) => ({ id: entry.id || newItemId(), [field]: entry.text }));
+  return entries.map((entry) => ({
+    id: entry.id || newItemId(),
+    [field]: entry.text,
+    ...(entry.imageUrl ? { imageUrl: entry.imageUrl } : {}),
+  }));
 }
 
 /**

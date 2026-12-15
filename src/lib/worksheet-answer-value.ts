@@ -201,6 +201,7 @@ export type EntryTextField = 'text' | 'label';
 export interface WorksheetEntry {
   id: string;
   text: string;
+  imageUrl?: string;
 }
 
 /**
@@ -220,7 +221,12 @@ export function readEntries(raw: unknown, field: EntryTextField): WorksheetEntry
     const id = row.id;
     if (typeof id !== 'string' || !id) return;
     const text = row[field];
-    entries.push({ id, text: typeof text === 'string' ? text : '' });
+    const imageUrl = row.imageUrl;
+    entries.push({
+      id,
+      text: typeof text === 'string' ? text : '',
+      ...(typeof imageUrl === 'string' && imageUrl ? { imageUrl } : {}),
+    });
   });
   return entries;
 }

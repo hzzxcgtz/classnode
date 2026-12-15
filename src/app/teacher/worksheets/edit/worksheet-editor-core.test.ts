@@ -1571,6 +1571,21 @@ test('readEntries 容错：非对象丢掉、text 非字符串当空串、缺 id
   assert.deepEqual(readEntryIds([{ id: 'i1' }, { text: '没有 id' }, { id: '' }]), ['i1']);
 });
 
+test('条目配图：readEntries / writeEntries 保留 imageUrl，坏值丢弃', () => {
+  const read = readEntries([
+    { id: 'i1', text: '甲', imageUrl: '/uploads/a.png' },
+    { id: 'i2', text: '乙', imageUrl: 7 },
+  ]);
+  assert.deepEqual(read, [
+    { id: 'i1', text: '甲', imageUrl: '/uploads/a.png' },
+    { id: 'i2', text: '乙' },
+  ]);
+  assert.deepEqual(writeEntries(read), [
+    { id: 'i1', text: '甲', imageUrl: '/uploads/a.png' },
+    { id: 'i2', text: '乙' },
+  ]);
+});
+
 test('🔴 writeEntries 给缺 id 的条目补一个（教师动一下列表就能修好一行坏数据）', () => {
   // 读的时候**不补**（每渲染一次换一个 id = 另一种「id 会变」）；写的时候补一次。
   const written = writeEntries([entry('', '甲'), entry('i2', '乙')]);

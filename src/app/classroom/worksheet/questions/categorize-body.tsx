@@ -174,7 +174,7 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
 
   return (
     <ThemePart part="zone" label="归类板">
-    <div className={styles.categorizeWrap}>
+    <div className={styles.categorizeWrap} data-theme-categorize>
       {!theme && <p className={styles.dragHint}>点一下条目，再点它该去的框（也可以直接把条目拖进框里；点条目池能把它取回来）。</p>}
       <div
         className={`${styles.pool}${drag.hoverTargetId === POOL_TARGET ? ` ${styles.dropActive}` : ''}`}

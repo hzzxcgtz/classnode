@@ -4294,10 +4294,10 @@
 /* 归类题（主题层）：待归类池 / 分类容器做成带底纹图案的卡片，条目做成无把手、
    整块可拖的圆角小块。容器图案可在主题工具栏里一键隐藏。 */
 .questions [data-theme-stage] .categorizeWrap {
-  padding: 12px;
-  border: 1px solid var(--theme-glass-border, rgb(255 255 255 / 28%));
-  border-radius: 16px;
-  background: var(--theme-glass, rgb(255 255 255 / 10%));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .questions [data-theme-stage] .pool {
@@ -4319,6 +4319,10 @@
   color: #35485a;
   font-size: .78rem;
   font-weight: 800;
+}
+
+.questions [data-theme-stage] .poolHead {
+  display: none;
 }
 
 .questions [data-theme-stage] .zone {

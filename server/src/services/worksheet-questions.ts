@@ -1,3 +1,4 @@
+import { isValidSubmitLimit, submitLimitFor } from './worksheet-submit-limit.js';
 import { readThemeLayout } from './worksheet-theme-layout.js';
 import { ratingConfig } from './worksheet-rating.js';
 import { canvasAutoReviewIds, canvasMatchChoices, readImageCanvas } from './worksheet-image-canvas.js';
@@ -2050,5 +2051,8 @@ export function validateQuestion(node: QuestionNode): string[] {
     ? { ...node, autoGrade: requiresConfiguredAnswer || node.data.evaluationMode === 'answer' }
     : node;
   VALIDATORS[node.type](checked, errors);
+  if (node.data.submitLimit !== undefined && !isValidSubmitLimit(node.data.submitLimit)) {
+    errors.push('允许提交次数须为 1–20 的整数');
+  }
   return errors;
 }

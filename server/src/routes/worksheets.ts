@@ -1,3 +1,4 @@
+import { submitLimitFor } from '../services/worksheet-submit-limit.js';
 import { readThemeLayout } from '../services/worksheet-theme-layout.js';
 import multer from 'multer';
 import { exportWorksheetPackage, readWorksheetPackage, withWorksheetPackageAttachments, WorksheetPackageError, worksheetPackageLimit } from '../services/worksheet-package.js';
@@ -3734,7 +3735,7 @@ router.get('/:id/answers', worksheetMutation(async (req, res, database) => {
       // ⚠️ `isCorrect` **在，且只增不改**；`gradeState` / `score` 是 B1 新增的（规格 §12）。
       select: {
         questionId: true, value: true, status: true, submittedAt: true,
-        isCorrect: true, gradeState: true, score: true,
+        isCorrect: true, gradeState: true, score: true, submitCount: true,
       },
       // 顺序无关（前端按 `questionId` 配对），但固定下来让响应可比对 ——
       // 用例里的 `deepEqual` 与人工排障都因此少一处「这次顺序为什么不一样」。
@@ -3926,17 +3927,9 @@ router.put('/:id/answers', worksheetMutation(async (req, res, database) => {
     // ⚠️ 这一步排在 `ensureResponse` **之前**：被拒的保存不留任何痕迹
     // （建会话/把整卷从 submitted 拨回 in-progress 都算痕迹）。
     const { allowResubmit } = readStudentSettings(ctx.worksheet.settings);
-    const personalSettings = individualReviewSettings(node);
-    if (personalSettings.enabled) {
-      const current = await ctx.prisma.worksheetAnswer.findFirst({ where: { questionId, response: { classroomId: ctx.classroomId, worksheetId: ctx.worksheet.id, participantId: ctx.participantId } }, select: { id: true } });
-      if (current) {
-        const pending = await ctx.prisma.worksheetAnswerReview.count({ where: { answerId: current.id, status: 'pending' } });
-        const used = await ctx.prisma.worksheetAnswerReview.count({ where: { answerId: current.id, source: 'student', status: 'succeeded' } });
-        if (pending || used >= personalSettings.limit) return res.status(409).json({ error: pending ? 'AI 正在评价，请等待结果后再修改' : '评价次数已用完，作品已定稿；请联系老师增加次数' });
-      }
-    }
-    const canvasTask = node.type === 'image-canvas';
-    if (canvasTask || (!allowResubmit && !personalSettings.enabled)) {
+    // 只由「允许提交次数」决定能不能修改；AI 评价次数是独立的，不再锁保存。
+    const submitLimit = submitLimitFor(node, allowResubmit);
+    {
       const current = await ctx.prisma.worksheetAnswer.findFirst({
         where: {
           questionId,
@@ -3946,12 +3939,12 @@ router.put('/:id/answers', worksheetMutation(async (req, res, database) => {
             participantId: ctx.participantId,
           },
         },
-        select: { status: true, value: canvasTask && allowResubmit },
+        select: { status: true, submitCount: true },
       });
       if (current?.status === 'submitted') {
-        if (!allowResubmit) return res.status(409).json({ error: '老师已设置当前任务提交后不可修改' });
-        if (isDeepStrictEqual(current.value, body.value)) {
-          return res.json({ success: true, questionId, status: 'submitted' });
+        const submitCount = current.submitCount ?? 1;
+        if (submitCount >= submitLimit) {
+          return res.status(409).json({ error: `已达到允许提交次数（${submitLimit} 次）`, code: 'submit-limit-reached' });
         }
       }
     }
@@ -4080,7 +4073,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
       },
       // ★ 2026-10-07：三列一起取回来 —— 本地判分对这道题**没有结论**时（主观题 /
       //   关掉自动评分），它们**只可能来自 AI 写回**，提交这一下不许把它们覆盖没。
-      select: { id: true, responseId: true, value: true, status: true, isCorrect: true, gradeState: true, score: true },
+      select: { id: true, responseId: true, value: true, status: true, isCorrect: true, gradeState: true, score: true, submitCount: true },
     });
     if (!answer) return res.status(400).json({ error: '请先作答再提交当前任务' });
     const deskReview = deskReviewSettings(node);
@@ -4116,14 +4109,17 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
       return res.json({ isCorrect: answer.isCorrect, gradeState: answer.gradeState, score: answer.score, reviewId: duplicate.id, reviewStatus: duplicate.status });
     }
     const { allowResubmit, autoGrade } = readStudentSettings(ctx.worksheet.settings);
-    if (node.type === 'image-canvas' && answer.status === 'submitted') {
-      return res.status(409).json({
-        error: allowResubmit ? '这项任务已提交，修改作答后才能再次提交' : '老师已设置当前任务提交后不可修改',
-      });
+    // 「允许提交次数」取代原来的 allowResubmit：提交次数到了才拒绝。
+    const submitLimit = submitLimitFor(node, allowResubmit);
+    const submitCount = answer.submitCount ?? (answer.status === 'submitted' ? 1 : 0);
+    if (submitCount >= submitLimit) {
+      return res.status(409).json({ error: `已达到允许提交次数（${submitLimit} 次）`, code: 'submit-limit-reached' });
     }
-    if (reviewSettings.enabled && await ctx.prisma.worksheetAnswerReview.count({ where: { answerId: answer.id, status: 'pending' } })) return res.status(409).json({ error: 'AI 正在评价这项任务，请等待结果' });
-    const reviewUsed = reviewSettings.enabled ? await ctx.prisma.worksheetAnswerReview.count({ where: { answerId: answer.id, status: 'succeeded', source: 'student' } }) : 0;
-    if (reviewSettings.enabled && reviewUsed >= reviewSettings.limit) return res.status(409).json({ error: '当前任务的 AI 评价次数已用完', code: 'review-limit-reached' });
+    // AI 评价次数是独立的：用完只是不再评价，仍然允许提交并留原始快照。
+    const aiUsed = reviewSettings.enabled
+      ? await ctx.prisma.worksheetAnswerReview.count({ where: { answerId: answer.id, source: 'student', status: { in: ['succeeded', 'pending'] } } })
+      : 0;
+    const evaluate = reviewSettings.enabled && aiUsed < reviewSettings.limit;
 
 
     const now = new Date();
@@ -4183,7 +4179,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
       // 顺手在这里推进 `savedAt` 的后果是：学生交完卷什么都不动，看板的「距上次保存」
       // 也会显示成「刚刚保存过」，而教师据此以为他还在写。**别加。**
       // （「提交」这件事本身有时间戳：本行的 `submittedAt`。）
-      data: { status: 'submitted', submittedAt: now, isCorrect, gradeState, score },
+      data: { status: 'submitted', submittedAt: now, isCorrect, gradeState, score, submitCount: submitCount + 1 },
     });
 
     // 整卷进度：当前 content 里的每一题都 `submitted` 才算交卷。
@@ -4218,8 +4214,9 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
     // questionId 可带，而看板的「已交 N/M」由逐题广播累加即可。
     let reviewId: string | null = null;
     let reviewStatus: string | null = null;
-    if (node.type === 'image-canvas' || supportsAiScoring(node)) {
-      const evaluate = reviewSettings.enabled;
+    {
+      // 每次提交都写一条不可变快照：有 AI 评价就是 pending，没有就是 submitted。
+      // 这样「没开 AI 但想追踪学生提交了几次、每次原始内容」也能成立。
       const scoringUnit = aiScoringUnitForRewardStyle(readStudentSettings(ctx.worksheet.settings).rewardStyle);
       const config = aiScoringConfigOf(node, scoringUnit);
       const settings = normalizeSettings(ctx.worksheet.settings) as Record<string, unknown>;
@@ -4243,6 +4240,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
       isCorrect,
       gradeState,
       score,
+      submitCount: submitCount + 1,
       wrongBlankIndexes: verdict ? fillBlankWrongIndexes(node, answer.value) : [],
       // 同上：只在**判过分**的这次提交响应里发，且只发答错的那部分。
       // ⚠️ 名字仍是 `correctBlanks`（键集是被三条用例锁着的窄口，且不许含 `answers` 子串），

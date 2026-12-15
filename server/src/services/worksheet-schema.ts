@@ -92,6 +92,7 @@ const TABLES: Array<{ name: string; createTable: string; indexes: Array<{ name: 
     "createdAt" DATETIME,
     "savedAt" DATETIME,
     "saveCount" INTEGER,
+    "submitCount" INTEGER,
     CONSTRAINT "WorksheetAnswer_responseId_fkey" FOREIGN KEY ("responseId") REFERENCES "WorksheetResponse" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );`,
     indexes: [
@@ -268,6 +269,11 @@ export async function ensureWorksheetAnswerColumns(
   if (!cols.some((c) => c.name === 'saveCount')) {
     await prisma.$executeRawUnsafe(`ALTER TABLE "WorksheetAnswer" ADD COLUMN "saveCount" INTEGER`);
     columnsAdded.push('saveCount');
+  }
+
+  if (!cols.some((c) => c.name === 'submitCount')) {
+    await prisma.$executeRawUnsafe(`ALTER TABLE "WorksheetAnswer" ADD COLUMN "submitCount" INTEGER`);
+    columnsAdded.push('submitCount');
   }
 
   // 🔴 **回填**：旧行的 `isCorrect` 是那时**全部**的信息（当时没有部分给分）。不回填的话，

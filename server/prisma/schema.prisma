@@ -626,6 +626,7 @@ model WorksheetAnswer {
   createdAt    DateTime? // 这一题**第一次**落库的时刻
   savedAt      DateTime? // **最近一次保存**的时刻。⚠️ 提交**不推进它**（见下方写入侧注释）
   saveCount    Int?      // 保存过几次
+  submitCount  Int?      // 成功提交过几次（允许提交次数的计数）
 
   reviews WorksheetAnswerReview[]
   response WorksheetResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)

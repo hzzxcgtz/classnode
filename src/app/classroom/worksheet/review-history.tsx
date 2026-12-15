@@ -29,7 +29,8 @@ export function ReviewHistory({ node, reviews, currentValue, onRetry, renderRevi
     setRetrying(id);
     try { await onRetry(id); } finally { setRetrying(null); }
   };
-  const records = reviews.filter(r => r.status !== 'submitted');
+  // 教师端要看全部提交（包括没做 AI 评价的原始提交）；学生端仍只显示有评价的记录。
+  const records = teacherView ? reviews : reviews.filter(r => r.status !== 'submitted');
   if (!records.length) return null;
   const currentView = teacherView ? answerView(node, currentValue) : null;
   const currentAudioUrl = currentView?.kind === 'audio' ? currentView.url : null;
@@ -40,7 +41,7 @@ export function ReviewHistory({ node, reviews, currentValue, onRetry, renderRevi
     }}>
       <summary className={styles.reviewRevisionSummary}>
         <span className={styles.reviewRevisionIdentity}><strong>{reviewSourceLabel(r.source)}{r.source === 'student' ? ` · 第 ${records.slice(index).filter(item => item.source === 'student').length} 次` : ''}</strong><time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('zh-CN')}</time></span>
-        <span className={styles.reviewRevisionResult}>{(r.status === 'succeeded' || r.status === 'superseded') ? <ReviewReward score={r.score} maxScore={r.maxScore} unit={r.unit} /> : r.status === 'pending' ? (r.phase === 'queued' ? '等待评价' : '正在评价') : '评价失败'}</span>
+        <span className={styles.reviewRevisionResult}>{(r.status === 'succeeded' || r.status === 'superseded') ? <ReviewReward score={r.score} maxScore={r.maxScore} unit={r.unit} /> : r.status === 'pending' ? (r.phase === 'queued' ? '等待评价' : '正在评价') : r.status === 'submitted' ? '已提交 · 未评价' : '评价失败'}</span>
         <span className={styles.reviewRevisionChevron} aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m9 5 7 7-7 7" /></svg></span>
       </summary>
       <div className={styles.reviewRevisionBody}>
@@ -54,7 +55,7 @@ export function ReviewHistory({ node, reviews, currentValue, onRetry, renderRevi
       })()}
       {r.status === 'superseded' && <p role="status">{r.error || '历史结果，不计入当前成绩和评价次数'}</p>}
       <div className={styles.reviewEvaluation}><div className={styles.reviewEvaluationText}>
-      <AiReviewFeedback reason={r.reason} advice={r.advice} actions={renderReviewActions?.(r)}/>
+      <AiReviewFeedback reason={r.reason} advice={r.advice} actions={r.status === 'submitted' ? undefined : renderReviewActions?.(r)}/>
       </div></div>
       {renderReviewDetails?.(r)}
       {r.status === 'failed' && <ReviewFailure review={r} onRetry={onRetry && r.canRetry !== false && r.id === reviews.find(item => item.source === 'student')?.id ? () => retry(r.id) : undefined} retrying={retrying !== null} />}

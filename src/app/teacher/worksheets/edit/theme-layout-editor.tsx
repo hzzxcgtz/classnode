@@ -892,7 +892,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                   {targetParts.includes('zone') && (
                     <button type="button" className={styles.haloToggle} data-active={patternOn || undefined}
                       aria-pressed={patternOn} disabled={uploading}
-                      aria-label="容器图案" title="容器图案：显示/隐藏分类容器本身的底纹"
+                      aria-label="容器框" title="容器框：在底图上显示/隐藏分类容器的边框与底纹"
                       onClick={() => updateStyle({ pattern: patternOn ? false : undefined })}>
                       <IconPalette size={16} aria-hidden="true" />
                     </button>

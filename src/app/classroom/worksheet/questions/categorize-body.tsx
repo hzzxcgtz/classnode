@@ -37,7 +37,7 @@ import styles from '../worksheet.module.css';
  * 点同一个条目 ⇒ 取消选中（`tapSource` 的往返）。
  *
  * ── 拖拽那一条路（叠上去的增强，**本机未验证**）───────────────────────────
- * 从条目按住拖到框上（或者拖回池子）。落位与点选共用同一份 `draft.assignment`。
+ * 从条目按住拖到框上（或者拖回池子）；拖出框外松开表示取消分类。落位与点选共用同一份 `draft.assignment`。
  *
  * ⚠️ 条目池同时也是**落点**（`POOL_TARGET`），这是一个真实的目标 id 而不是空值：
  * 它必须是一个**字符串常量**，因为落点是从 DOM 的 `data-drop-id` 读回来的
@@ -115,11 +115,9 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
       setSelection(tapSource(selection, id));
     },
     onDrop: (sourceId, targetId) => {
-      // ★ 2026-09-26：`onDrop` 现在在「拖到空白处松手」（`targetId === null`）时**也会**被调用。
-      // 这里什么都不做 —— ⚠️ 别把 `null` 当成条目池：池子是一个**明确的目标**、
-      // 有自己的 id（`POOL_TARGET`），把 null 当池子会让「拖歪了」变成「把条目扔回池子」。
-      if (targetId === null) return;
-      if (targetId === POOL_TARGET) take(sourceId);
+      // 2026-12-15（教师）：条目移出框的区域后松手，即表示取消这个词的分类。
+      // 拖回条目池或拖到任何框外（targetId 为 null）都执行取回；落到目标框则放进去。
+      if (targetId === null || targetId === POOL_TARGET) take(sourceId);
       else place(sourceId, targetId);
     },
   });
@@ -175,12 +173,11 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
   return (
     <ThemePart part="zone" label="归类板">
     <div className={styles.categorizeWrap} data-theme-categorize>
-      {!theme && <p className={styles.dragHint}>点一下条目，再点它该去的框（也可以直接把条目拖进框里；点条目池能把它取回来）。</p>}
+      {!theme && <p className={styles.dragHint}>点一下条目，再点它该去的框；也可以直接把条目拖进框里。把条目拖出框外松开，即取消这个词的分类。</p>}
       <div
         className={`${styles.pool}${drag.hoverTargetId === POOL_TARGET ? ` ${styles.dropActive}` : ''}`}
         {...drag.targetProps(POOL_TARGET)}
       >
-        <div className={styles.poolHead}>待归类</div>
         {pool.length === 0 ? <p className={styles.cardNote}>（都放好了）</p> : pool.map((entry) => chip(entry.id, CATEGORIZE_POOL_TINT))}
       </div>
       <div className={styles.zoneGrid}>
@@ -193,7 +190,7 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
                 {/* ★ 2026-09-30：框名走 `PromptText`。 */}
                 {zone.text ? <PromptText text={zone.text} placeholder="" /> : null}
               </div>
-              {inside.length === 0 ? <p className={styles.cardNote}>（空的）</p> : inside.map((entry) => chip(entry.id, zoneTint(zoneIndex)))}
+              {inside.map((entry) => chip(entry.id, zoneTint(zoneIndex)))}
             </div>
           );
         })}

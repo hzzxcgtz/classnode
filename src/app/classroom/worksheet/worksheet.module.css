@@ -1277,8 +1277,7 @@
   word-break: break-word;
 }
 
-.orderText::before,
-.poolItem::before {
+.orderText::before {
   content: '⋮⋮';
   margin-right: 8px;
   color: #94a3b8;

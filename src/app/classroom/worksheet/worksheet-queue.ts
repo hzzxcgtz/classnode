@@ -359,6 +359,8 @@ export interface SavedAnswerRow {
   wrongBlankIndexes?: number[];
   /** ★ 2026-09-27：答错的空的**正确答案**；⚠️ 只在已提交的题上有内容（服务端刻意剥掉整张答案键）。 */
 correctBlanks?: Record<string, string>;
+  /** 已成功提交过几次（服务端的 submitCount；旧行可能为 null）。 */
+  submitCount?: number | null;
   /**
    * ★ M4a：这一题拿到的**绝对数**（教师逐题填的两个档之一，规格 §12）。
    *
@@ -423,6 +425,8 @@ export interface HydratedAnswerState {
   wrongBlankIndexes: Record<string, number[]>;
   /** 每题的「答错的空 ⇒ 正确答案」。**可选**：加它时不想逼所有构造点都补一格。 */
 correctBlanks?: Record<string, Record<string, string>>;
+  /** 每道题已经成功提交过几次。 */
+  submitCounts: Record<string, number>;
   /** 「库里**确实已经有这一行**」的题的「上一次落库的值」——「清空」判据吃它。 */
   lastSent: Record<string, WorksheetAnswerValue | null>;
 }
@@ -471,6 +475,7 @@ export function hydrateAnswers(
   const wrongBlankIndexes: Record<string, number[]> = {};
   const correctBlanks: Record<string, Record<string, string>> = {};
   const lastSent: Record<string, WorksheetAnswerValue | null> = {};
+  const submitCounts: Record<string, number> = {};
   const byId: Record<string, WorksheetQuestionNode> = {};
   questions.forEach((node) => { byId[node.id] = node; });
 
@@ -491,6 +496,7 @@ export function hydrateAnswers(
     wrongBlankIndexes[row.questionId] = row.wrongBlankIndexes ?? [];
     correctBlanks[row.questionId] = row.correctBlanks ?? {};
     lastSent[row.questionId] = row.value;
+    submitCounts[row.questionId] = typeof row.submitCount === 'number' ? row.submitCount : row.status === 'submitted' ? 1 : 0;
   });
 
   // ② 🔴 队列赢（见上面那段）。
@@ -508,5 +514,5 @@ export function hydrateAnswers(
     delete lastSent[item.questionId];
   });
 
-  return { drafts, statuses, scores, gradeStates, wrongBlankIndexes, correctBlanks, lastSent };
+  return { drafts, statuses, scores, gradeStates, wrongBlankIndexes, correctBlanks, lastSent, submitCounts };
 }

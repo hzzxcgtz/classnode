@@ -1,5 +1,6 @@
 'use client';
 import { WorksheetThemeImage } from '@/components/worksheet-theme-image';
+import { submitLimitFor } from '../../../../server/src/services/worksheet-submit-limit';
 import { ThemePart, ThemePartsContext, themeInk, themePosition, type ThemeLayoutControls } from '@/components/worksheet-theme-parts';
 import { WorksheetDirectory } from './worksheet-directory';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
@@ -145,6 +146,7 @@ function parseSavedAnswers(raw: unknown): SavedAnswerRow[] {
       // 读不出来落到 `null`（= 没判分），而 `scoreFromWire` 会回落到 `isCorrect` ——
       // **升级前落库的旧行没有 `score`**，那正是那条兜底存在的理由。
       score: typeof row.score === 'number' && isFinite(row.score) ? row.score : null,
+      submitCount: typeof row.submitCount === 'number' ? row.submitCount : null,
     });
   });
   return out;
@@ -347,6 +349,8 @@ export interface WorksheetQuestionListProps {
    * 那里 `statuses` 是空的，没有「已提交」可言。
    */
   allowResubmit: boolean;
+  /** 每道题已成功提交过几次（服务端答案行的 submitCount）。 */
+  submitCounts?: Record<string, number>;
   /**
    * 这一份单的奖励配置（规格 §9.2）。**不传 = 这个列表一处奖励都不画** ——
    * 教师端的「学生端预览」就是靠不传它来保证「教师端不出现奖励」（规格 §3-U）
@@ -406,6 +410,7 @@ export function WorksheetQuestionList({
   previewOnly = false,
   ratingIconStyle,
   allowResubmit,
+  submitCounts,
   reward,
   rewardFullFallback,
   scores,
@@ -488,8 +493,10 @@ export function WorksheetQuestionList({
         const latestFailedReview = questionReviews[0]?.status === 'failed' ? questionReviews[0] : null;
         const canRetryLatest = Boolean(personalReview && latestFailedReview?.source === 'student' && latestFailedReview.canRetry !== false && reviewRemaining > 0 && !reviewPending && onRetryReview);
         const currentFeedbackAvailable = !questionReviews.length || questionReviews[0].status === 'succeeded';
-        const locked = canvasTask ? reviewPending || (submitted && !allowResubmit)
-          : personalReview ? reviewPending || reviewRemaining === 0 : submitted && !allowResubmit;
+        // 「允许提交次数」是唯一的修改闸门；AI 评价次数/评价中不再锁作答。
+        const submitLimit = submitLimitFor(node, allowResubmit);
+        const submitCount = submitCounts?.[node.id] ?? (submitted ? 1 : 0);
+        const locked = submitted && submitCount >= submitLimit;
         const untouched = raw === undefined || isDraftEmpty(raw);
         const deskReview = deskReviewSettings(node);
         const widgets = canvasAnswerWidgets(node);
@@ -509,7 +516,7 @@ export function WorksheetQuestionList({
         // 没内容可提交、又还没交过 ⇒ 按钮按不动（点下去必然被服务端 400 拒）。
         const ratingError = node.type === 'rating' ? ratingSubmissionError(node.data, raw?.kind === 'rating' ? { ...raw, format: 'rating/v1' } : null) : null;
         const ratingIncomplete = ratingError !== null;
-        const submitDisabled = ratingIncomplete || Boolean(submitting[node.id]) || pendingCanvas[node.id] || awaitingDeskRating || (composite && completeRegions < widgets.length) || reviewPending || (raw?.kind === 'fill' && Boolean(raw.pendingAudio?.length)) || (!submitted && untouched);
+        const submitDisabled = ratingIncomplete || Boolean(submitting[node.id]) || pendingCanvas[node.id] || awaitingDeskRating || (composite && completeRegions < widgets.length) || (raw?.kind === 'fill' && Boolean(raw.pendingAudio?.length)) || (!submitted && untouched);
         // ★ M5a：课堂级锁定也禁用控件（停笔），但它**不**收起提交按钮 ——
         // 裁定 ③ 是「停笔，但还能交卷」。见下面渲染那一段。
         // 教师预览（previewOnly）是试填：不受已提交/AI 评价次数锁影响，否则输入框会被禁用。
@@ -686,7 +693,7 @@ export function WorksheetQuestionList({
                 ⇒ 直接改成「非锁定才渲染提交区」：锁定时这里什么都不画（按钮本来就不渲染）。 */}
             {interactive && showReviewHistory && <ReviewHistory node={node} reviews={studentHistoryReviews} onRetry={personalReview && reviewRemaining > 0 && !reviewPending ? onRetryReview : undefined} />}
             {interactive && !showReviewHistory && latestFailedReview && !reviewPending && <ReviewFailure review={latestFailedReview} onRetry={canRetryLatest && onRetryReview ? () => onRetryReview(latestFailedReview.id) : undefined} />}
-            {interactive && !previewOnly && !canvasUnavailable && (!locked || (personalReview && (!canvasTask || reviewPending))) && (
+            {interactive && !previewOnly && !canvasUnavailable && !locked && (
                 <>
                   {/* ★ M5a：锁定期间**保留提交**（停笔但可交卷），这句话是它的说明。
                       「只能提交已保存的内容」不是修辞 —— 有未保存改动的那道题会被拦下
@@ -1313,6 +1320,7 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
                 submitting={answers.submitting}
                 interactive
                 allowResubmit={load.worksheet.allowResubmit}
+                submitCounts={answers.submitCounts}
                 reward={load.worksheet.reward}
                 rewardFullFallback={load.worksheet.rewardFullFallback}
                 scores={answers.scores}

@@ -333,6 +333,15 @@ test('归类题：缺归属 / 指向不存在的框 都要拒绝', () => {
   rejected('categorize', { items: [{ id: 'i1', text: '猫' }], zones: [{ id: 'z1', label: '甲' }, { id: 'z1', label: '乙' }], placement: { i1: 'z1' } });
 });
 
+test('允许提交次数：1–20，越界拒绝', () => {
+  accepted('short-answer', { submitLimit: 1 });
+  accepted('short-answer', { submitLimit: 5 });
+  accepted('short-answer', { submitLimit: 20 });
+  rejected('short-answer', { submitLimit: 0 });
+  rejected('short-answer', { submitLimit: 21 });
+  rejected('short-answer', { submitLimit: 1.5 });
+});
+
 // ---------------------------------------------------------------------------
 // ⑦ 主观题
 // ---------------------------------------------------------------------------

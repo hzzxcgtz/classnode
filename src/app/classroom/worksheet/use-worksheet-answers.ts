@@ -138,6 +138,8 @@ export interface UseWorksheetAnswersResult {
   drafts: Record<string, AnswerDraft>;
   /** 每道题在服务端的状态（只由**服务端确认过的事件**写入，见下面 `applyStatus`）。 */
   statuses: Record<string, WorksheetQuestionStatus>;
+  /** 每道题已成功提交过几次（按题目提交次数限制用）。 */
+  submitCounts: Record<string, number>;
   /**
    * 每道题的**得分**（教师逐题填的那个绝对数；旧行按 `isCorrect` 兜底）。键不在 = 没判过分。
    *
@@ -197,6 +199,7 @@ export function useWorksheetAnswers({
 }: UseWorksheetAnswersOptions): UseWorksheetAnswersResult {
   const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
   const [statuses, setStatuses] = useState<Record<string, WorksheetQuestionStatus>>({});
+  const [submitCounts, setSubmitCounts] = useState<Record<string, number>>({});
   const [scores, setScores] = useState<Record<string, WorksheetScore>>({});
   const [gradeStates, setGradeStates] = useState<Record<string, WorksheetGradeState | null>>({});
   const [wrongBlankIndexes, setWrongBlankIndexes] = useState<Record<string, number[]>>({});
@@ -311,6 +314,7 @@ export function useWorksheetAnswers({
       setPendingCount(0);
       setDrafts({});
       setStatuses({});
+      setSubmitCounts({});
       setScores({});
       setGradeStates({});
       setWrongBlankIndexes({});
@@ -337,6 +341,7 @@ export function useWorksheetAnswers({
     const merged = hydrateAnswers(savedAnswers, queued, questionsRef.current);
     setDrafts(merged.drafts);
     setStatuses(merged.statuses);
+    setSubmitCounts(merged.submitCounts);
     setScores(merged.scores);
     setGradeStates(merged.gradeStates);
     setWrongBlankIndexes(merged.wrongBlankIndexes);
@@ -790,6 +795,7 @@ export function useWorksheetAnswers({
         // ⚠️ 读失败**不**当 0 分：`scoreFromWire(null)` 是 `null`（没判分），
         // 学生只是少一个奖励，而不是被判错（见那个函数的注释）。
         const payload = await res.json().catch(() => null);
+        setSubmitCounts((prev) => ({ ...prev, [node.id]: typeof payload?.submitCount === 'number' ? payload.submitCount : (prev[node.id] ?? 0) + 1 }));
         delete submissionRequests.current[node.id];
         window.dispatchEvent(new CustomEvent('worksheet-review-refresh', { detail: { worksheetId: target } }));
         if (payload?.reviewStatus === 'pending') setToastRef.current({ msg: '作品已提交，AI 正在评价', type: 'info' });
@@ -834,6 +840,7 @@ export function useWorksheetAnswers({
   return {
     drafts,
     statuses,
+    submitCounts,
     scores,
     gradeStates,
     wrongBlankIndexes,

@@ -454,6 +454,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   const targetWeight = targetStyle?.weight;
   const sameWeight = targetParts.length > 0 && targetParts.every(key => styledPlacement?.partStyles?.[key]?.weight === targetWeight);
   const targetHalo = targetStyle?.halo === true;
+  const patternOn = targetStyle?.pattern !== false;
   const styledQuestion = styledPlacement
     ? directQuestions.find(entry => entry.node.id === styledPlacement.questionId)
     : undefined;
@@ -497,7 +498,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     return { ...placement, parts };
   }
 
-  function updateStyle(patch: { color?: string; textSize?: ThemePartStyle['textSize']; weight?: ThemePartStyle['weight']; align?: ThemePartStyle['align']; halo?: boolean; height?: number }) {
+  function updateStyle(patch: { color?: string; textSize?: ThemePartStyle['textSize']; weight?: ThemePartStyle['weight']; align?: ThemePartStyle['align']; halo?: boolean; height?: number; pattern?: boolean }) {
     if (!layout || !styledPlacement || !targetParts.length) return;
     const base = ('textSize' in patch || 'weight' in patch) ? freezeLayout(styledPlacement) : styledPlacement;
     const partColors = { ...base.partColors };
@@ -508,13 +509,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
         if (patch.color) partColors[key] = patch.color;
         else delete partColors[key];
       }
-      if ('textSize' in patch || 'weight' in patch || 'align' in patch || 'halo' in patch || 'height' in patch) {
+      if ('textSize' in patch || 'weight' in patch || 'align' in patch || 'halo' in patch || 'height' in patch || 'pattern' in patch) {
         const next = mergeStyle(partStyles[key], {
           ...('textSize' in patch ? { textSize: patch.textSize } : {}),
           ...('weight' in patch ? { weight: patch.weight } : {}),
           ...('align' in patch ? { align: patch.align } : {}),
           ...('halo' in patch ? { halo: patch.halo } : {}),
           ...('height' in patch ? { height: patch.height } : {}),
+          ...('pattern' in patch ? { pattern: patch.pattern } : {}),
         });
         if (next) partStyles[key] = next;
         else delete partStyles[key];
@@ -536,7 +538,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
   function withWidth(placement: ThemeQuestionPlacement, part: string, width: number) {
     const partStyles = { ...placement.partStyles };
     const style = { ...partStyles[part], widthPercent: width === THEME_PART_WIDTH.standard ? undefined : width };
-    if (style.textSize || style.imageOpacity || style.widthPercent || style.weight || style.align || style.halo || style.height) partStyles[part] = style;
+    if (style.textSize || style.imageOpacity || style.widthPercent || style.weight || style.align || style.halo || style.height || style.pattern !== undefined) partStyles[part] = style;
     else delete partStyles[part];
     return { ...placement, partStyles: Object.keys(partStyles).length ? partStyles : undefined };
   }
@@ -545,7 +547,7 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
     const partStyles = { ...placement.partStyles };
     const style = { ...partStyles[part], height };
     if (height === undefined) delete style.height;
-    if (style.textSize || style.imageOpacity || style.widthPercent || style.weight || style.align || style.halo || style.height) partStyles[part] = style;
+    if (style.textSize || style.imageOpacity || style.widthPercent || style.weight || style.align || style.halo || style.height || style.pattern !== undefined) partStyles[part] = style;
     else delete partStyles[part];
     return { ...placement, partStyles: Object.keys(partStyles).length ? partStyles : undefined };
   }
@@ -780,6 +782,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
           onSelect(questionId);
           return;
         }
+        // 其他部件（题干 / 作答区 / 归类容器…）：整题 → 部件 → 取消。
+        // 连线板 `match` 保持两级（整题 → 左/右栏），不再单独选整块板。
+        if (selection?.questionId === questionId && part && part !== 'match') {
+          const next = selection.part === undefined ? part : selection.part === part ? null : part;
+          setSelection(next === null ? null : { questionId, part: next });
+          onSelect(questionId);
+          return;
+        }
         setSelection({ questionId });
         onSelect(questionId);
         return;
@@ -879,6 +889,14 @@ export function ThemeLayoutEditor({ node, questions, activeQuestionId, onChange,
                     onClick={() => updateStyle({ halo: sameHalo && targetHalo ? undefined : true })}>
                     <IconTextOutline size={16} aria-hidden="true" />
                   </button>
+                  {targetParts.includes('zone') && (
+                    <button type="button" className={styles.haloToggle} data-active={patternOn || undefined}
+                      aria-pressed={patternOn} disabled={uploading}
+                      aria-label="容器图案" title="容器图案：显示/隐藏分类容器本身的底纹"
+                      onClick={() => updateStyle({ pattern: patternOn ? false : undefined })}>
+                      <IconPalette size={16} aria-hidden="true" />
+                    </button>
+                  )}
                   <button type="button" className={styles.formatAction} disabled={!canResetStyle || uploading}
                     aria-label="恢复默认位置与样式" title="恢复默认位置与样式"
                     onClick={() => {

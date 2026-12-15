@@ -19,6 +19,8 @@ export interface ThemePartStyle {
   halo?: boolean;
   /** 部件高度（em）：拍照作答区这类需要固定显示区域。 */
   height?: number;
+  /** 归类题容器：在底图上是否显示容器本身的底纹/图案。默认显示；false = 隐藏。 */
+  pattern?: boolean;
 }
 
 export const THEME_PART_WIDTH = { min: 10, max: 400, step: 10, standard: 100 };
@@ -172,7 +174,7 @@ function readPlacement(entry: unknown, questionId: string, childType: string): T
     for (const [key, value] of entries) {
       if (LEGACY_PART_KEY.test(key)) continue;
       if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-      const { textSize, imageOpacity, widthPercent, weight, align, halo, height } = value as Record<string, unknown>;
+      const { textSize, imageOpacity, widthPercent, weight, align, halo, height, pattern } = value as Record<string, unknown>;
       if (textSize !== undefined && (key === 'image'
         || (textSize !== 'small' && textSize !== 'large' && !isThemeFontSize(textSize)))) return null;
       if (imageOpacity !== undefined && (key !== 'image' || (imageOpacity !== 60 && imageOpacity !== 80))) return null;
@@ -183,8 +185,10 @@ function readPlacement(entry: unknown, questionId: string, childType: string): T
       if (halo !== undefined && typeof halo !== 'boolean') return null;
       if (height !== undefined && (typeof height !== 'number' || !Number.isFinite(height)
         || height < 1 || height > 100)) return null;
+      if (pattern !== undefined && typeof pattern !== 'boolean') return null;
       if (textSize !== undefined || imageOpacity !== undefined || widthPercent !== undefined
-        || weight !== undefined || align !== undefined || halo !== undefined || height !== undefined) {
+        || weight !== undefined || align !== undefined || halo !== undefined || height !== undefined
+        || pattern !== undefined) {
         styles[key] = {
           ...(textSize !== undefined ? { textSize } : {}),
           ...(imageOpacity !== undefined ? { imageOpacity } : {}),
@@ -193,6 +197,7 @@ function readPlacement(entry: unknown, questionId: string, childType: string): T
           ...(align !== undefined ? { align } : {}),
           ...(halo !== undefined ? { halo } : {}),
           ...(height !== undefined ? { height } : {}),
+          ...(pattern !== undefined ? { pattern } : {}),
         };
       }
     }

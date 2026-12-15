@@ -104,6 +104,7 @@ export function ThemePart({ part, label, children, inline = false }: { part: str
       </Placeholder> : inline && <span className={styles.inlineReference}>{label}</span>}
       {createPortal(<div className={styles.detachedPart} style={{ ...themePosition(point, theme.placement.offset), ...themeInk(detachedColor), ...appearance, width }} data-theme-free={free || undefined} data-theme-ink={Boolean(detachedColor) || undefined} data-theme-part={part} data-theme-text-size={decoration?.textSize} data-theme-weight={weight} data-theme-owner={theme.controls ? theme.placement.questionId : undefined} data-theme-active={theme.active || undefined}
         data-theme-selected={theme.controls?.isPartSelected(theme.placement.questionId, part) || undefined}
+        data-theme-pattern={decoration?.pattern === false ? 'off' : undefined}
         role="group" aria-label={`${theme.heading} · ${label}`}>{handle}{inline && <span className={styles.inlineReference}>{label}</span>}{children}</div>, stage)}
     </>;
   }
@@ -113,5 +114,5 @@ export function ThemePart({ part, label, children, inline = false }: { part: str
     display: inline ? 'inline-block' : undefined,
   };
   return <Wrapper className={styles.editablePart} style={{ ...themeInk(color), ...appearance, ...widthStyle }}
-    data-theme-ink={Boolean(color) || undefined} data-theme-part={part} data-theme-text-size={decoration?.textSize} data-theme-weight={weight} data-theme-owner={theme.controls ? theme.placement.questionId : undefined}>{handle}{children}</Wrapper>;
+    data-theme-ink={Boolean(color) || undefined} data-theme-part={part} data-theme-text-size={decoration?.textSize} data-theme-weight={weight} data-theme-pattern={decoration?.pattern === false ? 'off' : undefined} data-theme-owner={theme.controls ? theme.placement.questionId : undefined}>{handle}{children}</Wrapper>;
 }

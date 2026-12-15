@@ -108,7 +108,7 @@ test('真实提交：幂等、失败重试、次数、稿件隔离、奖励替�
   assert.equal(await db.worksheetAnswerReview.count(), 1, '次数用完后重复提交不能生成空历史记录');
   assert.equal(calls, 1, '次数用完后不外发');
   assert.equal((await save('次数用完的新稿')).status, 409, '次数用完后定稿');
-  await db.worksheet.update({ where: { id: sheet.id }, data: { content: { nodes: [{ ...node, data: { ...node.data, aiReviewLimit: 3 } }] } } });
+  await db.worksheet.update({ where: { id: sheet.id }, data: { content: { nodes: [{ ...node, data: { ...node.data, aiReviewLimit: 3 } }] }, settings: { allowResubmit: true, autoGrade: true, analysisAgentId: agent.id, additionalReviewAgentIds: [secondAgent.id], rewardStyle: 'points' } } });
   fail = true; await save('第三稿'); const failed = await (await submit('request_fail')).json(); await wait('failed', failed.reviewId);
   const failedFeedback = await (await call('GET', '/answers')).json();
   assert.equal(failedFeedback.rows[0].aiReferenceScore, null, '新稿失败不能显示之前成功稿的反馈');

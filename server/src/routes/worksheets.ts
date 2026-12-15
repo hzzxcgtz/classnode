@@ -3939,12 +3939,16 @@ router.put('/:id/answers', worksheetMutation(async (req, res, database) => {
             participantId: ctx.participantId,
           },
         },
-        select: { status: true, submitCount: true },
+        select: { status: true, submitCount: true, value: true },
       });
       if (current?.status === 'submitted') {
         const submitCount = current.submitCount ?? 1;
         if (submitCount >= submitLimit) {
           return res.status(409).json({ error: `已达到允许提交次数（${submitLimit} 次）`, code: 'submit-limit-reached' });
+        }
+        // 整图任务保留旧契约：把同一份作品原样保存一次不算修改（不拨回 draft）。
+        if (node.type === 'image-canvas' && isDeepStrictEqual(current.value, body.value)) {
+          return res.json({ success: true, questionId, status: 'submitted' });
         }
       }
     }
@@ -4120,6 +4124,11 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
       ? await ctx.prisma.worksheetAnswerReview.count({ where: { answerId: answer.id, source: 'student', status: { in: ['succeeded', 'pending'] } } })
       : 0;
     const evaluate = reviewSettings.enabled && aiUsed < reviewSettings.limit;
+    // 整图任务保留旧契约：已提交后要先改作答（保存会把 status 拨回 draft）才能再次提交。
+    // 允许提交次数只负责最终上限；不改内容反复提交不算一次有效修改。
+    if (node.type === 'image-canvas' && answer.status === 'submitted') {
+      return res.status(409).json({ error: '这项任务已提交，修改作答后才能再次提交' });
+    }
 
 
     const now = new Date();
@@ -4236,7 +4245,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
     // 看板读 `gradeState`（✓ / ½ / ✗，`worksheet-drawer-state.ts` 的 `rowVerdict`）；
     // `isCorrect` 今天只在**未回填的旧行**上兜底。它仍不许改名，但理由换了（见 `rowVerdict`）。
     res.json({
-      ...(reviewId ? { reviewId, reviewStatus } : {}),
+      ...(evaluate || node.type === 'image-canvas' || supportsAiScoring(node) ? { reviewId, reviewStatus } : {}),
       isCorrect,
       gradeState,
       score,

@@ -771,8 +771,8 @@ test('判分：autoGrade 关 ⇒ isCorrect / gradeState / score 三个字段同�
   // 🔴 `isCorrect` **必须在**这个集合里（协议字段，只增不改），另外两个是 B1 新增的。
   assert.deepEqual(
     Object.keys(body).sort(),
-        ['correctBlanks', 'gradeState', 'isCorrect', 'score', 'wrongBlankIndexes'],
-    `返回体只许有这三个字段：${JSON.stringify(body)}`,
+        ['correctBlanks', 'gradeState', 'isCorrect', 'score', 'submitCount', 'wrongBlankIndexes'],
+    `返回体只许有这些字段：${JSON.stringify(body)}`,
   );
   assert.equal(body.gradeState, null, '不判分 ⇒ 没有三态（**不是** incorrect）');
   assert.equal(body.score, null, '不判分 ⇒ 没有得分（**不是** 0）');
@@ -851,7 +851,7 @@ test('判分：autoGrade 开 ⇒ 单选题有对错、填空归一化后判对�
   assert.equal(shortAnswer.isCorrect, null, '主观题不参与判分，返回 null');
   assert.equal(shortAnswer.gradeState, null, '三态也一起是 null');
   assert.equal(shortAnswer.score, null, '得分也一起是 null（**不是 0**：0 是「判错」那个数）');
-  assert.deepEqual(Object.keys(shortAnswer).sort(), ['correctBlanks', 'gradeState', 'isCorrect', 'reviewId', 'reviewStatus', 'score', 'wrongBlankIndexes']);
+  assert.deepEqual(Object.keys(shortAnswer).sort(), ['correctBlanks', 'gradeState', 'isCorrect', 'reviewId', 'reviewStatus', 'score', 'submitCount', 'wrongBlankIndexes']);
 
   const rows = await db.prisma.worksheetAnswer.findMany({ orderBy: { questionId: 'asc' } });
   assert.deepEqual(
@@ -1012,7 +1012,7 @@ test('allowResubmit 为假 ⇒ 改已提交的题 409 且库里那行不动；�
     409,
     `allowResubmit 为假时改已提交的题必须被拒（409 = 当前状态不允许）：${JSON.stringify(rejectedBody)}`,
   );
-  assert.match(String(rejectedBody.error), /不可修改/, '要给学生一句能看懂的中文');
+  assert.match(String(rejectedBody.error), /允许提交次数/, '要给学生一句能看懂的中文');
 
   // 🔴 不只看状态码：库里那一行**一个字节都不能变**。
   const after = await db.prisma.worksheetAnswer.findFirstOrThrow({ where: { id: before.id } });
@@ -1305,7 +1305,7 @@ test('刷新：已保存的作答仍在库里，且刷新后仍能读回（value
       // ⚠️ 与上面那条键名级红线**不冲突**：红线扫的是 `ANSWER_KEYS` 那些**键名**（`answers`/`correctOrder`…），
       //   而 `correctBlanks` 是另一个键名，且只承载**答错的那几个空**的答案。
       ['aiAdvice', 'aiReferenceScore', 'correctBlanks', 'gradeState', 'isCorrect', 'questionId', 'score', 'status',
-       'submittedAt', 'value', 'wrongBlankIndexes'],
+       'submitCount', 'submittedAt', 'value', 'wrongBlankIndexes'],
       `每一行只许有这几个键（多一个就可能是捎带出来的题目数据）：${raw}`,
     );
   }

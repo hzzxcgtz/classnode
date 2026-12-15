@@ -164,7 +164,7 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
           ? <PromptText text={textOf[itemId]} placeholder="" />
           : imageOf[itemId] ? null : <span className={styles.placeholder}>（这一条还没写）</span>}
         {imageOf[itemId] && (
-          <img className={styles.poolItemImage} src={worksheetAssetUrl(imageOf[itemId]!)} alt={textOf[itemId] || '条目配图'} />
+          <img className={styles.poolItemImage} src={worksheetAssetUrl(imageOf[itemId]!)} alt={textOf[itemId] || '条目配图'} draggable={false} />
         )}
       </div>
     );

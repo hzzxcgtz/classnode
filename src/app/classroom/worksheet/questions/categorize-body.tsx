@@ -175,7 +175,7 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
     <div className={styles.categorizeWrap} data-theme-categorize>
       {!theme && <p className={styles.dragHint}>点一下条目，再点它该去的框；也可以直接把条目拖进框里。把条目拖出框外松开，即取消这个词的分类。</p>}
       <div
-        className={`${styles.pool}${drag.hoverTargetId === POOL_TARGET ? ` ${styles.dropActive}` : ''}`}
+        className={styles.pool}
         {...drag.targetProps(POOL_TARGET)}
       >
         {pool.length === 0 ? <p className={styles.cardNote}>（都放好了）</p> : pool.map((entry) => chip(entry.id, CATEGORIZE_POOL_TINT))}

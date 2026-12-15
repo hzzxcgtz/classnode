@@ -790,12 +790,20 @@
 .inlineChoices { display: inline-flex; align-items: center; white-space: nowrap; margin-left: 4px; }
 .poolItem { border-radius: 5px; border-color: #93c5fd; background: #f8fbff; }
 
+.questions img {
+  -webkit-user-drag: none;
+}
+
 .poolItemImage {
   display: block;
   max-width: 100%;
   max-height: 96px;
   border-radius: 6px;
   object-fit: contain;
+  /* 分类条目配图由整块条目接管拖动，图片本身不响应指针、不产生原生拖影。 */
+  -webkit-user-drag: none;
+  pointer-events: none;
+  user-select: none;
 }
 .zoneGrid { gap: 22px; }
 .zone { border-radius: 8px; background: #f8fbff; }

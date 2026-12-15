@@ -450,6 +450,11 @@
   pointer-events: none;
 }
 
+.editor [data-theme-stage] img {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
 .editor [data-theme-stage] > [data-theme-part] {
   cursor: pointer;
 }

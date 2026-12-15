@@ -5,6 +5,7 @@ import { IconCheck, IconSparkles, IconInbox, IconPhotoPlus, IconX } from '@table
 import { normalizePastedText } from '@/lib/worksheet-text-normalize';
 import type { RewardStyle } from '@/lib/worksheet-reward';
 import { EDITOR_PURPOSE_HELP, EDITOR_AUTO_REVIEW_HELP } from './worksheet-editor-copy';
+import { DEFAULT_SUBMIT_LIMIT, SUBMIT_LIMIT_MAX, isValidSubmitLimit } from '../../../../../server/src/services/worksheet-submit-limit';
 import { EditorRewardUnit } from './editor-reward-unit';
 import { api } from '@/lib/api';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
@@ -21,12 +22,14 @@ const evaluationExamples: Record<EvaluationExample, string> = {
 };
 
 /** One editor for question-level and per-blank evaluation; input mode is independent. */
-export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, singleSwitch = false, heading, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, exampleMode, template, onChange, limit, onTriggerChange, onNotice, onImagesUploaded, children }: {
+export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, singleSwitch = false, heading, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, exampleMode, template, onChange, limit, onTriggerChange, onNotice, onImagesUploaded, submitLimitDefault = DEFAULT_SUBMIT_LIMIT, children }: {
   data: Record<string, unknown>; legacyMode: EvaluationMode; legacyScored: boolean; allowAnswer?: boolean; allowAi?: boolean; showAnswerHelp?: boolean; singleSwitch?: boolean;
   reference?: unknown; maxScore?: number; scoreLimit?: number; unit?: string; rewardStyle?: RewardStyle; exampleMode?: EvaluationExample; template?: string; onChange: (patch: Record<string, unknown>, trigger?: Record<string, unknown>) => void;
   heading?: ReactNode;
   children?: ReactNode;
   limit: number; onTriggerChange: (patch: Record<string, unknown>) => void;
+  /** 没有逐题设置时，旧 allowResubmit 换算出来的默认提交次数（true→5，false→1）。 */
+  submitLimitDefault?: number;
   onImagesUploaded: (urls:string[]) => void;
   onNotice?: (message: string, type: 'success' | 'error') => void;
 }) {
@@ -70,6 +73,17 @@ export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer
         <div className="worksheet-evaluation-option"><label>提交后自动评价</label><span>{EDITOR_AUTO_REVIEW_HELP}</span><label className="worksheet-evaluation-number">每人评价次数<input className="input" type="number" min={1} max={20} value={limit} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=20)onTriggerChange({aiReviewLimit:n});}}/></label></div>
       </div>
     </>}
+    <div className="worksheet-evaluation-options">
+      <div className="worksheet-evaluation-option">
+        <label>允许提交次数</label>
+        <span>1 次 = 提交后不可修改；N 次 = 可以修改并重新提交到 N 次。AI 评价次数是独立的，用完只是不再评价，不影响继续提交。</span>
+        <label className="worksheet-evaluation-number">次数
+          <input className="input" type="number" min={1} max={SUBMIT_LIMIT_MAX}
+            value={isValidSubmitLimit(data.submitLimit) ? data.submitLimit : submitLimitDefault}
+            onChange={event => { const n = Number(event.target.value); if (Number.isInteger(n) && n >= 1 && n <= SUBMIT_LIMIT_MAX) onTriggerChange({ submitLimit: n }); }} />
+        </label>
+      </div>
+    </div>
   </div>;
 }
 

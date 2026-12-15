@@ -622,6 +622,7 @@ function WorksheetEditorBody() {
   const renderQuestionCard = (row: EditorBlock['questions'][number]) => (
     <QuestionCard
       key={row.node.id}
+      worksheetAllowResubmit={editor.settings.allowResubmit}
       themePlacement={themePlacementFor(row, activeThemeLayout)}
       worksheetId={worksheetId}
       worksheetDirty={editor.dirty}
@@ -1272,17 +1273,6 @@ function SettingsModal({ settings, onSettingsChange, onClose }: {
             <div className="worksheet-settings-switches">
             <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「AI 评价与评分」。教师也可发起全班整体分析。</p>
 
-            <label className="worksheet-settings-switch">
-              <span className="worksheet-settings-switch-icon" aria-hidden="true">↻</span>
-              <span className="worksheet-settings-switch-copy">
-                <strong>提交后可以修改</strong>
-                <em>{settings.allowResubmit ? '提交后允许修改' : '提交后不可修改'}；学生自主评价任务不受此开关限制</em>
-              </span>
-              <span className="worksheet-editor-autograde-control">
-                <input type="checkbox" checked={settings.allowResubmit} onChange={event => onSettingsChange({ allowResubmit: event.target.checked })} aria-label="提交后可以修改" />
-                <span aria-hidden="true" />
-              </span>
-            </label>
             </div>
           </section>
         {/* ★ M7b：分析型智能体（学习单级 —— 用户 2026-09-25 裁定 4）。

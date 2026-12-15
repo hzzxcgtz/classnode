@@ -178,7 +178,7 @@ function HeadSwitch({ checked, onChange, label, title, text }: {
  * 保存失败时会把逐题的原因原样带回来。这里重复一遍是为了**不必先保存一次才知道**，
  * 但它们可能与服务端漂移 —— 漂移的后果只是提示早晚，不是放行。
  */
-export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, themePlacement, taskId, onDragStart, node, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
+export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, themePlacement, taskId, onDragStart, node, worksheetAllowResubmit = false, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
   /**
    * ★ 2026-09-25（第二轮终审 F3）：卡片上显示的**两级题号**（`任务一 · 2`）——
    * 与看板列头 / 抽屉 / 导出 / **保存失败的报错**同一份，由 `editorRenderRows` 给出。
@@ -204,6 +204,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   onRemove?: () => void;
   /** 主题里这道题当前在不在图上；提供时卡片头显示「移至图上 / 移至图外」开关。 */
   themePlacement?: { placed: boolean; onToggle: () => void };
+  /** 学习单级旧开关，只作为逐题未设置提交次数时的默认回落。 */
+  worksheetAllowResubmit?: boolean;
   /** ★ 2026-09-26（spec 第 5 步）：它所在的那一层 —— 任务 id，顶层散题是 `null`。 */
   taskId: string | null;
   /** ★ 2026-09-26：指针落在把手上 ⇒ 开始拖（拖动中不该顺手把卡片展开）。 */
@@ -740,7 +742,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           {!structuredQuestionForm && (
             <h3 className="drawing-zone-heading"><EditorIcon kind="grading" />{canvasType ? '任务用途' : '作答评价'}</h3>
           )}
-          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} exampleMode={node.type === 'drawing' ? 'drawing' : node.inputMode === 'audio' || node.inputMode === 'photo' || node.inputMode === 'handwriting' ? node.inputMode : 'keyboard'} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} limit={Number(node.data.aiReviewLimit)||1} onTriggerChange={onDataChange} onNotice={onNotice} onChange={(patch, trigger) => {
+          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} exampleMode={node.type === 'drawing' ? 'drawing' : node.inputMode === 'audio' || node.inputMode === 'photo' || node.inputMode === 'handwriting' ? node.inputMode : 'keyboard'} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} limit={Number(node.data.aiReviewLimit)||1} onTriggerChange={onDataChange} onNotice={onNotice} submitLimitDefault={worksheetAllowResubmit ? 5 : 1} onChange={(patch, trigger) => {
             onDataChange({ ...patch, ...trigger, aiScoringEnabled: patch.evaluationMode === 'ai' && patch.evaluationScored === true,
               ...(!canvasType && patch.evaluationMode === 'collect' ? { studentAiReviewEnabled: false } : {}) });
             if (canvasType) onAutoGradeChange(patch.evaluationMode === 'answer');

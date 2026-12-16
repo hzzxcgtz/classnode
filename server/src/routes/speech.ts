@@ -1,7 +1,9 @@
 import {TRANSCRIPTION_CONFIG,transcribeRecording,transcriptionConfig} from '../services/audio-transcription.js';
-import { Router } from 'express';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import { speechConfig, speechToken, listSpeechVoices, synthesizeSpeech, SPEECH_KEY } from '../services/coze-speech.js';
 import {voicePreview,previewText,bundledPreviewVoices} from '../services/voice-preview-store.js';
+import { hasTeacherSession } from '../middleware/auth.js';
+import { getStudentSession } from '../middleware/student-auth.js';
 const router:Router=Router();
 router.get('/',async(req,res)=>{try{res.json(await speechConfig(req.app.get('prisma')));}catch{res.status(500).json({error:'读取朗读设置失败'});}});
 router.get('/voices',async(req,res)=>{try{const token=await speechToken(req.app.get('prisma'),String(req.query.credentialId??''));
@@ -35,5 +37,15 @@ router.put('/transcription-config',async(req,res)=>{try{
  if(enabled)await speechToken(req.app.get('prisma'),credentialId);
  const value=JSON.stringify({credentialId,enabled});await req.app.get('prisma').setting.upsert({where:{key:TRANSCRIPTION_CONFIG},create:{key:TRANSCRIPTION_CONFIG,value},update:{value}});res.json({ok:true});
 }catch{res.status(400).json({error:'保存失败，请检查令牌是否有效'});}});
-router.post('/transcription',async(req,res)=>{try{res.setHeader('Cache-Control','no-store');res.json({result:await transcribeRecording(req.app.get('prisma'),req.body?.url,req.body?.create===true)});}catch(e){res.status(400).json({error:e instanceof Error&& !('code' in e)?e.message:'录音暂时无法读取，请确认附件仍存在后重试'});}});
+const TRANSCRIPTION_RECORDING = /^\/uploads\/classrooms\/([A-Za-z0-9_-]{1,128})\/(?:chat|worksheet)\/chat-[0-9a-f-]+\.ogg$/i;
+function requireTranscriptionAccess(req: Request, res: Response, next: NextFunction){
+ if(hasTeacherSession(req))return next();
+ const student=getStudentSession(req);
+ if(!student)return res.status(401).json({error:'登录状态已失效，请重新进入课堂'});
+ const url=req.body?.url;
+ const matched=typeof url==='string'?TRANSCRIPTION_RECORDING.exec(url):null;
+ if(!matched||!student.classroomId||matched[1]!==student.classroomId)return res.status(403).json({error:'只能转写本课堂的语音作答'});
+ return next();
+}
+router.post('/transcription',requireTranscriptionAccess,async(req,res)=>{try{res.setHeader('Cache-Control','no-store');res.json({result:await transcribeRecording(req.app.get('prisma'),req.body?.url,req.body?.create===true)});}catch(e){res.status(400).json({error:e instanceof Error&& !('code' in e)?e.message:'录音暂时无法读取，请确认附件仍存在后重试'});}});
 export default router;

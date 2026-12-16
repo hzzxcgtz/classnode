@@ -22,3 +22,31 @@
 .root .heading small { font-size:inherit; color:#8a99aa; }
 
 .hint { flex-basis:100%; font-size:13px; color:#617b95; line-height:1.7; }
+
+/* 学生端绿色语音条 / 教师蓝灰语音条：转写块跟着播放器的色调走。 */
+.root[data-tone='green'] .action {
+  border-color: #c4dbcf;
+  background: #f6fbf8;
+  color: #2f604d;
+}
+.root[data-tone='green'] .action:disabled { opacity: .6; }
+.root[data-tone='green'] .transcript {
+  border-color: #cfe3d7;
+  background: rgb(255 255 255 / 86%);
+}
+.root[data-tone='green'] .transcript p { color: #214938; }
+.root[data-tone='green'] .tools { color: #5e7e6f; }
+.root[data-tone='green'] .root small,
+.root[data-tone='green'] small { color: #7d9688; }
+.root[data-tone='green'] .hint { color: #5e7e6f; }
+
+.root[data-tone='blue'] .action {
+  border-color: #cddbe8;
+  background: #f5f9fd;
+  color: #41678e;
+}
+.root[data-tone='blue'] .transcript {
+  border-color: #d5e1ed;
+  background: #fff;
+}
+.root[data-tone='blue'] .transcript p { color: #2c435e; }

@@ -232,7 +232,11 @@ async function main() {
   app.use('/api/agents', requireTeacher, agentRoutes);
   // ★ 2026-09-25：共享 API Token（Coze 低代码）。与智能体同一道教师门。
   app.use('/api/platform-tokens', requireTeacher, platformTokenRoutes);
-  app.use('/api/speech', requireTeacher, speechRoutes);
+  // 录音转文字允许学生转写本课堂的录音；朗读/设置/试听等其余语音能力仍然只给教师。
+  app.use('/api/speech', (req, res, next) => {
+    if (req.method === 'POST' && req.path === '/transcription') return next();
+    return requireTeacher(req, res, next);
+  }, speechRoutes);
   app.use('/api/classes', requireTeacher, classRoutes);
   app.use('/api/presentations', requireTeacher, presentationRoutes(dataRoot));
   app.use('/api/classroom', classroomAccessGate, classroomRoutes);

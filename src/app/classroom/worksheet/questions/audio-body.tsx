@@ -138,8 +138,11 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
   const label = state === 'requesting' ? '正在开启麦克风…' : state === 'stopping' ? '正在整理录音…'
     : state === 'recording' ? cancelIntent ? '松开取消' : tapMode ? '说完了，点击完成' : '松开完成，上滑取消' : tapMode ? '点击开始录音' : inlineCanvas ? '按住录音' : '按住开始录音';
   const customLabel = state === 'idle' && promptLabel?.trim();
-  const player = hasAudio && !busy && <VoiceAnswerPlayer compact={compact} stackedTimeline={inlineCanvas} key={clip?.preview || draft.url}
-    src={clip?.preview || worksheetAssetUrl(draft.url)} durationMs={clip?.durationMs || draft.durationMs} />;
+  // 上传完成后优先播放服务端地址：转文字只能读服务端的录音文件，本机 blob 不行。
+  const uploadedSrc = draft.url && !draft.url.startsWith('blob:') ? worksheetAssetUrl(draft.url) : '';
+  const playerSrc = uploadedSrc || clip?.preview || worksheetAssetUrl(draft.url);
+  const player = hasAudio && !busy && <VoiceAnswerPlayer compact={compact} stackedTimeline={inlineCanvas} key={playerSrc}
+    src={playerSrc} durationMs={clip?.durationMs || draft.durationMs} />;
   const recordingActions = !disabled && canRecord && hasAudio && !busy && <>
     <button type="button" data-voice-control className={styles.voiceAction} aria-label="重新录音" title="重新录音" disabled={!supported || uploading}
       onClick={() => { setTapMode(true); begin(null); }}><IconRefresh size={18} aria-hidden="true" /></button>

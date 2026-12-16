@@ -234,7 +234,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 6px 0 10px;
   border-bottom: 1px solid #e7edf3;
   min-width: 0;
@@ -242,14 +242,19 @@
 
 .filterGroup {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 3px;
   min-width: 0;
+  overflow-x: auto;
   padding: 3px;
   border-radius: 10px;
   background: #edf2f7;
+  scrollbar-width: none;
 }
+
+.filterGroup::-webkit-scrollbar { display: none; }
 
 .filterButton {
   flex: 0 0 auto;
@@ -275,10 +280,120 @@
 
 .toolbarActions {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin-left: auto;
+}
+
+.lectureSelectButton,
+.lectureCancelButton {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lectureSelectButton {
+  border: 1px solid #a9c4df;
+  background: #eaf2fb;
+  color: #274f78;
+}
+
+.lectureSelectButton:hover {
+  border-color: #86aacc;
+  background: #dcebf9;
+}
+
+.lectureCancelButton {
+  border: 1px solid #d5e0ea;
+  background: #fff;
+  color: #60738a;
+}
+
+.lectureCancelButton:hover {
+  border-color: #a9c4df;
+  color: #274f78;
+}
+
+.lectureDock {
+  position: sticky;
+  bottom: -22px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 16px -20px -22px;
+  padding: 12px 20px;
+  border-top: 1px solid #dbe6f0;
+  background: #ffffffef;
+  box-shadow: 0 -6px 18px #28435e14;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.lectureDockInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #60738a;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.lectureDockInfo strong {
+  color: #22374c;
+  font-size: 0.95rem;
+}
+
+.lectureDockLink {
+  border: 0;
+  background: transparent;
+  color: #3f6388;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 4px 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lectureDockPrimary {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 7px 14px;
+  border: 1px solid #536f94;
+  border-radius: 9px;
+  background: #536f94;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.lectureDockPrimary:hover:not(:disabled) { background: #456081; }
+.lectureDockPrimary:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 600px) {
+  .lectureDock {
+    bottom: -12px;
+    margin: 14px -12px -12px;
+    padding: 10px 12px;
+  }
 }
 
 .lectureCount {

@@ -2,6 +2,7 @@
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
 import { TeacherPendingText } from '@/components/teacher-pending-text';
+import { IconCheckbox } from '@tabler/icons-react';
 import { TeacherReviewHistory } from './answer-review-history';
 import { StudentWorksheetViewerButton } from './student-worksheet-viewer';
 import { StudentMultiTaskPreview, type MultiTaskLectureItem } from './student-multitask-preview';
@@ -696,23 +697,18 @@ export function ParticipantAnswers({
           ))}
         </div>
         <div className={styles.toolbarActions}>
-          {lectureSelecting ? <>
-            <span className={styles.lectureCount}>已选 <strong>{lectureCandidates.length}</strong> 题</span>
-            <button type="button" className={styles.lectureModeButton}
-              onClick={() => setLectureSelected(new Set(lectureSubmittable.map(({ node }) => node.id)))}>全选已提交</button>
-            <button type="button" className={styles.lecturePrimary} disabled={lectureCandidates.length === 0}
-              onClick={() => setLectureItems(lectureCandidates.map(({ node, row, label, heading }) => ({ node, value: row?.value, label, heading })))}>
-              放大讲评（{lectureCandidates.length}）
-            </button>
-            <button type="button" className={styles.lectureModeButton} onClick={cancelLectureSelection}>取消</button>
-          </> : <>
+          {lectureSelecting ? (
+            <button type="button" className={styles.lectureCancelButton} onClick={cancelLectureSelection}>取消选择</button>
+          ) : <>
             {!fullViewInDrawerHeader && (
               <StudentWorksheetViewerButton className={styles.filterWorksheetButton} classroomId={board.classroomId}
                 worksheetId={worksheet.id} title={worksheet.title} participant={participant}
                 nodes={nodes} settings={settings} liveDraft={liveDrafts[participant.participantId]} />
             )}
             {lectureSubmittable.length > 0 && (
-              <button type="button" className={styles.lectureModeButton} onClick={() => setLectureSelecting(true)}>选择讲评</button>
+              <button type="button" className={styles.lectureSelectButton} onClick={() => setLectureSelecting(true)}>
+                <IconCheckbox size={16} aria-hidden="true" />选择讲评
+              </button>
             )}
           </>}
         </div>
@@ -794,6 +790,19 @@ export function ParticipantAnswers({
           </section>
         );
       })}
+      {lectureSelecting && (
+        <div className={styles.lectureDock}>
+          <div className={styles.lectureDockInfo}>
+            <span>已选 <strong>{lectureCandidates.length}</strong> 题</span>
+            <button type="button" className={styles.lectureDockLink}
+              onClick={() => setLectureSelected(new Set(lectureSubmittable.map(({ node }) => node.id)))}>全选已提交</button>
+          </div>
+          <button type="button" className={styles.lectureDockPrimary} disabled={lectureCandidates.length === 0}
+            onClick={() => setLectureItems(lectureCandidates.map(({ node, row, label, heading }) => ({ node, value: row?.value, label, heading })))}>
+            放大讲评（{lectureCandidates.length}）
+          </button>
+        </div>
+      )}
       {lectureItems && <StudentMultiTaskPreview classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} tasks={lectureItems} onClose={() => setLectureItems(null)} />}
     </div>
   );

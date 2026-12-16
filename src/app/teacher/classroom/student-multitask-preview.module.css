@@ -18,22 +18,21 @@
   font-size: .82rem;
 }
 
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+.sheet {
   max-width: 1440px;
-  margin: 0 auto;
-}
-
-.card {
   overflow: hidden;
+  margin: 0 auto;
   border: 1px solid #dce4ed;
   border-radius: 14px;
   background: #fff;
-  color: #263c54;
   box-shadow: 0 3px 14px #293f5810;
 }
+
+.card {
+  color: #263c54;
+}
+
+.card + .card { border-top: 1px solid #e8edf3; }
 
 .cardHead {
   display: flex;

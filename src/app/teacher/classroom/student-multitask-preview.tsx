@@ -19,6 +19,7 @@ import { getApiBaseUrl } from '@/lib/api-base';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import taskStyles from './student-task-preview.module.css';
 import styles from './student-multitask-preview.module.css';
+import fullscreenStyles from './fullscreen-preview.module.css';
 
 export interface MultiTaskLectureItem {
   node: WorksheetQuestionNode;
@@ -67,7 +68,7 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
         <output>{fontSize}px</output>
         <button type="button" disabled={annotating || fontSize >= 48} onClick={() => setFontSize(value => Math.min(48, value + 2))} aria-label="放大所有题目的作答文字">A＋</button>
       </div>
-      <button type="button" className={styles.annotationToggle} aria-pressed={annotating} onClick={() => setAnnotating(value => !value)}>
+      <button type="button" className={`${styles.annotationToggle} ${fullscreenStyles.annotationToggle}`} aria-pressed={annotating} onClick={() => setAnnotating(value => !value)}>
         {annotating ? <IconCheck size={19} aria-hidden="true" /> : <IconPencil size={19} aria-hidden="true" />}
         <span>{annotating ? '结束批注' : '开始批注'}</span>
       </button>
@@ -75,25 +76,27 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
   >
     <div className={styles.viewport}>
       {reviewsFailed && <p className={styles.notice} role="status">AI 评价暂时未能读取，仍可查看作答。</p>}
-      <div className={styles.list}>
-        {tasks.map((task, index) => <MultiTaskCard key={task.node.id} index={index} task={task} worksheetId={worksheetId} participantId={participantId} reviews={reviews}
-          annotating={annotating} tools={tools} fontSize={fontSize} onFontSize={setFontSize} />)}
+      <div className={styles.sheet}>
+        <TaskAnnotationSurface
+          target={JSON.stringify(['worksheet-lecture', classroomId, worksheetId, participantId, tasks.map(task => task.node.id)])}
+          active={annotating}
+          tools={tools}
+          textSize={fontSize}
+          onRestore={setFontSize}
+        >
+          {tasks.map((task, index) => <MultiTaskCard key={task.node.id} index={index} task={task} reviews={reviews} fontSize={fontSize} />)}
+        </TaskAnnotationSurface>
       </div>
     </div>
     {annotating && <TaskAnnotationToolbar tools={tools} onChange={setTools} />}
   </FullscreenPreview>;
 }
 
-function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annotating, tools, fontSize, onFontSize }: {
+function MultiTaskCard({ index, task, reviews, fontSize }: {
   index: number;
   task: MultiTaskLectureItem;
-  worksheetId: string;
-  participantId: string;
   reviews: Array<AnswerReview & { evidence?: TeacherReviewEvidence | null }>;
-  annotating: boolean;
-  tools: TaskDrawingTools;
   fontSize: number;
-  onFontSize: (size: number) => void;
 }) {
   const { node, value, label } = task;
   const kind = answerView(node, value).kind;
@@ -111,19 +114,11 @@ function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annot
     {promptImage && <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />}
     <section className={styles.answer} aria-label="学生作答与答案对照">
       <div className={styles.answerContent} style={{ '--task-text-size': `${fontSize}px` } as React.CSSProperties}>
-        <TaskAnnotationSurface
-          target={JSON.stringify(['task-answer', worksheetId, node.id, participantId, value])}
-          active={annotating}
-          tools={tools}
-          textSize={fontSize}
-          onRestore={onFontSize}
-        >
-          <div className={taskStyles.lectureBody}>
-            <div className={taskStyles.lectureAnswer} data-kind={kind}>
-              <AnswerViewBody node={node} value={value} transcriptionActions={false} />
-            </div>
+        <div className={taskStyles.lectureBody}>
+          <div className={taskStyles.lectureAnswer} data-kind={kind}>
+            <AnswerViewBody node={node} value={value} transcriptionActions={false} />
           </div>
-        </TaskAnnotationSurface>
+        </div>
       </div>
       {showHistory && <ReviewHistory
         teacherView

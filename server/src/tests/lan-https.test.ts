@@ -160,6 +160,8 @@ test('HTTPS shares HTTP app and Socket.IO, verifies trusted CA, serves isolated 
   assert.ok(setup.body.includes(`${secured}/classroom/?code=ABC123`));
   assert.match(String(setup.headers['content-security-policy']), /img-src 'self'/);
   assert.ok(setup.body.includes('打开 ClassNode 的完全信任'));
+  assert.ok(setup.body.includes('安卓平板'));
+  assert.ok(setup.body.includes('root.crt'));
   assert.ok(setup.body.includes('下载完成还不等于安装完成'));
   assert.ok(setup.body.includes('images/install.png'));
   assert.ok(setup.body.includes('images/trust.png'));

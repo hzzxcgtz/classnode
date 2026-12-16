@@ -23,7 +23,7 @@ export function ClassroomConnectionSettings() {
   const [info, setInfo] = useState<ServerInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [device, setDevice] = useState<'Windows' | 'iPad'>('Windows');
+  const [device, setDevice] = useState<'Windows' | 'iPad' | 'Android'>('Windows');
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const [savedOrigins, setSavedOrigins] = useState<string | null>(null);
@@ -173,8 +173,8 @@ export function ClassroomConnectionSettings() {
           <h2 id="setup-title">学生设备证书安装</h2>
           <p>首次通过局域网 HTTPS 进入课堂时，按学生设备类型配置一次。已信任当前证书的设备可直接进入课堂。</p>
           <div className={styles.deviceSwitch} role="group" aria-label="学生设备类型">
-            {(['Windows', 'iPad'] as const).map(type => <button key={type} type="button"
-              aria-pressed={device === type} onClick={() => setDevice(type)}>{type}</button>)}
+            {(['Windows', 'iPad', 'Android'] as const).map(type => <button key={type} type="button"
+              aria-pressed={device === type} onClick={() => setDevice(type)}>{type === 'Android' ? '安卓平板' : type}</button>)}
           </div>
         </div>
         {device === 'Windows' ? <div className={styles.windowsSetup}>
@@ -192,7 +192,7 @@ export function ClassroomConnectionSettings() {
             <ol><li>双击脚本，请老师核对窗口中的证书指纹（见下方“证书与高级说明”）。</li>
               <li>确认一致后，输入 Y 并按回车。</li><li>安装完成后，重新打开 Chrome 进入课堂。</li></ol>
           </div>
-        </div> : <>
+        </div> : device === 'iPad' ? <>
           <div className={styles.setup}>
             <div className={styles.qr}><QRCodeSVG value={info.httpsSetupUrl} size={184} level="M" /><p>用学生 iPad 相机扫码</p></div>
             <div className={styles.steps}>
@@ -206,7 +206,17 @@ export function ClassroomConnectionSettings() {
             <summary>查看 iPad 安装与试录图解</summary>
             <IpadCertificateGuide />
           </details>
-        </>}
+        </> : <div className={styles.setup}>
+          <div className={styles.qr}><QRCodeSVG value={info.httpsSetupUrl} size={184} level="M" /><p>用学生安卓平板扫码</p></div>
+          <div className={styles.steps}>
+            <div className={styles.stepTitle}><h3>在学生安卓平板上安装根证书</h3></div>
+            <ol><li>连接教师电脑所在的局域网，用平板 Chrome 扫码打开安装页（HTTP 页面不需要先装证书）。</li>
+              <li>下载 <strong>ClassNode-root.crt</strong>；不要下载 iPhone/iPad 的 .mobileconfig。</li>
+              <li>打开“设置 → 安全（或隐私）→ 加密与凭据 → 安装证书 → CA 证书”，选择下载的文件并按提示确认。</li>
+              <li>彻底关闭 Chrome 后重新打开 HTTPS 课堂，允许麦克风并试录。</li></ol>
+            <a className={styles.guideLink} href={`${getApiBaseUrl()}/network-setup/root.crt`}>下载安卓用根证书（.crt）<IconDownload size={17} aria-hidden="true" /></a>
+          </div>
+        </div>}
       </section>
       <details className={styles.details}>
         <summary><span><IconShieldCheck size={18} aria-hidden="true" />证书与高级说明</span><IconChevronDown className={styles.chevron} size={18} aria-hidden="true" /></summary>

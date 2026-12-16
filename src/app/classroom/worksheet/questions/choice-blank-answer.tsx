@@ -59,7 +59,6 @@ export interface ChoiceBlankAnswerProps {
    * ⚠️ 它**只喂下面那块提示区**，不进题干渲染器 —— 行内加节点会动到输入框/槽的结构。
    */
   correctBlanks?: Record<string, string>;
-  leadingIcon?: ReactNode;
   status?: ReactNode;
 }
 
@@ -68,7 +67,7 @@ const BLANK_PREFIX = 'blank:';
 const WORD_PREFIX = 'word:';
 
 /** `data.choices`：待选词。读不出来就是空表（学生没词可拖 ⇒ 界面要说实话）。 */
-export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankIndexes, correctBlanks, leadingIcon, status, worksheetId, localOnly = false }: ChoiceBlankAnswerProps) {
+export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankIndexes, correctBlanks, status, worksheetId, localOnly = false }: ChoiceBlankAnswerProps) {
   const [picked, setPicked] = useState<{ word: string; target: number | null } | null>(null);
   const runs = useMemo(() => readPromptRunsFor(node), [node]);
   const settings = useMemo(() => fillSettingsFor(node, runs), [node, runs]);
@@ -257,13 +256,8 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
 
   return (
     <>
-      {/* ★ 2026-09-28（教师，图 49）：**这一行只放两样** —— 左边题型图标+别名（由调用方
-          拼进 `leadingIcon`），右边结果条（`status`）；**题干正文挪到下一行**。
-          原来是「图标 + 题干 + 结果条」挤在一行，于是题干被挤在中间、两头都是零碎。 */}
-      <div className={styles.questionLead}>
-        {leadingIcon}
-        {status}
-      </div>
+      {/* 2026-12-16（教师）：题型图标/别名不要了；结果条浮在右上角，题干从左上角直接开始。 */}
+      {status && <div className={styles.questionStatusFloat}>{status}</div>}
       <ThemePart part="prompt" label="题干"><div className={`${styles.prompt} ${styles.fillPrompt}`}>
         <PromptText
           text={node.prompt}

@@ -825,6 +825,53 @@
   margin-bottom: 14px;
 }
 
+/* 2026-12-16（教师）：题型图标+别名不要了，题干直接和结果条并排，题干从卡片左上角开始。 */
+.questionHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.questionHead > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.questionHead > .resultRewardAnchor {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.questionStatusFloat {
+  float: right;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 8px 12px;
+  position: relative;
+  z-index: 2;
+}
+
+/* 主题/任务的「大题号」：有标题的任务组从 1 开始编号。 */
+.themeTitleNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.85rem;
+  height: 1.85rem;
+  margin-right: .5rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b7cc0, #2f6a9f);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  vertical-align: middle;
+  box-shadow: 0 2px 6px rgb(47 106 159 / 25%);
+}
+
 /* ★ 2026-09-28（教师，图 51）：「图标偏低、文字偏高」。
    🔴 行的对齐（`align-items: center`）**本来就是对的** —— 偏的是**光学重心**，两半：
      ① 图标画稿底重：填空题那个图的墨迹在 viewBox 的 y=10.5…16.5（中心 13.5，而圆心是 12）

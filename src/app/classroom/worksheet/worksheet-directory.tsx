@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { IconCheck, IconChevronLeft, IconChevronRight, IconList, IconLock } from '@tabler/icons-react';
 import { answerModeView } from '@/lib/worksheet-answer-mode';
 import { questionTypeNickname, type AnswerableGroup } from '@/lib/worksheet-questions';
+import { stripMarkdownToPlainText } from '@/lib/markdown';
 import type { WorksheetAnswerMode } from '@/lib/types';
 import styles from './worksheet-directory.module.css';
 
@@ -88,7 +89,9 @@ export function WorksheetDirectory({ groups, statuses, answerMode, openQuestions
       {groups.flatMap(group => group.items).map(({ node, label }) => {
         const locked = !visible.has(node.id);
         const done = statuses[node.id] === 'submitted';
-        const name = `${label} ${questionTypeNickname(node.type)}`;
+        // 目录用题干前一段文字（长题干用省略号），不再用题型别名。
+        const stem = stripMarkdownToPlainText(node.prompt).replace(/\s+/g, ' ').trim();
+        const name = `${label} ${stem || questionTypeNickname(node.type)}`;
         return <button type="button" key={node.id} className={styles.item} data-locked={locked || undefined}
           aria-current={current === node.id ? 'location' : undefined} aria-disabled={locked}
           aria-label={`${name}，${locked ? '未解锁' : done ? '已完成' : '未完成'}`}

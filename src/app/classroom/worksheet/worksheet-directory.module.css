@@ -1,7 +1,7 @@
-.directory { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 8; width: 108px; max-height: 65%; display: flex; flex-direction: column; border: 1px solid #d7e2ee; border-radius: 12px; background: rgba(255,255,255,.96); box-shadow: 0 4px 18px rgba(40,65,95,.1); color: #52657a; }
-.heading { display: flex; align-items: center; gap: 5px; padding: 2px 3px 2px 6px; border-bottom: 1px solid #e5ecf3; font-size: 12px; font-weight: 600; }
+.directory { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 8; width: 200px; max-height: 65%; display: flex; flex-direction: column; border: 1px solid #d7e2ee; border-radius: 12px; background: rgba(255,255,255,.96); box-shadow: 0 4px 18px rgba(40,65,95,.1); color: #52657a; }
+.heading { display: flex; align-items: center; gap: 5px; padding: 2px 3px 2px 6px; border-bottom: 1px solid #e5ecf3; font-size: 11px; font-weight: 600; }
 .list { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 3px; scrollbar-width: thin; }
-.item { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 4px; padding: 4px; border: 0; border-radius: 6px; background: transparent; color: #52657a; font: inherit; font-size: 12px; cursor: pointer; }
+.item { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 5px; padding: 4px 5px; border: 0; border-radius: 6px; background: transparent; color: #52657a; font: inherit; font-size: 11px; cursor: pointer; }
 .number { font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .state { display: flex; margin-left: auto; flex-shrink: 0; color: #4b8568; min-width: 13px; }
@@ -12,11 +12,11 @@
 .notice { padding: 8px; font-size: 11px; line-height: 1.5; border-top: 1px solid #e5ecf3; }
 @media (hover: hover) { .item:hover, .collapse:hover, .expand:hover { background: #edf3f9; } }
 @media (max-width: 600px) {
-  .directory { width: 100px; right: 4px; border-radius: 9px; max-height: 52%; }
+  .directory { width: 150px; right: 4px; border-radius: 9px; max-height: 52%; }
   .list { padding: 3px; }
-  .heading { padding: 2px 3px 2px 6px; font-size: 11px; }
-  .item { padding: 4px; gap: 4px; font-size: 11px; }
-  .notice { position: absolute; right: 106px; bottom: 0; width: 165px; border: 1px solid #d7e2ee; border-radius: 8px; background: #fff; box-shadow: 0 3px 12px #28415f18; }
+  .heading { padding: 2px 3px 2px 6px; font-size: 10px; }
+  .item { padding: 4px; gap: 5px; font-size: 10px; }
+  .notice { position: absolute; right: 156px; bottom: 0; width: 165px; border: 1px solid #d7e2ee; border-radius: 8px; background: #fff; box-shadow: 0 3px 12px #28415f18; }
 }
 
 .list[hidden] { display: none; }

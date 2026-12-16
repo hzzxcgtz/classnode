@@ -30,8 +30,6 @@ import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/wor
 import { readBlankCount } from '@/lib/worksheet-answer-value';
 import { fillWholeScore, fillSettingsFor, hasExplicitFillGrading } from '@/lib/worksheet-fill-modes';
 import { PromptText } from '@/lib/worksheet-prompt-text';
-import { questionTypeIcon } from '@/lib/worksheet-question-icons';
-import { questionTypeNickname } from '@/lib/worksheet-questions';
 import {
   normalizeWorksheetBackgroundTheme,
   resolveWorksheetBackgroundSources,
@@ -452,6 +450,12 @@ export function WorksheetQuestionList({
     : { groups, hiddenCount: 0, unlockHint: '' };
   const visibleGroups = view.groups;
   const hiddenQuestionCount = view.hiddenCount;
+  // 主题/任务的「大题号」：只数有标题的任务组（隐藏标题的也算一个主题，只是不显示标题行）。
+  const themeNumbers: number[] = [];
+  let themeCount = 0;
+  visibleGroups.forEach((group) => {
+    themeNumbers.push(group.title || group.titleHidden ? ++themeCount : 0);
+  });
 
   return (
     <div className={styles.questions} data-theme-editor={themeEditor ? '1' : undefined} data-interactive={interactive ? '1' : '0'} data-review-only={reviewOnly || undefined}>
@@ -541,7 +545,6 @@ export function WorksheetQuestionList({
           },
         };
         const promptImage = readPromptImage(node);
-        const questionIcon = <span className={styles.questionIcon}>{questionTypeIcon(node.type)}</span>;
         const feedbackReady = (interactive || reviewOnly) && !reviewPending && !submitting[node.id] && currentFeedbackAvailable;
         const gradeState = feedbackReady ? gradeStates?.[node.id] : undefined;
         const currentScore = feedbackReady ? scores?.[node.id] ?? null : null;
@@ -773,8 +776,6 @@ export function WorksheetQuestionList({
                 // ★ 2026-09-27：答错的空的正确答案（**只这一题**；服务端只发答错的那几格）。
                 wrongBlankIndexes={wrongBlankIndexes?.[node.id]}
                 correctBlanks={correctBlanks?.[node.id]}
-                // 图标 + **别名**一起给（那一行左边是「图标 别名」，见组件里的注释）
-                leadingIcon={<>{questionIcon}<span className={styles.typeNickname}>{questionTypeNickname(node.type)}</span></>}
                 status={placement ? undefined : questionMeta}
               />
             ) : (<>
@@ -782,13 +783,8 @@ export function WorksheetQuestionList({
                 在此之前这里画一次、教师编辑页折叠时另画一次，两份都不会因为另一份改了
                 而报错。样式（粗细 / 斜 / 下划线 / 着重号 / 颜色）由 `promptRunStyle` 给，
                 本组件的 `.prompt` 只管基线（字号 / 行高 / 换行 / 默认色）。 */}
-            {/* ★ 2026-09-28（教师，图 49）：这一行只放两样 —— 左边题型图标 + 别名，
-                右边结果条；**题干正文挪到下一行**（原来三样挤一行，题干被夹在中间）。 */}
-            <div className={styles.questionLead}>
-              {questionIcon}
-              <span className={styles.typeNickname}>{canvas ? '图文题' : questionTypeNickname(node.type)}</span>
-              {!placement && questionMeta}
-            </div>
+            {/* 2026-12-16（教师）：题型图标/别名不要了；题干直接和结果条并排，题干从卡片左上角开始。 */}
+            <div className={styles.questionHead}>
             {!canvas && <ThemePart part="prompt" label="题干"><div className={`${styles.prompt}${node.type === 'rating' ? ` ${styles.ratingPrompt}` : ''}`}>
               {/* ★ 2026-09-27（教师）：「学生页面中，如果是多选题的话，要在题干前面自动加上
                   『多选』这样的提示文字。」
@@ -814,6 +810,8 @@ export function WorksheetQuestionList({
                 blanks={node.type === 'fill-blank' ? blankBinding : undefined}
               />
             </div></ThemePart>}
+              {!placement && questionMeta}
+            </div>
             {!canvas && promptImage && <ThemePart part="image" label="配图">
               <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />
             </ThemePart>}
@@ -865,7 +863,7 @@ export function WorksheetQuestionList({
           key={`${groupIndex}:${group.title ?? ''}`}
           data-worksheet-group={group.items[0]?.node.id}
         >
-          {group.title && <h3 className={styles.groupTitle}>{group.title}</h3>}
+          {group.title && <h3 className={styles.groupTitle}>{themeNumbers[groupIndex] > 0 && <span className={styles.themeTitleNumber}>{themeNumbers[groupIndex]}</span>}{group.title}</h3>}
           {/* ★ 2026-09-25（教师裁定）：任务的**描述** —— 例如「读下面的材料，回答 1–3 题」。
               它挂在任务上（`data.description`），不是题目的一部分。 */}
           {group.description && <div className={styles.groupDescription}>

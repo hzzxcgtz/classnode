@@ -267,6 +267,81 @@
   text-align: right;
 }
 
+.lectureBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 0 8px;
+  border-bottom: 1px solid #e7edf3;
+}
+
+.lectureCount {
+  color: #60738a;
+  font-size: 0.75rem;
+}
+
+.lectureModeButton,
+.lecturePrimary {
+  flex: 0 0 auto;
+  border: 1px solid #d5e0ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #60738a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 6px 8px;
+}
+
+.lectureModeButton:hover {
+  border-color: #536f94;
+  color: #405b7e;
+}
+
+.lecturePrimary {
+  border-color: #536f94;
+  background: #536f94;
+  color: #fff;
+}
+
+.lecturePrimary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.questionTop {
+  display: flex;
+  align-items: center;
+}
+
+.questionTop .questionHeader {
+  flex: 1;
+  min-width: 0;
+}
+
+.lectureCheck {
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  min-height: 66px;
+}
+
+.lectureCheck input {
+  width: 18px;
+  height: 18px;
+  accent-color: #536f94;
+  cursor: pointer;
+}
+
+.lectureCheck input:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .taskSection + .taskSection {
   margin-top: 16px;
 }

@@ -2,27 +2,20 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { IconBook2, IconCheck, IconLayoutColumns, IconListDetails, IconPencil, IconX } from '@tabler/icons-react';
+import { IconBook2, IconLayoutColumns, IconListDetails, IconX } from '@tabler/icons-react';
 import { WorksheetQuestionList } from '@/app/classroom/worksheet/worksheet-panel';
 import type { AnswerReview } from '@/app/classroom/worksheet/review-history';
 import worksheetStyles from '@/app/classroom/worksheet/worksheet.module.css';
 import { getApiBaseUrl } from '@/lib/api-base';
 import type { WorksheetBoardParticipant, WorksheetQuestionNode, WorksheetSettings } from '@/lib/types';
 import { resolveWorksheetBackgroundSources } from '@/lib/worksheet-backgrounds';
-import { draftFromValue, isMultipleChoice, studentVisibleGroups } from '@/lib/worksheet-questions';
-import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
+import { draftFromValue, studentVisibleGroups } from '@/lib/worksheet-questions';
+import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { resolveRewardScale, resolveWorksheetFullStep } from '@/lib/worksheet-reward';
 import { normalizeWorksheetSurfaceOpacity, surfaceAlphas } from '@/lib/worksheet-surface';
-import { PromptText } from '@/lib/worksheet-prompt-text';
-import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
-import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
-import { answerView } from '@/lib/worksheet-answer-view';
 import { answerRowWithDraft } from './worksheet-board-data';
 import { rowVerdict } from './worksheet-drawer-state';
 import { WorksheetTaskNavigation } from './worksheet-task-navigation';
-import { AnswerViewBody } from './answer-view';
-import { TaskAnnotationSurface } from './task-annotation-surface';
-import { TeacherReviewHistory } from './answer-review-history';
 import styles from './student-worksheet-viewer.module.css';
 
 interface ViewerSource {
@@ -49,9 +42,6 @@ export function StudentWorksheetViewerButton({ className, ...source }: ViewerSou
 function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, nodes, settings, liveDraft, onClose }: ViewerSource & { onClose: () => void }) {
   const [mode, setMode] = useState<'continuous' | 'slides'>('continuous');
   const [active, setActive] = useState(0);
-  const [teacherMode, setTeacherMode] = useState(false);
-  const [annotating, setAnnotating] = useState(false);
-  const [lectureFontSize, setLectureFontSize] = useState(20);
   const [reviews, setReviews] = useState<AnswerReview[]>([]);
   const [reviewsFailed, setReviewsFailed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -90,19 +80,6 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
       && submittedValues.get(review.questionId) === JSON.stringify(review.value));
     return { drafts, statuses, grades, scores, currentReviews, submitted: submittedValues.size };
   }, [groups, liveDraft, participant.answerRows, reviews, worksheetId]);
-  const lectureValues = useMemo(() => {
-    const answerRows = new Map(participant.answerRows.map(row => [row.questionId, row]));
-    const values = new Map<string, unknown>();
-    for (const { items } of groups) for (const { node } of items) {
-      const row = answerRowWithDraft(answerRows.get(node.id), liveDraft, worksheetId, node.id);
-      if (row) values.set(node.id, row.value);
-    }
-    return values;
-  }, [groups, liveDraft, participant.answerRows, worksheetId]);
-  const lectureThemeNumbers = useMemo(() => {
-    let count = 0;
-    return groups.map(group => group.title || group.titleHidden ? ++count : 0);
-  }, [groups]);
 
   useEffect(() => {
     const element = dialog.current;
@@ -176,52 +153,11 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
     style: surface,
   };
   const reward = settings ? resolveRewardScale(settings) : null;
-  const renderQuestions = (visibleGroups: typeof groups) => {
-    if (!teacherMode) return <WorksheetQuestionList
-      groups={visibleGroups} drafts={drafts} statuses={statuses} gradeStates={grades} scores={scores}
-      reviews={currentReviews} submitting={{}} interactive={false} reviewOnly answersLocked={false}
-      allowResubmit={false} reward={reward} rewardFullFallback={resolveWorksheetFullStep(settings)}
-    />;
-    return <div className={styles.lectureGroups}>
-      {visibleGroups.map(group => {
-        const groupIndex = groups.indexOf(group);
-        const themeNumber = lectureThemeNumbers[groupIndex] ?? 0;
-        const themeImage = group.themeLayout?.imageUrl;
-        return <section key={`${groupIndex}:${group.title ?? ''}`} className={styles.lectureGroup}
-          data-theme-image={themeImage ? '1' : undefined}
-          style={themeImage ? { backgroundImage: `url(${worksheetAssetUrl(themeImage)})` } : undefined}>
-          {group.title && <h3 className={styles.lectureGroupTitle}>{themeNumber > 0 && <span className={styles.lectureThemeNumber}>{themeNumber}</span>}{group.title}</h3>}
-          {group.description && <div className={styles.lectureGroupDescription}>
-            {group.description.split(/\r?\n/).filter(paragraph => paragraph.trim()).map((paragraph, index) => <p key={index}>{paragraph.trim()}</p>)}
-          </div>}
-          {group.items.map(({ node, label }) => {
-            const value = lectureValues.get(node.id);
-            const kind = answerView(node, value).kind;
-            const promptImage = readPromptImage(node);
-            const showHistory = node.type === 'image-canvas' ? canvasAutoReviewIds(node).length > 0 : aiEvaluationEnabled(node);
-            return <article key={node.id} className={styles.lectureCard}>
-              <div className={styles.lectureQuestionHead}>
-                <span className={styles.lectureQuestionNumber}>第 {label} 题</span>
-                <div className={styles.lecturePrompt}>
-                  {isMultipleChoice(node) && <span className={styles.lectureMultiHint}>多选</span>}
-                  <PromptText text={node.prompt} runs={readPromptRunsFor(node)} placeholder={<span className={styles.lecturePromptPlaceholder}>（尚未填写任务要求）</span>} />
-                </div>
-              </div>
-              {promptImage && <img className={styles.lecturePromptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />}
-              <TeacherReviewHistory key={`${participant.participantId}:${node.id}:lecture`} classroomId={classroomId} worksheetId={worksheetId} participantId={participant.participantId} studentName={participant.name} node={node} value={value}
-                showHistory={showHistory} showTopAction={false} allowOpen={false} reviewActions={false}>
-                <TaskAnnotationSurface target={JSON.stringify(['worksheet-lecture', worksheetId, node.id, participant.participantId, value])} active={annotating} standaloneTools textSize={lectureFontSize} onRestore={setLectureFontSize}>
-                  <div className={styles.lectureAnswer} data-kind={kind} style={{ '--task-text-size': `${lectureFontSize}px` } as CSSProperties}>
-                    <AnswerViewBody node={node} value={value} transcriptionActions={false} />
-                  </div>
-                </TaskAnnotationSurface>
-              </TeacherReviewHistory>
-            </article>;
-          })}
-        </section>;
-      })}
-    </div>;
-  };
+  const renderQuestions = (visibleGroups: typeof groups) => <WorksheetQuestionList
+    groups={visibleGroups} drafts={drafts} statuses={statuses} gradeStates={grades} scores={scores}
+    reviews={currentReviews} submitting={{}} interactive={false} reviewOnly answersLocked={false}
+    allowResubmit={false} reward={reward} rewardFullFallback={resolveWorksheetFullStep(settings)}
+  />;
   const goTo = (index: number) => {
     const element = track.current;
     if (!element || index < 0 || index >= slides.length) return;
@@ -232,7 +168,7 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
   };
 
   return createPortal(<dialog ref={dialog} tabIndex={-1} className={styles.dialog}
-    aria-labelledby={titleId} aria-modal="true" data-view-mode={mode} data-teacher-mode={teacherMode ? '1' : undefined} data-overscroll-guard=""
+    aria-labelledby={titleId} aria-modal="true" data-view-mode={mode} data-overscroll-guard=""
     onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => {
       if (event.key === 'Escape') {
@@ -254,10 +190,6 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
           <p>{title} <span>· 已提交 {submitted}/{questionCount}</span></p>
         </div>
       </div>
-      <div className={styles.modes} role="group" aria-label="视图">
-        <button type="button" aria-pressed={!teacherMode} onClick={() => { setTeacherMode(false); setAnnotating(false); }}>学生视图</button>
-        <button type="button" aria-pressed={teacherMode} onClick={() => setTeacherMode(true)}>教师讲评</button>
-      </div>
       <div className={styles.modes} role="group" aria-label="查看模式">
         <button type="button" aria-pressed={mode === 'continuous'} onClick={() => setMode('continuous')}>
           <IconListDetails size={18} aria-hidden="true" />整页查看
@@ -266,14 +198,6 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
           <IconLayoutColumns size={18} aria-hidden="true" />翻页查看
         </button>
       </div>
-      {teacherMode && <div className={styles.lectureZoom} role="group" aria-label="缩放作答文字">
-        <button type="button" disabled={annotating || lectureFontSize <= 14} onClick={() => setLectureFontSize(value => Math.max(14, value - 2))} aria-label="缩小作答文字">A−</button>
-        <output>{lectureFontSize}px</output>
-        <button type="button" disabled={annotating || lectureFontSize >= 48} onClick={() => setLectureFontSize(value => Math.min(48, value + 2))} aria-label="放大作答文字">A+</button>
-      </div>}
-      {teacherMode && <button type="button" className={styles.lectureAnnotation} aria-pressed={annotating} onClick={() => setAnnotating(value => !value)} title={annotating ? '结束批注，保留已有批注' : '开始批注，恢复已有批注'}>
-        {annotating ? <IconCheck size={18} aria-hidden="true" /> : <IconPencil size={18} aria-hidden="true" />}<span>{annotating ? '结束批注' : '开始批注'}</span>
-      </button>}
       <button type="button" className={styles.close} aria-label="关闭整张学习单" onClick={onClose}><IconX size={21} aria-hidden="true" /></button>
     </header>
     {reviewsFailed && <p className={styles.notice} role="status">暂时未能读取 AI 评价，仍可查看作答。</p>}

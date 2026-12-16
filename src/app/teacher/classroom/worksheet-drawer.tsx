@@ -4,6 +4,7 @@ import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
 import { TeacherPendingText } from '@/components/teacher-pending-text';
 import { TeacherReviewHistory } from './answer-review-history';
 import { StudentWorksheetViewerButton } from './student-worksheet-viewer';
+import { StudentMultiTaskPreview, type MultiTaskLectureItem } from './student-multitask-preview';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorksheetBoard, WorksheetQuestionNode, WorksheetSettings } from '@/lib/types';
@@ -567,6 +568,9 @@ export function ParticipantAnswers({
     participantId: string; focusQuestionId: string | null; questionId: string | null;
   } | null>(null);
   const [filter, setFilter] = useState<'all' | 'answered' | 'attention' | 'unanswered'>('all');
+  const [lectureSelecting, setLectureSelecting] = useState(false);
+  const [lectureSelected, setLectureSelected] = useState<Set<string>>(() => new Set());
+  const [lectureItems, setLectureItems] = useState<MultiTaskLectureItem[] | null>(null);
   const initialScroll = useRef<string | null>(null);
   const focusTarget = useRef<HTMLElement | null>(null);
   // Wait for the new student panel and expanded answer to finish laying out.
@@ -658,6 +662,18 @@ export function ParticipantAnswers({
     group.push(item);
     allTaskGroups.set(task, group);
   }
+  const lectureSubmittable = enriched.filter(({ outcome }) => outcome.status === 'submitted');
+  const lectureCandidates = lectureSubmittable.filter(({ node }) => lectureSelected.has(node.id));
+  const toggleLecture = (questionId: string) => setLectureSelected(current => {
+    const next = new Set(current);
+    if (next.has(questionId)) next.delete(questionId);
+    else next.add(questionId);
+    return next;
+  });
+  const cancelLectureSelection = () => {
+    setLectureSelecting(false);
+    setLectureSelected(new Set());
+  };
 
   return (
     <div className={styles.participantRoot}>
@@ -685,6 +701,18 @@ export function ParticipantAnswers({
             nodes={nodes} settings={settings} liveDraft={liveDrafts[participant.participantId]} />
         )}
       </div>
+      <div className={styles.lectureBar}>
+        {lectureSelecting ? <>
+          <span className={styles.lectureCount}>已选 <strong>{lectureCandidates.length}</strong> 题</span>
+          <button type="button" className={styles.lectureModeButton}
+            onClick={() => setLectureSelected(new Set(lectureSubmittable.map(({ node }) => node.id)))}>全选已提交</button>
+          <button type="button" className={styles.lecturePrimary} disabled={lectureCandidates.length === 0}
+            onClick={() => setLectureItems(lectureCandidates.map(({ node, row, label, heading }) => ({ node, value: row?.value, label, heading })))}>
+            放大讲评（{lectureCandidates.length}）
+          </button>
+          <button type="button" className={styles.lectureModeButton} onClick={cancelLectureSelection}>取消</button>
+        </> : <button type="button" className={styles.lectureModeButton} onClick={() => setLectureSelecting(true)}>选择讲评</button>}
+      </div>
 
       {taskGroups.size === 0 && (
         <div className={styles.emptyFilter}>这个筛选条件下暂时没有任务。</div>
@@ -710,6 +738,13 @@ export function ParticipantAnswers({
                   <article key={node.id} className={styles.question} ref={element => {
                     if (node.id === focusQuestionId) focusTarget.current = element;
                   }}>
+                    <div className={styles.questionTop}>
+                      {lectureSelecting && (
+                        <label className={styles.lectureCheck} title={outcome.status === 'submitted' ? '加入放大讲评' : '只有已提交的任务可以加入放大讲评'}>
+                          <input type="checkbox" checked={lectureSelected.has(node.id)} disabled={outcome.status !== 'submitted'}
+                            onChange={() => toggleLecture(node.id)} aria-label={`选择第 ${label} 题加入放大讲评`} />
+                        </label>
+                      )}
                     <button type="button" className={styles.questionHeader}
                       onClick={() => setExpandedSelection({ participantId, focusQuestionId, questionId: expanded ? null : node.id })}
                       aria-expanded={expanded}>
@@ -724,6 +759,7 @@ export function ParticipantAnswers({
                       <OutcomeMark mark={outcome.mark} status={outcome.status} />
                       <span aria-hidden className={styles.chevron}>{expanded ? '⌃' : '⌄'}</span>
                     </button>
+                    </div>
                     {expanded && (
                       <div className={styles.questionDetail}>
                         {facts && (facts.startedAgoMs !== null || facts.savedAgoMs !== null || facts.saveCount !== null) && (
@@ -761,6 +797,7 @@ export function ParticipantAnswers({
           </section>
         );
       })}
+      {lectureItems && <StudentMultiTaskPreview classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} tasks={lectureItems} onClose={() => setLectureItems(null)} />}
     </div>
   );
 }

@@ -358,6 +358,17 @@
   font-size: 0.95rem;
 }
 
+.lectureDockActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lectureDockHint {
+  color: #8291a3;
+  font-size: 0.75rem;
+}
+
 .lectureDockLink {
   border: 0;
   background: transparent;
@@ -438,6 +449,27 @@
 .questionTop .questionHeader {
   flex: 1;
   min-width: 0;
+}
+
+.questionClear {
+  display: inline-flex;
+  flex: 0 0 30px;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #a85d5d;
+  cursor: pointer;
+}
+
+.questionClear:hover {
+  border-color: #f0d5d5;
+  background: #fbeeee;
 }
 
 .lectureCheck {

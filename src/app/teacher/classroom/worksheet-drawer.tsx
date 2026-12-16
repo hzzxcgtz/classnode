@@ -2,7 +2,7 @@
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
 import { TeacherPendingText } from '@/components/teacher-pending-text';
-import { IconCheckbox } from '@tabler/icons-react';
+import { IconCheckbox, IconTrash } from '@tabler/icons-react';
 import { TeacherReviewHistory } from './answer-review-history';
 import { StudentWorksheetViewerButton } from './student-worksheet-viewer';
 import { StudentMultiTaskPreview, type MultiTaskLectureItem } from './student-multitask-preview';
@@ -697,20 +697,11 @@ export function ParticipantAnswers({
           ))}
         </div>
         <div className={styles.toolbarActions}>
-          {lectureSelecting ? (
-            <button type="button" className={styles.lectureCancelButton} onClick={cancelLectureSelection}>取消选择</button>
-          ) : <>
-            {!fullViewInDrawerHeader && (
-              <StudentWorksheetViewerButton className={styles.filterWorksheetButton} classroomId={board.classroomId}
-                worksheetId={worksheet.id} title={worksheet.title} participant={participant}
-                nodes={nodes} settings={settings} liveDraft={liveDrafts[participant.participantId]} />
-            )}
-            {lectureSubmittable.length > 0 && (
-              <button type="button" className={styles.lectureSelectButton} onClick={() => setLectureSelecting(true)}>
-                <IconCheckbox size={16} aria-hidden="true" />选择讲评
-              </button>
-            )}
-          </>}
+          {!fullViewInDrawerHeader && (
+            <StudentWorksheetViewerButton className={styles.filterWorksheetButton} classroomId={board.classroomId}
+              worksheetId={worksheet.id} title={worksheet.title} participant={participant}
+              nodes={nodes} settings={settings} liveDraft={liveDrafts[participant.participantId]} />
+          )}
         </div>
       </div>
 
@@ -758,6 +749,13 @@ export function ParticipantAnswers({
                       <OutcomeMark mark={outcome.mark} status={outcome.status} />
                       <span aria-hidden className={styles.chevron}>{expanded ? '⌃' : '⌄'}</span>
                     </button>
+                    {outcome.canReview && (
+                      <button type="button" className={styles.questionClear}
+                        onClick={() => onClearQuestion(worksheet.id, participantId, node.id)}
+                        aria-label={`清除第 ${label} 题的任务`} title="清除这项任务的作答（不可撤销）">
+                        <IconTrash size={16} aria-hidden="true" />
+                      </button>
+                    )}
                     </div>
                     {expanded && (
                       <div className={styles.questionDetail}>
@@ -771,16 +769,6 @@ export function ParticipantAnswers({
                         <div className={styles.answerPanel}>
                           {(aiEvaluationEnabled(node) || node.type === 'short-answer' || node.type === 'drawing' || node.type === 'image-canvas' || answerView(node, row?.value).kind === 'fill') ? <TeacherReviewHistory key={`${participantId}:${node.id}`} classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} node={node} value={row?.value} showHistory={node.type === 'image-canvas' ? canvasAutoReviewIds(node).length > 0 : aiEvaluationEnabled(node)}><AnswerViewBody node={node} value={row?.value} transcriptionActions={false} /></TeacherReviewHistory> : <><span className={styles.answerLabel}>学生作答与答案对照</span><AnswerViewBody node={node} value={row?.value} /></>}
                         </div>
-                        {outcome.canReview && (
-                          <div className={styles.actionRow}>
-                            <button type="button" className="btn btn-ghost"
-                              onClick={() => onClearQuestion(worksheet.id, participantId, node.id)}
-                              title="清除这项任务的作答（不可撤销）"
-                              style={{ fontSize: "0.875rem", padding: '4px 9px', marginLeft: 'auto', color: '#a85d5d' }}>
-                              清除这项任务
-                            </button>
-                          </div>
-                        )}
                       </div>
                     )}
                   </article>
@@ -790,17 +778,27 @@ export function ParticipantAnswers({
           </section>
         );
       })}
-      {lectureSelecting && (
+      {lectureSubmittable.length > 0 && (
         <div className={styles.lectureDock}>
-          <div className={styles.lectureDockInfo}>
-            <span>已选 <strong>{lectureCandidates.length}</strong> 题</span>
-            <button type="button" className={styles.lectureDockLink}
-              onClick={() => setLectureSelected(new Set(lectureSubmittable.map(({ node }) => node.id)))}>全选已提交</button>
-          </div>
-          <button type="button" className={styles.lectureDockPrimary} disabled={lectureCandidates.length === 0}
-            onClick={() => setLectureItems(lectureCandidates.map(({ node, row, label, heading }) => ({ node, value: row?.value, label, heading })))}>
-            放大讲评（{lectureCandidates.length}）
-          </button>
+          {lectureSelecting ? <>
+            <div className={styles.lectureDockInfo}>
+              <span>已选 <strong>{lectureCandidates.length}</strong> 题</span>
+              <button type="button" className={styles.lectureDockLink}
+                onClick={() => setLectureSelected(new Set(lectureSubmittable.map(({ node }) => node.id)))}>全选已提交</button>
+            </div>
+            <div className={styles.lectureDockActions}>
+              <button type="button" className={styles.lectureCancelButton} onClick={cancelLectureSelection}>取消选择</button>
+              <button type="button" className={styles.lectureDockPrimary} disabled={lectureCandidates.length === 0}
+                onClick={() => setLectureItems(lectureCandidates.map(({ node, row, label, heading }) => ({ node, value: row?.value, label, heading })))}>
+                放大讲评（{lectureCandidates.length}）
+              </button>
+            </div>
+          </> : <>
+            <span className={styles.lectureDockHint}>勾选多个任务一起放大讲评</span>
+            <button type="button" className={styles.lectureSelectButton} onClick={() => setLectureSelecting(true)}>
+              <IconCheckbox size={16} aria-hidden="true" />选择讲评
+            </button>
+          </>}
         </div>
       )}
       {lectureItems && <StudentMultiTaskPreview classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} tasks={lectureItems} onClose={() => setLectureItems(null)} />}

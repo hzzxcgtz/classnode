@@ -16,7 +16,7 @@ export function ConversationReadButton({ text }: { text: string }) {
   const plain = stripMarkdownToPlainText(text).trim();
   if (!plain) return null;
   return (
-    <AnchoredSpeechControls>
+    <AnchoredSpeechControls compact>
       <SpeechListener label="朗读" load={() => api.readSpeech(plain)} />
     </AnchoredSpeechControls>
   );

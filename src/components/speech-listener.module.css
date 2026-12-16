@@ -1,11 +1,85 @@
+.root {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #d8e5f3;
+  border-radius: 999px;
+  background: #f6faff;
+  color: #315f8a;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(49 95 138 / 6%);
+  transition: background .15s, border-color .15s, color .15s, box-shadow .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button:hover:not(:disabled) {
+  background: #edf6ff;
+  border-color: #c6d9ed;
+  color: #244f78;
+  box-shadow: 0 2px 5px rgb(49 95 138 / 10%);
+}
+
+.button:active:not(:disabled) {
+  background: #e4effb;
+  box-shadow: none;
+}
+
+.button[data-playing='true'] {
+  background: #e7f2fd;
+  border-color: #bdd5ed;
+  color: #1f4b74;
+}
+
+.button:focus-visible {
+  outline: 3px solid #a9c7e6;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+}
+
+.label {
+  display: inline-block;
+  line-height: 1;
+}
+
 .wave {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  width: 22px;
-  height: 18px;
-  margin-left: 2px;
+  width: 20px;
+  height: 16px;
+  flex: 0 0 20px;
   color: currentColor;
 }
 
@@ -23,23 +97,33 @@
 }
 
 .wave i:nth-child(2) {
-  height: 15px;
+  height: 14px;
   animation-delay: -.3s;
 }
 
 .wave i:nth-child(3) {
-  height: 11px;
+  height: 10px;
   animation-delay: -.5s;
 }
 
 .wave i:nth-child(4) {
-  height: 14px;
+  height: 13px;
   animation-delay: -.1s;
 }
 
 .wave i:nth-child(5) {
   height: 9px;
   animation-delay: -.4s;
+}
+
+.error {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #97502e;
+}
+
+.spin {
+  animation: speechSpin 1s linear infinite;
 }
 
 @keyframes speechWavePulse {
@@ -49,8 +133,15 @@
   }
 }
 
+@keyframes speechSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .wave[data-playing='true'] i {
+  .wave[data-playing='true'] i,
+  .spin {
     animation: none;
   }
 }

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import styles from './fullscreen-preview.module.css';
 
 /** Keep audio controls clickable above the annotation layer at their heading position. */
-export function AnchoredSpeechControls({children}: {children: ReactNode}) {
+export function AnchoredSpeechControls({children, compact = false}: {children: ReactNode; compact?: boolean}) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [position,setPosition] = useState<{dialog: HTMLDialogElement;left:number;top:number;visible:boolean}|null>(null);
   useLayoutEffect(()=>{
@@ -24,5 +24,5 @@ export function AnchoredSpeechControls({children}: {children: ReactNode}) {
     dialog.addEventListener('scroll',measure,true);window.addEventListener('resize',measure);
     return()=>{cancelAnimationFrame(frame);observer.disconnect();dialog.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);};
   },[]);
-  return <span ref={anchor} className={styles.conversationSpeechAnchor}>{position?.visible&&createPortal(<div className={styles.conversationSpeech} style={{left:position.left,top:position.top}}>{children}</div>,position.dialog)}</span>;
+  return <span ref={anchor} className={`${styles.conversationSpeechAnchor}${compact ? ` ${styles.conversationSpeechAnchorCompact}` : ''}`}>{position?.visible&&createPortal(<div className={styles.conversationSpeech} style={{left:position.left,top:position.top}}>{children}</div>,position.dialog)}</span>;
 }

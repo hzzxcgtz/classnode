@@ -3547,7 +3547,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                       }}>
                         {m.role === 'user' ? selectedStudent?.name || '学生' : (drawerAgent?.name || 'AI 助手')}
                       </span>
-                      {m.role !== 'user' && <ConversationReadButton id={`fs-${m.role}-${m.createdAt || i}`} text={m.content} />}
+                      {m.role !== 'user' && <ConversationReadButton text={m.content} />}
                     </div>
 
                     {/* 消息气泡 */}

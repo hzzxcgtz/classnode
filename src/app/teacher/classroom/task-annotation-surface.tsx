@@ -4,8 +4,8 @@ import { useAnnotationStorage } from './annotation-storage';
 import { TemporaryAnnotations, type AnnotationImageView, type Tool } from './temporary-annotations';
 import type { AnnotationFrame } from '@/lib/image-annotation-session';
 export type TaskDrawingTools = {tool:Tool;color:string;width:number;visible:boolean;moving:boolean;clear:number;undo?:number};
-export function TaskAnnotationSurface({ target, active, tools, standaloneTools = false, imageView, textSize, onRestore, onFoundMarks, children }: {
- target:string; active:boolean; tools?:TaskDrawingTools; standaloneTools?:boolean; imageView?:AnnotationImageView; textSize:number; onRestore:(size:number)=>void; onFoundMarks?:()=>void; children:ReactNode;
+export function TaskAnnotationSurface({ target, active, tools, standaloneTools = false, fitContentFrame = false, imageView, textSize, onRestore, onFoundMarks, children }: {
+ target:string; active:boolean; tools?:TaskDrawingTools; standaloneTools?:boolean; fitContentFrame?:boolean; imageView?:AnnotationImageView; textSize:number; onRestore:(size:number)=>void; onFoundMarks?:()=>void; children:ReactNode;
 }) {
  const {session,state}=useAnnotationStorage(target);
  const host=useRef<HTMLDivElement>(null);
@@ -17,7 +17,7 @@ export function TaskAnnotationSurface({ target, active, tools, standaloneTools =
  const [frame,setFrame]=useState<AnnotationFrame|null>(null);
  const [size,setSize]=useState({width:1,height:1});
  useLayoutEffect(()=>{const element=host.current;if(!element)return;const measure=()=>setSize({width:element.clientWidth,height:element.clientHeight});measure();const observer=new ResizeObserver(measure);observer.observe(element);return()=>observer.disconnect();},[]);
- useLayoutEffect(()=>{if(!state.ready || imageView)return;const saved=state.document?.frame;if(saved){setFrame(saved);restore.current(saved.textSize);}},[state.ready, state.document?.frame, imageView]);
+ useLayoutEffect(()=>{if(!state.ready || imageView || fitContentFrame)return;const saved=state.document?.frame;if(saved){setFrame(saved);restore.current(saved.textSize);}},[state.ready, state.document?.frame, imageView, fitContentFrame]);
  useLayoutEffect(()=>{if(!active || imageView || !host.current)return;setFrame(previous=>previous ?? {width:host.current!.clientWidth,height:host.current!.clientHeight,textSize,scroll:[...(content.current?.querySelectorAll<HTMLElement>('*') ?? [])].map(element=>({top:element.scrollTop,left:element.scrollLeft}))});},[active,imageView,textSize]);
  useLayoutEffect(()=>{if(!active||!frame)return;restore.current(frame.textSize);content.current?.querySelectorAll<HTMLElement>('*').forEach((element,index)=>{element.scrollTop=frame.scroll[index]?.top??0;element.scrollLeft=frame.scroll[index]?.left??0;});},[active,frame]);
  return <div ref={host} style={{position:'relative',height:'100%',width:'100%',minHeight:active&&frame&&!imageView?frame.height:0,overflow:'hidden'}} onWheelCapture={event=>{if(active&&!imageView) {event.preventDefault();event.stopPropagation();}}}>

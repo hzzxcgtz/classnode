@@ -81,6 +81,7 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
           target={JSON.stringify(['worksheet-lecture', classroomId, worksheetId, participantId, tasks.map(task => task.node.id)])}
           active={annotating}
           tools={tools}
+          fitContentFrame
           textSize={fontSize}
           onRestore={setFontSize}
         >

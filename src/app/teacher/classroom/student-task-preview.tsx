@@ -68,7 +68,7 @@ export function StudentTaskPreview({ classroomId, worksheetId, questionId, parti
             <div className={`${styles.layout} ${styles.answerOnly}`}>
               <section className={styles.answer}>
                 <div className={styles.answerContent} data-photo={answerView(data.node,data.answer?.value).kind === 'photo'}>
-                  <TaskAnnotationSurface target={JSON.stringify(['task-answer',worksheetId,questionId,participantId,data.answer?.value,...(reviewRegion ? [reviewRegion.id] : [])])} active={active} standaloneTools textSize={fontSize} onFoundMarks={()=>setActive(true)} onRestore={setFontSize}><div className={styles.lectureBody}><div className={styles.lectureAnswer} data-kind={kind}><AnswerViewBody node={data.node} value={data.answer?.value} transcriptionActions={false}/></div></div></TaskAnnotationSurface>
+                  <TaskAnnotationSurface target={JSON.stringify(['task-answer',worksheetId,questionId,participantId,data.answer?.value,...(reviewRegion ? [reviewRegion.id] : [])])} active={active} standaloneTools fitContentFrame textSize={fontSize} onFoundMarks={()=>setActive(true)} onRestore={setFontSize}><div className={styles.lectureBody}><div className={styles.lectureAnswer} data-kind={kind}><AnswerViewBody node={data.node} value={data.answer?.value} transcriptionActions={false}/></div></div></TaskAnnotationSurface>
                 </div>
               </section>
 

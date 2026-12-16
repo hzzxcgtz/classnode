@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { WordCloud, type Word } from "@isoterik/react-word-cloud";
 import { CLOUD_FONT, horizontalCloudWord, renderClassroomCloudWord, useClassroomCloudColors } from './classroom-word-cloud';
 import { api } from '@/lib/api';
+import { SpeechListener } from '@/components/speech-listener';
 import { CompanionAudioPreview, companionAudioUrls } from './companion-audio-preview';
 import { VoiceAnswerPlayer } from '@/components/voice-answer-player';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
@@ -3342,9 +3343,11 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                     <div style={{ fontSize: "0.875rem", lineHeight: 1.6, wordBreak: 'break-word', color: '#1a1a2e' }}>
                       {!(['(语音)', '（语音）'].includes(m.content.trim()) && /\.(ogg|mp3|wav|m4a|webm)(?:[?#"\]]|$)/i.test(typeof m.fileUrls === 'string' ? m.fileUrls : JSON.stringify(m.fileUrls))) && <Markdown>{m.fileUrls?.length ? stripImages(m.content) : m.content}</Markdown>}
                     </div>
-                    <div style={{ fontSize: "0.75rem", color: 'var(--text-muted)', marginTop: 6, display: 'flex', gap: 8 }}>
+                    <div style={{ fontSize: "0.75rem", color: 'var(--text-muted)', marginTop: 6, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                       <span>{new Date(m.createdAt).toLocaleTimeString()}</span>
-
+                      {m.role !== 'user' && stripMarkdownToPlainText(m.content).trim() && (
+                        <SpeechListener label="朗读" load={() => api.readSpeech(stripMarkdownToPlainText(m.content))} />
+                      )}
                     </div>
                   </div>
                 ))

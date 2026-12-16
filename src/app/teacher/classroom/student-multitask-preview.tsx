@@ -64,7 +64,7 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
     onClose={onClose}
     controls={<>
       <div className={styles.fontControls} role="group" aria-label="缩放所有题目的作答文字">
-        <button type="button" disabled={annotating || fontSize <= 14} onClick={() => setFontSize(value => Math.max(14, value - 2))} aria-label="缩小所有题目的作答文字">A−</button>
+        <button type="button" disabled={annotating || fontSize <= 18} onClick={() => setFontSize(value => Math.max(18, value - 2))} aria-label="缩小所有题目的作答文字">A−</button>
         <output>{fontSize}px</output>
         <button type="button" disabled={annotating || fontSize >= 48} onClick={() => setFontSize(value => Math.min(48, value + 2))} aria-label="放大所有题目的作答文字">A＋</button>
       </div>

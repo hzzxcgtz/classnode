@@ -1,5 +1,6 @@
 'use client';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
+import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
 import { TeacherPendingText } from '@/components/teacher-pending-text';
 import { TeacherReviewHistory } from './answer-review-history';
 import { StudentWorksheetViewerButton } from './student-worksheet-viewer';
@@ -733,7 +734,7 @@ export function ParticipantAnswers({
                           </div>
                         )}
                         <div className={styles.answerPanel}>
-                          {(aiEvaluationEnabled(node) || node.type === 'short-answer' || node.type === 'drawing' || node.type === 'image-canvas' || answerView(node, row?.value).kind === 'fill') ? <TeacherReviewHistory key={`${participantId}:${node.id}`} classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} node={node} value={row?.value}><AnswerViewBody node={node} value={row?.value} /></TeacherReviewHistory> : <><span className={styles.answerLabel}>学生作答与答案对照</span><AnswerViewBody node={node} value={row?.value} /></>}
+                          {(aiEvaluationEnabled(node) || node.type === 'short-answer' || node.type === 'drawing' || node.type === 'image-canvas' || answerView(node, row?.value).kind === 'fill') ? <TeacherReviewHistory key={`${participantId}:${node.id}`} classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} node={node} value={row?.value} showHistory={node.type === 'image-canvas' ? canvasAutoReviewIds(node).length > 0 : aiEvaluationEnabled(node)}><AnswerViewBody node={node} value={row?.value} transcriptionActions={false} /></TeacherReviewHistory> : <><span className={styles.answerLabel}>学生作答与答案对照</span><AnswerViewBody node={node} value={row?.value} /></>}
                         </div>
                         {outcome.canReview && (
                           <div className={styles.actionRow}>

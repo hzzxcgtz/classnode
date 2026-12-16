@@ -230,51 +230,55 @@
   white-space: nowrap;
 }
 
-.filters {
+.taskToolbar {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-height: 48px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 6px 0;
+  padding: 6px 0 10px;
+  border-bottom: 1px solid #e7edf3;
   min-width: 0;
+}
+
+.filterGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: #edf2f7;
 }
 
 .filterButton {
   flex: 0 0 auto;
-  border: 1px solid #d5e0ea;
-  border-radius: 8px;
-  background: #fff;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   color: #60738a;
   cursor: pointer;
+  font: inherit;
   font-size: 0.75rem;
-  padding: 6px 8px;
+  font-weight: 600;
+  padding: 6px 9px;
+  white-space: nowrap;
 }
+
+.filterButton:hover { color: #2d5278; }
 
 .filterButton[data-active='true'] {
-  border-color: #536f94;
-  background: #536f94;
-  color: #fff;
+  background: #fff;
+  color: #244b73;
+  box-shadow: 0 1px 4px #28435e1e;
 }
 
-.filterHint {
-  margin-left: auto;
-  color: #8291a3;
-  font-size: 0.75rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  flex: 1 1 160px;
-  text-align: right;
-}
-
-.lectureBar {
+.toolbarActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  min-height: 40px;
-  padding: 6px 0 8px;
-  border-bottom: 1px solid #e7edf3;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .lectureCount {

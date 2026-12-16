@@ -274,8 +274,6 @@ export function MatrixOverlay({
                   nodesByWorksheet={nodesByWorksheet}
                   settingsByWorksheet={settingsByWorksheet}
                   liveDrafts={liveDrafts}
-                  reviewBusy={reviewBusy}
-                  onReview={onReview}
                   onClearQuestion={onClearQuestion}
                   focusQuestionId={focusQuestionId}
                 />

@@ -231,7 +231,7 @@ export function WorksheetDrawer({
             <ParticipantAnswers key={entry.token} board={board} participantId={current.participantId} focusQuestionId={current.questionId} fullViewInDrawerHeader
               nodesByWorksheet={nodesByWorksheet} settingsByWorksheet={settingsByWorksheet}
               liveDrafts={liveDrafts}
-              reviewBusy={reviewBusy} onReview={onReview} onClearQuestion={onClearQuestion} />
+              onClearQuestion={onClearQuestion} />
           )}
         </div>
       </div>
@@ -546,7 +546,7 @@ export function QuestionAnswers({
 // ── 形态 A：某参与者的逐题详情 ───────────────────────────────────────
 
 export function ParticipantAnswers({
-  board, participantId, nodesByWorksheet, settingsByWorksheet, liveDrafts, reviewBusy, onReview, onClearQuestion,
+  board, participantId, nodesByWorksheet, settingsByWorksheet, liveDrafts, onClearQuestion,
   focusQuestionId = null, fullViewInDrawerHeader = false,
 }: {
   board: WorksheetBoard;
@@ -555,8 +555,6 @@ export function ParticipantAnswers({
   settingsByWorksheet: Record<string, WorksheetSettings>;
   /** ★ 2026-10-07：实时预览（与看板那一格同源）—— 见 `answerRowWithDraft`。 */
   liveDrafts: Record<string, { worksheetId: string; questionId: string; value: unknown }>;
-  reviewBusy: string | null;
-  onReview: (worksheetId: string, participantId: string, questionId: string) => void;
   onClearQuestion: (worksheetId: string, participantId: string, questionId: string) => void;
   /** 从总览矩阵的交叉格进入时，直接展开对应题目。 */
   focusQuestionId?: string | null;
@@ -684,34 +682,40 @@ export function ParticipantAnswers({
         rewardScale={scale}
         lastActivity={lastActivity}
       />
-      <div className={styles.filters} aria-label="筛选任务">
-        {([
-          ['all', `全部任务 ${items.length}`],
-          ['answered', `已作答 ${answeredCount}`],
-          ['attention', `待处理 ${attentionCount}`],
-          ['unanswered', `未作答 ${overview.unanswered}`],
-        ] as const).map(([value, label]) => (
-          <button key={value} type="button" className={styles.filterButton}
-            data-active={filter === value}
-            onClick={() => setFilter(value)}>{label}</button>
-        ))}
-        {fullViewInDrawerHeader ? <span className={styles.filterHint}>展开任务可查看学生原始作答</span> : (
-          <StudentWorksheetViewerButton className={styles.filterWorksheetButton} classroomId={board.classroomId}
-            worksheetId={worksheet.id} title={worksheet.title} participant={participant}
-            nodes={nodes} settings={settings} liveDraft={liveDrafts[participant.participantId]} />
-        )}
-      </div>
-      <div className={styles.lectureBar}>
-        {lectureSelecting ? <>
-          <span className={styles.lectureCount}>已选 <strong>{lectureCandidates.length}</strong> 题</span>
-          <button type="button" className={styles.lectureModeButton}
-            onClick={() => setLectureSelected(new Set(lectureSubmittable.map(({ node }) => node.id)))}>全选已提交</button>
-          <button type="button" className={styles.lecturePrimary} disabled={lectureCandidates.length === 0}
-            onClick={() => setLectureItems(lectureCandidates.map(({ node, row, label, heading }) => ({ node, value: row?.value, label, heading })))}>
-            放大讲评（{lectureCandidates.length}）
-          </button>
-          <button type="button" className={styles.lectureModeButton} onClick={cancelLectureSelection}>取消</button>
-        </> : <button type="button" className={styles.lectureModeButton} onClick={() => setLectureSelecting(true)}>选择讲评</button>}
+      <div className={styles.taskToolbar}>
+        <div className={styles.filterGroup} role="group" aria-label="筛选任务">
+          {([
+            ['all', `全部任务 ${items.length}`],
+            ['answered', `已作答 ${answeredCount}`],
+            ['attention', `待处理 ${attentionCount}`],
+            ['unanswered', `未作答 ${overview.unanswered}`],
+          ] as const).map(([value, label]) => (
+            <button key={value} type="button" className={styles.filterButton}
+              data-active={filter === value}
+              onClick={() => setFilter(value)}>{label}</button>
+          ))}
+        </div>
+        <div className={styles.toolbarActions}>
+          {lectureSelecting ? <>
+            <span className={styles.lectureCount}>已选 <strong>{lectureCandidates.length}</strong> 题</span>
+            <button type="button" className={styles.lectureModeButton}
+              onClick={() => setLectureSelected(new Set(lectureSubmittable.map(({ node }) => node.id)))}>全选已提交</button>
+            <button type="button" className={styles.lecturePrimary} disabled={lectureCandidates.length === 0}
+              onClick={() => setLectureItems(lectureCandidates.map(({ node, row, label, heading }) => ({ node, value: row?.value, label, heading })))}>
+              放大讲评（{lectureCandidates.length}）
+            </button>
+            <button type="button" className={styles.lectureModeButton} onClick={cancelLectureSelection}>取消</button>
+          </> : <>
+            {!fullViewInDrawerHeader && (
+              <StudentWorksheetViewerButton className={styles.filterWorksheetButton} classroomId={board.classroomId}
+                worksheetId={worksheet.id} title={worksheet.title} participant={participant}
+                nodes={nodes} settings={settings} liveDraft={liveDrafts[participant.participantId]} />
+            )}
+            {lectureSubmittable.length > 0 && (
+              <button type="button" className={styles.lectureModeButton} onClick={() => setLectureSelecting(true)}>选择讲评</button>
+            )}
+          </>}
+        </div>
       </div>
 
       {taskGroups.size === 0 && (
@@ -729,7 +733,6 @@ export function ParticipantAnswers({
             </div>
             <div className={styles.questionList}>
               {group.map(({ node, label, row, outcome }) => {
-                const busyKey = `${participantId}:${node.id}`;
                 const selectedId = expandedSelection?.participantId === participantId && expandedSelection.focusQuestionId === focusQuestionId
                   ? expandedSelection.questionId : suggestedExpandedId;
                 const expanded = node.id === selectedId;
@@ -774,12 +777,6 @@ export function ParticipantAnswers({
                         </div>
                         {outcome.canReview && (
                           <div className={styles.actionRow}>
-                            <button type="button" className="btn btn-ghost" disabled={reviewBusy === busyKey}
-                              onClick={() => onReview(worksheet.id, participantId, node.id)}
-                              style={{ fontSize: "0.875rem", padding: '4px 9px' }}>
-                              {reviewBusy === busyKey ? '标记中…' : outcome.reviewed ? '再看一次' : '标记已查看'}
-                            </button>
-                            {outcome.reviewed && <span className={styles.reviewed}>已看</span>}
                             <button type="button" className="btn btn-ghost"
                               onClick={() => onClearQuestion(worksheet.id, participantId, node.id)}
                               title="清除这项任务的作答（不可撤销）"

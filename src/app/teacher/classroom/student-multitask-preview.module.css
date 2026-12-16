@@ -55,6 +55,7 @@
 }
 
 .prompt {
+  flex: 1;
   min-width: 0;
   color: #344c66;
   font-size: 16px;
@@ -122,6 +123,7 @@
 
 .annotationToggle {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   gap: 7px;

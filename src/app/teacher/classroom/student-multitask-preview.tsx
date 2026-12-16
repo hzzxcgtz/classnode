@@ -36,8 +36,9 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
 }) {
   const [reviews, setReviews] = useState<Array<AnswerReview & { evidence?: TeacherReviewEvidence | null }>>([]);
   const [reviewsFailed, setReviewsFailed] = useState(false);
-  const [annotating, setAnnotating] = useState(false);
+  const [annotatingTaskId, setAnnotatingTaskId] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(32);
+  const annotating = annotatingTaskId !== null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,28 +66,28 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
         <output>{fontSize}px</output>
         <button type="button" disabled={annotating || fontSize >= 48} onClick={() => setFontSize(value => Math.min(48, value + 2))} aria-label="放大所有题目的作答文字">A＋</button>
       </div>
-      <button type="button" className={styles.annotationToggle} aria-pressed={annotating} onClick={() => setAnnotating(value => !value)}>
-        {annotating ? <IconCheck size={19} aria-hidden="true" /> : <IconPencil size={19} aria-hidden="true" />}
-        <span>{annotating ? '结束批注' : '开始批注'}</span>
-      </button>
     </>}
   >
     <div className={styles.viewport}>
       {reviewsFailed && <p className={styles.notice} role="status">AI 评价暂时未能读取，仍可查看作答。</p>}
       <div className={styles.list}>
-        {tasks.map((task, index) => <MultiTaskCard key={task.node.id} index={index} task={task} worksheetId={worksheetId} participantId={participantId} reviews={reviews} annotating={annotating} fontSize={fontSize} onFontSize={setFontSize} />)}
+        {tasks.map((task, index) => <MultiTaskCard key={task.node.id} index={index} task={task} worksheetId={worksheetId} participantId={participantId} reviews={reviews}
+          annotating={annotatingTaskId === task.node.id}
+          onToggleAnnotate={() => setAnnotatingTaskId(current => current === task.node.id ? null : task.node.id)}
+          fontSize={fontSize} onFontSize={setFontSize} />)}
       </div>
     </div>
   </FullscreenPreview>;
 }
 
-function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annotating, fontSize, onFontSize }: {
+function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annotating, onToggleAnnotate, fontSize, onFontSize }: {
   index: number;
   task: MultiTaskLectureItem;
   worksheetId: string;
   participantId: string;
   reviews: Array<AnswerReview & { evidence?: TeacherReviewEvidence | null }>;
   annotating: boolean;
+  onToggleAnnotate: () => void;
   fontSize: number;
   onFontSize: (size: number) => void;
 }) {
@@ -102,6 +103,10 @@ function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annot
         {isMultipleChoice(node) && <span className={styles.multiHint}>多选</span>}
         <PromptText text={node.prompt} runs={readPromptRunsFor(node)} placeholder={<span className={styles.placeholder}>（尚未填写任务要求）</span>} />
       </div>
+      <button type="button" className={styles.annotationToggle} aria-pressed={annotating} onClick={onToggleAnnotate}>
+        {annotating ? <IconCheck size={18} aria-hidden="true" /> : <IconPencil size={18} aria-hidden="true" />}
+        <span>{annotating ? '结束批注' : '开始批注'}</span>
+      </button>
     </header>
     {promptImage && <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />}
     <section className={styles.answer} aria-label="学生作答与答案对照">

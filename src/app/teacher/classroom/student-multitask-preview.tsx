@@ -37,6 +37,7 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
   const [reviews, setReviews] = useState<Array<AnswerReview & { evidence?: TeacherReviewEvidence | null }>>([]);
   const [reviewsFailed, setReviewsFailed] = useState(false);
   const [annotating, setAnnotating] = useState(false);
+  const [fontSize, setFontSize] = useState(32);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,30 +59,38 @@ export function StudentMultiTaskPreview({ classroomId, worksheetId, participantI
     heading={<LectureHeading studentName={studentName} sectionTitle={`放大讲评 · ${tasks.length} 个任务`} mode="answer" />}
     floatingControls
     onClose={onClose}
-    controls={<button type="button" className={styles.annotationToggle} aria-pressed={annotating} onClick={() => setAnnotating(value => !value)}>
-      {annotating ? <IconCheck size={19} aria-hidden="true" /> : <IconPencil size={19} aria-hidden="true" />}
-      <span>{annotating ? '结束批注' : '开始批注'}</span>
-    </button>}
+    controls={<>
+      <div className={styles.fontControls} role="group" aria-label="缩放所有题目的作答文字">
+        <button type="button" disabled={annotating || fontSize <= 14} onClick={() => setFontSize(value => Math.max(14, value - 2))} aria-label="缩小所有题目的作答文字">A−</button>
+        <output>{fontSize}px</output>
+        <button type="button" disabled={annotating || fontSize >= 48} onClick={() => setFontSize(value => Math.min(48, value + 2))} aria-label="放大所有题目的作答文字">A＋</button>
+      </div>
+      <button type="button" className={styles.annotationToggle} aria-pressed={annotating} onClick={() => setAnnotating(value => !value)}>
+        {annotating ? <IconCheck size={19} aria-hidden="true" /> : <IconPencil size={19} aria-hidden="true" />}
+        <span>{annotating ? '结束批注' : '开始批注'}</span>
+      </button>
+    </>}
   >
     <div className={styles.viewport}>
       {reviewsFailed && <p className={styles.notice} role="status">AI 评价暂时未能读取，仍可查看作答。</p>}
       <div className={styles.list}>
-        {tasks.map((task, index) => <MultiTaskCard key={task.node.id} index={index} task={task} worksheetId={worksheetId} participantId={participantId} reviews={reviews} annotating={annotating} />)}
+        {tasks.map((task, index) => <MultiTaskCard key={task.node.id} index={index} task={task} worksheetId={worksheetId} participantId={participantId} reviews={reviews} annotating={annotating} fontSize={fontSize} onFontSize={setFontSize} />)}
       </div>
     </div>
   </FullscreenPreview>;
 }
 
-function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annotating }: {
+function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annotating, fontSize, onFontSize }: {
   index: number;
   task: MultiTaskLectureItem;
   worksheetId: string;
   participantId: string;
   reviews: Array<AnswerReview & { evidence?: TeacherReviewEvidence | null }>;
   annotating: boolean;
+  fontSize: number;
+  onFontSize: (size: number) => void;
 }) {
-  const { node, value, label, heading } = task;
-  const [fontSize, setFontSize] = useState(32);
+  const { node, value, label } = task;
   const kind = answerView(node, value).kind;
   const promptImage = readPromptImage(node);
   const taskReviews = useMemo(() => reviews.filter(review => review.questionId === node.id), [reviews, node.id]);
@@ -90,28 +99,19 @@ function MultiTaskCard({ index, task, worksheetId, participantId, reviews, annot
     <header className={styles.cardHead}>
       <span className={styles.questionNumber}>第 {label} 题</span>
       <div className={styles.prompt}>
-        {heading && <strong className={styles.taskName}>{heading}</strong>}
         {isMultipleChoice(node) && <span className={styles.multiHint}>多选</span>}
         <PromptText text={node.prompt} runs={readPromptRunsFor(node)} placeholder={<span className={styles.placeholder}>（尚未填写任务要求）</span>} />
       </div>
     </header>
     {promptImage && <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />}
     <section className={styles.answer} aria-label="学生作答与答案对照">
-      <div className={styles.answerHead}>
-        <span>学生作答与答案对照</span>
-        {kind !== 'photo' && kind !== 'ink' && <div className={styles.fontControls}>
-          <button type="button" disabled={annotating || fontSize <= 14} onClick={() => setFontSize(value => Math.max(14, value - 2))} aria-label="缩小作答文字">A−</button>
-          <output>{fontSize}px</output>
-          <button type="button" disabled={annotating || fontSize >= 48} onClick={() => setFontSize(value => Math.min(48, value + 2))} aria-label="放大作答文字">A＋</button>
-        </div>}
-      </div>
       <div className={styles.answerContent} style={{ '--task-text-size': `${fontSize}px` } as React.CSSProperties}>
         <TaskAnnotationSurface
           target={JSON.stringify(['task-answer', worksheetId, node.id, participantId, value])}
           active={annotating}
           standaloneTools
           textSize={fontSize}
-          onRestore={setFontSize}
+          onRestore={onFontSize}
         >
           <div className={taskStyles.lectureBody}>
             <div className={taskStyles.lectureAnswer} data-kind={kind}>

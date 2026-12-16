@@ -61,13 +61,6 @@
   line-height: 1.7;
 }
 
-.taskName {
-  display: block;
-  margin-bottom: 4px;
-  color: #22374c;
-  font-size: 15px;
-}
-
 .multiHint {
   margin-right: 6px;
   color: #345b81;
@@ -85,18 +78,6 @@
   border: 1px solid #e2eaf2;
   border-radius: 10px;
   object-fit: contain;
-}
-
-.answerHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 22px;
-  border-bottom: 1px solid #e8edf3;
-  color: #7a8ca3;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .fontControls {
@@ -163,7 +144,6 @@
 @media (max-width: 600px) {
   .viewport { padding: 14px 12px 48px; }
   .cardHead { padding: 14px 16px; }
-  .answerHead { padding: 10px 16px; }
   .answerContent { padding: 14px 16px; }
   .promptImage { margin: 12px 16px 0; }
 }

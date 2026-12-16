@@ -16,7 +16,7 @@ export interface AnnotationImageView {
   onZoom: (change: number) => void; onPan: (offset: AnnotationPoint) => void; onFit: () => void;
 }
 /** Text strokes are disposable; image strokes can be restored by their image key. */
-export function TemporaryAnnotations({ toolbarHost, imageView, annotationKey, frame, onChange, shared, hideToolbar = false, pageToolbar = false }: { shared?: {tool: Tool; color: string; thick?: boolean; width?: number; visible: boolean; moving: boolean; clear: number}; hideToolbar?: boolean; pageToolbar?: boolean; toolbarHost: HTMLElement | null; imageView?: AnnotationImageView; annotationKey?: string; frame?: {width: number; height: number}; onChange?: (strokes: AnnotationStroke[]) => void }) {
+export function TemporaryAnnotations({ toolbarHost, imageView, annotationKey, frame, onChange, shared, hideToolbar = false, pageToolbar = false }: { shared?: {tool: Tool; color: string; thick?: boolean; width?: number; visible: boolean; moving: boolean; clear: number; undo?: number}; hideToolbar?: boolean; pageToolbar?: boolean; toolbarHost: HTMLElement | null; imageView?: AnnotationImageView; annotationKey?: string; frame?: {width: number; height: number}; onChange?: (strokes: AnnotationStroke[]) => void }) {
   const [panel, setPanel] = useState<'settings' | null>(null);
   const floating = useRef<HTMLElement>(null);
   const [localMoving, setMoving] = useState(false);
@@ -107,6 +107,13 @@ export function TemporaryAnnotations({ toolbarHost, imageView, annotationKey, fr
     if (!past.length) return;
     const before = past[past.length - 1]; current.current = before; setStrokes(before); setPast(past.slice(0,-1));
   };
+  const lastUndo = useRef(shared?.undo ?? 0);
+  useEffect(() => {
+    const command = shared?.undo ?? 0;
+    if (command === lastUndo.current) return;
+    lastUndo.current = command;
+    undo();
+  }, [shared?.undo]);
   return <>
     <svg ref={svg} viewBox={frame ? `0 0 ${frame.width} ${frame.height}` : undefined} preserveAspectRatio="none" className={styles.canvas} aria-label="临时批注画布" role="img" data-tool={moving ? 'move' : tool}
       onContextMenu={event => event.preventDefault()}

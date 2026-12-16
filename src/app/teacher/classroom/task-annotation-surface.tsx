@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useAnnotationStorage } from './annotation-storage';
 import { TemporaryAnnotations, type AnnotationImageView, type Tool } from './temporary-annotations';
 import type { AnnotationFrame } from '@/lib/image-annotation-session';
-export type TaskDrawingTools = {tool:Tool;color:string;width:number;visible:boolean;moving:boolean;clear:number};
+export type TaskDrawingTools = {tool:Tool;color:string;width:number;visible:boolean;moving:boolean;clear:number;undo?:number};
 export function TaskAnnotationSurface({ target, active, tools, standaloneTools = false, imageView, textSize, onRestore, onFoundMarks, children }: {
  target:string; active:boolean; tools?:TaskDrawingTools; standaloneTools?:boolean; imageView?:AnnotationImageView; textSize:number; onRestore:(size:number)=>void; onFoundMarks?:()=>void; children:ReactNode;
 }) {

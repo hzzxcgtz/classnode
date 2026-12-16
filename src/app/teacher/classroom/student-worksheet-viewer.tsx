@@ -16,6 +16,7 @@ import { normalizeWorksheetSurfaceOpacity, surfaceAlphas } from '@/lib/worksheet
 import { PromptText } from '@/lib/worksheet-prompt-text';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
+import { answerView } from '@/lib/worksheet-answer-view';
 import { answerRowWithDraft } from './worksheet-board-data';
 import { rowVerdict } from './worksheet-drawer-state';
 import { WorksheetTaskNavigation } from './worksheet-task-navigation';
@@ -195,6 +196,7 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
           </div>}
           {group.items.map(({ node, label }) => {
             const value = lectureValues.get(node.id);
+            const kind = answerView(node, value).kind;
             const promptImage = readPromptImage(node);
             const showHistory = node.type === 'image-canvas' ? canvasAutoReviewIds(node).length > 0 : aiEvaluationEnabled(node);
             return <article key={node.id} className={styles.lectureCard}>
@@ -208,8 +210,8 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
               {promptImage && <img className={styles.lecturePromptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />}
               <TeacherReviewHistory key={`${participant.participantId}:${node.id}:lecture`} classroomId={classroomId} worksheetId={worksheetId} participantId={participant.participantId} studentName={participant.name} node={node} value={value}
                 showHistory={showHistory} showTopAction={false} allowOpen={false} reviewActions={false}>
-                <TaskAnnotationSurface target={JSON.stringify(['task-answer', worksheetId, node.id, participant.participantId, value])} active={annotating} standaloneTools textSize={lectureFontSize} onRestore={setLectureFontSize} onFoundMarks={() => setAnnotating(true)}>
-                  <div className={styles.lectureAnswer} style={{ '--task-text-size': `${lectureFontSize}px` } as CSSProperties}>
+                <TaskAnnotationSurface target={JSON.stringify(['worksheet-lecture', worksheetId, node.id, participant.participantId, value])} active={annotating} standaloneTools textSize={lectureFontSize} onRestore={setLectureFontSize}>
+                  <div className={styles.lectureAnswer} data-kind={kind} style={{ '--task-text-size': `${lectureFontSize}px` } as CSSProperties}>
                     <AnswerViewBody node={node} value={value} transcriptionActions={false} />
                   </div>
                 </TaskAnnotationSurface>

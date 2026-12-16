@@ -191,7 +191,11 @@
 .lectureGroups {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 1560px;
   gap: 18px;
+  box-sizing: border-box;
+  margin: 0 auto;
   padding: 18px 16px 28px;
 }
 .lectureGroup {
@@ -268,7 +272,16 @@
   border-radius: 8px;
   object-fit: contain;
 }
-.lectureAnswer { min-width: 0; }
+.lectureAnswer { width: 100%; max-width: 1100px; min-width: 0; }
+.lectureAnswer[data-kind="audio"] { max-width: 760px; }
+.lectureAnswer [data-voice-player] { max-width: 100%; margin-inline: auto; padding: 18px 22px; border-radius: 14px; gap: 14px; }
+.lectureAnswer [data-voice-player] > button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+.lectureAnswer [data-voice-player] strong, .lectureAnswer [data-voice-player] strong + span { font-size: 18px; }
+.lectureAnswer [data-transcription] p { font-size: var(--task-text-size, 32px); }
+.lectureAnswer [data-transcription] button { font-size: 16px; }
+.lectureAnswer table { font-size: var(--task-text-size, 32px) !important; line-height: 1.65; }
+.lectureAnswer table input, .lectureAnswer table textarea, .lectureAnswer table td, .lectureAnswer table th { font-size: inherit !important; line-height: inherit; }
+@media (max-width: 600px) { .lectureAnswer [data-voice-player] { padding: 12px; } }
 .close { flex: 0 0 auto; min-width: 42px; padding: 0; }
 .close:hover, .navigation button:hover:not(:disabled) { background: #eaf2fa; }
 .dialog button:focus, .pageMarker:focus { outline: 2px solid #527aa3; outline-offset: 2px; }

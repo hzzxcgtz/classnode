@@ -230,7 +230,7 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
   };
 
   return createPortal(<dialog ref={dialog} tabIndex={-1} className={styles.dialog}
-    aria-labelledby={titleId} aria-modal="true" data-view-mode={mode} data-overscroll-guard=""
+    aria-labelledby={titleId} aria-modal="true" data-view-mode={mode} data-teacher-mode={teacherMode ? '1' : undefined} data-overscroll-guard=""
     onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => {
       if (event.key === 'Escape') {
@@ -264,6 +264,11 @@ function StudentWorksheetViewer({ classroomId, worksheetId, title, participant, 
           <IconLayoutColumns size={18} aria-hidden="true" />翻页查看
         </button>
       </div>
+      {teacherMode && <div className={styles.lectureZoom} role="group" aria-label="缩放作答文字">
+        <button type="button" disabled={annotating || lectureFontSize <= 14} onClick={() => setLectureFontSize(value => Math.max(14, value - 2))} aria-label="缩小作答文字">A−</button>
+        <output>{lectureFontSize}px</output>
+        <button type="button" disabled={annotating || lectureFontSize >= 48} onClick={() => setLectureFontSize(value => Math.min(48, value + 2))} aria-label="放大作答文字">A+</button>
+      </div>}
       {teacherMode && <button type="button" className={styles.lectureAnnotation} aria-pressed={annotating} onClick={() => setAnnotating(value => !value)} title={annotating ? '结束批注，保留已有批注' : '开始批注，恢复已有批注'}>
         {annotating ? <IconCheck size={18} aria-hidden="true" /> : <IconPencil size={18} aria-hidden="true" />}<span>{annotating ? '结束批注' : '开始批注'}</span>
       </button>}

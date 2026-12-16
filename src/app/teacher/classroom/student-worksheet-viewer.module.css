@@ -53,6 +53,14 @@
   width: min(1440px, calc(100vw - 2 * var(--viewer-margin)));
   height: calc(var(--viewer-viewport-height) - 2 * var(--viewer-margin));
 }
+.dialog[data-teacher-mode="1"] {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 .dialog::backdrop { background: rgb(15 25 40 / 68%); }
 
 .header {
@@ -123,6 +131,42 @@
 }
 
 .modes button:hover:not([aria-pressed="true"]) { background: #f5f8fb; }
+.lectureZoom {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid #d5e2ef;
+  border-radius: 9px;
+  background: #f8fbff;
+  color: #45617e;
+}
+.lectureZoom button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #45617e;
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lectureZoom button:hover:not(:disabled) { background: #eaf2fa; }
+.lectureZoom button:disabled { opacity: .45; cursor: default; }
+.lectureZoom output {
+  min-width: 42px;
+  text-align: center;
+  color: #45617e;
+  font-size: .75rem;
+  font-weight: 600;
+}
 .lectureAnnotation {
   display: inline-flex;
   flex: 0 0 auto;

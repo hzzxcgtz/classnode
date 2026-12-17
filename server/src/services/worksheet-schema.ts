@@ -145,6 +145,7 @@ const TABLES: Array<{ name: string; createTable: string; indexes: Array<{ name: 
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "evaluatedAt" DATETIME,
     "evaluationDurationMs" INTEGER,
+    "opinionClassification" JSONB,
     CONSTRAINT "WorksheetAnswerReview_answerId_fkey" FOREIGN KEY ("answerId") REFERENCES "WorksheetAnswer" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );`,
     indexes: [
@@ -200,6 +201,9 @@ export async function ensureWorksheetTables(
   const reviewColumns = await prisma.$queryRawUnsafe<{ name: string }[]>('PRAGMA table_info("WorksheetAnswerReview")');
   if (!reviewColumns.some(column => column.name === 'evaluationDurationMs')) {
     await prisma.$executeRawUnsafe('ALTER TABLE "WorksheetAnswerReview" ADD COLUMN "evaluationDurationMs" INTEGER');
+  }
+  if (!reviewColumns.some(column => column.name === 'opinionClassification')) {
+    await prisma.$executeRawUnsafe('ALTER TABLE "WorksheetAnswerReview" ADD COLUMN "opinionClassification" JSONB');
   }
   if (created.length > 0) console.log(`[server] 学习单表已创建：${created.join(', ')}`);
   if (indexesCreated.length > 0) console.log(`[server] 学习单索引已创建：${indexesCreated.join(', ')}`);

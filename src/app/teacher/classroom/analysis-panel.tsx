@@ -557,7 +557,7 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
                     <summary>{payload.participantNames?.[student.studentId] ?? '学生'}{student.correct === null ? '' : student.correct ? ' · 正确' : ' · 待订正'}</summary>
                     {student.value == null ? <p>本区没有已提交作答。</p> : <>
                       <AnswerViewBody node={{ id: questionId, type: 'short-answer', prompt: section.title, inputMode: 'keyboard', data: {}, children: [] }}
-                        value={student.value} transcription={false} neutral />
+                        value={student.value} neutral />
                       {section.mode === 'ai' && <p>{student.feedback ?? '本次未取得这位学生的分区反馈。'}</p>}
                     </>}
                   </details>)}

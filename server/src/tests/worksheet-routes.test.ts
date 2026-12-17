@@ -527,6 +527,40 @@ test('CRUD：新建 → 列表能搜到 → 详情含完整 content → 更新�
   assert.equal(JSON.stringify(after.content), JSON.stringify(SAMPLE_CONTENT), '只改标题时 content 不得被动过');
 });
 
+test('CRUD：观点云分类模式必须带完整的 2–6 个分类；草稿可暂缺，正式保存被拒', async (t) => {
+  const db = await openTempDb();
+  t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });
+  const server = await startServer(t, db.prisma);
+  const content = (opinionCloudCategories: unknown[]) => ({
+    schemaVersion: 1,
+    nodes: [{
+      id: 'q_1', type: 'short-answer', prompt: '说说你喜欢的课间活动。', inputMode: 'keyboard',
+      data: { opinionCloudMode: 'categories', opinionCloudCategories }, children: [],
+    }],
+  });
+  const complete = [
+    { id: 'c1', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+  ];
+  const saved = await server.post('/api/worksheets', {
+    title: '观点云分类', content: content(complete), settings: SAMPLE_SETTINGS,
+  });
+  const savedBody = await saved.json() as { content?: { nodes: Array<{ data: Record<string, unknown> }> }; error?: string };
+  assert.equal(saved.status, 200, JSON.stringify(savedBody));
+  assert.deepEqual(savedBody.content?.nodes[0].data.opinionCloudCategories, complete);
+
+  const incomplete = await server.post('/api/worksheets', {
+    title: '观点云分类未完成', content: content([complete[0]]), settings: SAMPLE_SETTINGS,
+  });
+  assert.equal(incomplete.status, 400);
+  assert.match(String((await incomplete.json() as { error?: string }).error), /至少设置 2 个分类/);
+
+  const draft = await server.post('/api/worksheets', {
+    title: '观点云分类草稿', content: content([complete[0]]), settings: SAMPLE_SETTINGS, draft: true,
+  });
+  assert.equal(draft.status, 200, await draft.clone().text());
+});
+
 test('自动创建请求重试沿用同一份学习单，保留已存内容', async (t) => {
   const db = await openTempDb();
   t.after(async () => { await db.prisma.$disconnect(); fs.rmSync(path.dirname(db.file), { recursive: true, force: true }); });

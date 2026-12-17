@@ -93,6 +93,8 @@ export interface AnalyzeEntry {
   audioUrl?: string;
   durationMs?: number;
   fillAudios?: Array<{ url: string; durationMs: number; index: number }>;
+  /** 本条是语音经机器转写得到的文字（不是学生手打的）。 */
+  transcribedAudio?: boolean;
   gradeState?: 'correct' | 'partial' | 'incorrect' | null;
   sectionValue?: unknown;
   // 🔴 **这里刻意没有 `displayName`。**
@@ -714,6 +716,8 @@ export interface AnalysisPayload {
   text: string | null;
   sheetLayouts: SheetLayout[];
   audioAnswers?: Array<{ url: string; label: string }>;
+  /** 本次至少有一条作答改用了机器语音转写；提示词据此说明转写误差。 */
+  audioTranscriptUsed?: boolean;
   knobs: SheetKnobs;
   /** 同一名学生、同一任务的上一轮 AI 评价；只用于个人后续提交的对照，不是本次评分标准。 */
   previousReview?: PreviousReviewContext;
@@ -821,6 +825,7 @@ export function buildAnalysisPayload(input: {
     payloadKind,
     ...(question.photoWriting ? { photoWriting: true } : {}),
     audioAnswers: entries.flatMap(entry => [...(entry.kind === 'audio' && entry.audioUrl ? [{url: entry.audioUrl, label: labels.get(entry.studentId)!}] : []), ...(entry.fillAudios ?? []).map(audio => ({url: audio.url, label: `${labels.get(entry.studentId)!} · 第 ${audio.index + 1} 空`}))]),
+    ...(entries.some(entry => entry.transcribedAudio) ? { audioTranscriptUsed: true } : {}),
     covered: entries.length,
     total,
     entries: entries.map((entry) => ({ studentId: entry.studentId, anonLabel: labels.get(entry.studentId)! })),
@@ -869,6 +874,7 @@ export function entriesToAggregate(entries: AnalyzeEntry[]): Array<Record<string
     photoUrl: entry.photoUrl ?? null,
     ...(entry.kind === 'audio' ? { audioUrl: entry.audioUrl, durationMs: entry.durationMs } : {}),
     ...(entry.fillAudios ? { fillAudios: entry.fillAudios } : {}),
+    ...(entry.transcribedAudio ? { transcribedAudio: true } : {}),
     ...(entry.sectionValue !== undefined ? { sectionValue: entry.sectionValue } : {}),
     gradeState: entry.gradeState ?? null,
   }));
@@ -895,6 +901,7 @@ export function entriesFromAggregate(raw: unknown): AnalyzeEntry[] {
         studentId: row.studentId, kind: 'text',
         text: typeof row.text === 'string' ? row.text : '',
         ...(Array.isArray(row.fillAudios) ? {fillAudios: row.fillAudios.filter(audio => audio && Number.isInteger(audio.index) && audio.index >= 0 && readAudioAnswer({format:'audio/v1',url:audio.url,durationMs:audio.durationMs}))} : {}),
+        ...(row.transcribedAudio === true ? { transcribedAudio: true } : {}),
         ...(Object.hasOwn(row, 'sectionValue') ? { sectionValue: row.sectionValue } : {}),
         gradeState,
       });

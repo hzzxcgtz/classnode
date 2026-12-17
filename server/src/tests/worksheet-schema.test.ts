@@ -567,14 +567,16 @@ test('M7a 迁移：表不存在 / 已经是新形状 ⇒ 什么都不做', async
   }
 });
 
-test('旧评价记录表自动补充耗时列，重复启动保持幂等', async () => {
+test('旧评价记录表自动补充耗时列与观点云归类列，重复启动保持幂等', async () => {
   const { db, file } = makeCopy('review-duration');
   try {
     await ensureWorksheetTables(db);
     await db.$executeRawUnsafe('ALTER TABLE "WorksheetAnswerReview" DROP COLUMN "evaluationDurationMs"');
+    await db.$executeRawUnsafe('ALTER TABLE "WorksheetAnswerReview" DROP COLUMN "opinionClassification"');
     await ensureWorksheetTables(db);
     const columns = await db.$queryRawUnsafe<{ name: string; type: string }[]>('PRAGMA table_info("WorksheetAnswerReview")');
     assert.equal(columns.find(column => column.name === 'evaluationDurationMs')?.type, 'INTEGER');
+    assert.equal(columns.find(column => column.name === 'opinionClassification')?.type, 'JSONB');
     assert.deepEqual(await ensureWorksheetTables(db), { created: [], indexesCreated: [] });
   } finally { await db.$disconnect(); fs.rmSync(file, { force: true }); }
 });

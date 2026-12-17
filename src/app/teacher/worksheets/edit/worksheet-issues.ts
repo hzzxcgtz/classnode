@@ -1,5 +1,6 @@
 import { flattenAnswerable } from '../../../../lib/worksheet-questions.ts';
 import { normalizeWorksheetCurriculum, worksheetCurriculumError } from '../../../../lib/worksheet-curriculum.ts';
+import { opinionCloudCategoryErrors } from '../../../../lib/opinion-cloud.ts';
 import type { WorksheetContent } from '../../../../lib/types.ts';
 import {
   findInvalidPoints,
@@ -26,7 +27,7 @@ import {
  * ⚠️ 服务端仍有自己的一套形状校验（`normalizeNode` / `validateQuestion`），它是权威；
  * 这里的清单只负责“编辑器能不能提前说清楚”，不替代服务端。
  */
-export type WorksheetIssueField = 'title' | 'curriculum' | 'content' | 'prompt' | 'points' | 'answer';
+export type WorksheetIssueField = 'title' | 'curriculum' | 'content' | 'prompt' | 'points' | 'answer' | 'opinion-cloud';
 export type WorksheetIssueSeverity = 'blocking' | 'warning';
 
 export interface WorksheetIssue {
@@ -104,6 +105,13 @@ export function collectWorksheetIssues({ title, settings, content, rejectedPoint
     }
     const points = pointIssues.get(node.id);
     if (points) issues.push(points);
+    const opinionCloudProblems = opinionCloudCategoryErrors(node);
+    if (opinionCloudProblems.length > 0) {
+      issues.push({
+        key: `opinion-cloud:${node.id}`, severity: 'blocking', field: 'opinion-cloud', questionId: node.id,
+        message: `「${heading}」的观点云分类：${opinionCloudProblems.join('；')}`,
+      });
+    }
     if (usesAnswerSettingsSwitch(node) && node.data.choiceAnswerEnabled === true && !objectiveAnswerReady(node)) {
       issues.push({
         key: `answer:${node.id}`, severity: 'blocking', field: 'answer', questionId: node.id,

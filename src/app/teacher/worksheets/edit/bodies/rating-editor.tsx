@@ -1,5 +1,4 @@
 'use client';
-import { EDITOR_CLOUD_HELP, EDITOR_CLOUD_PLACEHOLDER } from '../worksheet-editor-copy';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { useEffect, useState } from 'react';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -9,6 +8,7 @@ import { normalizeRewardStyle, type RewardStyle } from '@/lib/worksheet-reward';
 import { newItemId } from '../worksheet-editor-core';
 import { RatingTextEditor } from './rating-text-editor';
 import { RewardIcon } from '@/components/worksheet-reward-icon';
+import { OpinionCloudSettings } from '../opinion-cloud-settings';
 import styles from './rating-editor.module.css';
 
 export function RatingEditor({ node, rewardStyle, onDataChange }: {
@@ -40,7 +40,11 @@ export function RatingEditor({ node, rewardStyle, onDataChange }: {
   const editingLabel = active ? `正在编辑：${ratingDimensionName(active.text, `维度 ${numbering.get(active.id)}`)}` : '请选择评价维度';
   const [minimumDraft, setMinimumDraft] = useState<string | null>(null);
   function change(patch: Partial<RatingConfig>) {
-    onDataChange({ rating: { ...config, ...patch }, evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false, aiScoringEnabled: false, studentAiReviewEnabled: false });
+    onDataChange({
+      rating: { ...config, ...patch }, evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false,
+      aiScoringEnabled: false, studentAiReviewEnabled: false,
+      ...(patch.commentEnabled === false && config.commentEnabled ? { opinionCloudMode: 'auto' } : {}),
+    });
   }
   return <div className={styles.editor}>
     <section className={styles.section} aria-label="评价设置">
@@ -116,11 +120,7 @@ export function RatingEditor({ node, rewardStyle, onDataChange }: {
             </span>
           </label>
         </div>
-        <label className={styles.field}>观点提炼要求<WorksheetFieldTag optional /><span className={styles.help}>{EDITOR_CLOUD_HELP}</span>
-          <textarea className={`input ${styles.cloudRequirements}`} rows={7} maxLength={1200} value={typeof node.data.wordCloudRequirements === 'string' ? node.data.wordCloudRequirements : ''}
-            placeholder={EDITOR_CLOUD_PLACEHOLDER}
-            onChange={event => onDataChange({ wordCloudRequirements: event.target.value })} />
-        </label>
+        <OpinionCloudSettings node={node} onDataChange={onDataChange} />
       </div>}
     </section>
   </div>;

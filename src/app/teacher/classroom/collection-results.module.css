@@ -151,6 +151,23 @@
 
 .cloudTitle { display: flex; align-items: center; gap: 8px; margin: 0; color: #234c76; font-size: 1rem; font-weight: 700; }
 .cloudNote { margin: 2px 0; color: #496783; font-size: .85em; }
+.cloudHintInline { color: #6a8197; }
+.cloudUnclassifiedRow { margin: 8px 0 2px; }
+.cloudUnclassifiedButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border: 1px dashed #b9cbd9;
+  border-radius: 8px;
+  background: #f8fbfd;
+  color: #496783;
+  font-size: .85em;
+  cursor: pointer;
+}
+.cloudUnclassifiedButton:hover,
+.cloudUnclassifiedButton[aria-pressed="true"] { border-color: #7e9ab3; background: #edf5fb; color: #294a67; }
+.cloudUnclassifiedButton strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .cloudControls {
   display: flex;
@@ -312,34 +329,118 @@
 .cloudEvidence[open] > summary svg { transform: none; }
 .cloudEvidenceCount { padding: 3px 8px; border-radius: 7px; background: #e6eff7; color: #41617e; white-space: nowrap; font-size: .85em; }
 .cloudEvidence > p { margin: 9px 14px; color: #506b84; font-size: .85em; }
-.cloudScrollHint { text-align: right; }
 .cloudEvidenceTrack {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: min(88%, clamp(245px, 31%, 400px));
-  gap: 10px;
+  grid-auto-columns: min(80%, clamp(160px, 13%, 170px));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: 6px;
   overflow-x: auto;
   scroll-snap-type: x proximity;
-  margin: 10px 12px;
-  padding: 2px 2px 9px;
+  margin: 6px 8px;
+  padding: 2px 2px 7px;
 }
 .cloudEvidenceCard {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  align-self: stretch;
+  gap: 4px;
   min-width: 0;
-  padding: 13px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 7px 8px;
   border: 1px solid #d6e2ed;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #fff;
   scroll-snap-align: start;
 }
-.cloudEvidenceCard header { display: flex; align-items: center; gap: 8px; }
-.cloudEvidenceCard header span { padding: 3px 6px; border-radius: 6px; background: #eaf2f9; color: #42678b; font-size: .75em; font-variant-numeric: tabular-nums; }
-.cloudEvidenceCard h5 { margin: 0; color: #243f5b; font-size: .95em; }
-.cloudAnswer { width: 100%; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.cloudEvidenceCard header { display: flex; align-items: center; gap: 4px; }
+.cloudEvidenceCard header span { padding: 1px 4px; border-radius: 4px; background: #eaf2f9; color: #42678b; font-size: .62em; font-variant-numeric: tabular-nums; }
+.cloudEvidenceCard h5 { margin: 0; color: #243f5b; font-size: .78em; line-height: 1.2; }
+.cloudAnswer { display: flex; flex-direction: column; width: 100%; min-width: 0; min-height: 0; flex: 1; overflow-wrap: anywhere; }
 .cloudEvidenceCard button { display: inline-flex; align-items: center; gap: 5px; }
+
+/* 观点云下的作答卡片：紧凑显示，文字用“放大讲评”看全文。 */
+.cloudEvidenceCard .cloudAnswer > [data-voice-player] { flex: 1 1 auto; align-content: flex-start; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] { position: relative; padding: 4px 5px; gap: 4px; border-radius: 6px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] > [data-voice-track] { box-sizing: border-box; padding-right: 24px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] > button { width: 20px; height: 20px; min-width: 20px; min-height: 20px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] > button svg { width: 11px; height: 11px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] strong { font-size: .64rem; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] strong + span { font-size: .6rem; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] strong svg { width: 11px; height: 11px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] input[type="range"] {
+  display: block;
+  width: min(100%, 72px);
+  min-height: 10px;
+  height: 10px;
+  margin: 0;
+}
+.cloudEvidenceCard .cloudAnswer [data-voice-player] input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] input[type="range"]::-webkit-slider-thumb {
+  width: 8px;
+  height: 8px;
+  margin-top: -2.5px;
+  border-width: 2px;
+}
+.cloudEvidenceCard .cloudAnswer [data-voice-player] input[type="range"]::-moz-range-track { height: 3px; border-radius: 3px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] input[type="range"]::-moz-range-progress { height: 3px; border-radius: 3px; }
+.cloudEvidenceCard .cloudAnswer [data-voice-player] input[type="range"]::-moz-range-thumb { width: 8px; height: 8px; border-width: 2px; }
+.cloudEvidenceCard .cloudAnswer [data-transcription] > button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  gap: 0;
+  justify-content: center;
+  padding: 0;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.cloudEvidenceCard .cloudAnswer [data-transcription][data-expanded="true"] > button { display: none; }
+.cloudEvidenceCard .cloudAnswer [data-transcription] > button svg { width: 11px; height: 11px; }
+.cloudEvidenceCard .cloudAnswer [data-transcription-label] { display: none; }
+.cloudEvidenceCard .cloudAnswer [data-transcription-tools] { gap: 3px; font-size: 10px; line-height: 1.2; }
+.cloudEvidenceCard .cloudAnswer [data-transcription-heading] { flex-wrap: nowrap; gap: 3px; white-space: nowrap; font-size: 9px; }
+.cloudEvidenceCard .cloudAnswer [data-transcription-tools] small { font-size: 8px; }
+.cloudEvidenceCard .cloudAnswer [data-transcription-fullscreen] {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  gap: 0;
+  justify-content: center;
+  padding: 0;
+  border-radius: 5px;
+  font-size: 10px;
+}
+.cloudEvidenceCard .cloudAnswer [data-transcription-fullscreen] svg { width: 11px; height: 11px; }
+.cloudEvidenceCard .cloudAnswer [data-transcription-fullscreen-label] { display: none; }
+.cloudEvidenceCard .cloudAnswer [data-transcription-text] {
+  width: 100%;
+  height: 100px;
+  box-sizing: border-box;
+  overflow: hidden;
+  margin-top: 4px;
+  padding: 6px 7px;
+  border-radius: 6px;
+}
+.cloudEvidenceCard .cloudAnswer [data-transcription-text] p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  margin: 4px 0 1px;
+  font-size: 11.5px;
+  line-height: 1.42;
+}
 
 .canvasRegions {
   display: grid;

@@ -14,7 +14,7 @@ export function CompanionAudioPreview({ urls, showTopSpacing }: { urls: string[]
     >
       {urls.map(url => (
         <VoiceAnswerPlayer key={url} src={worksheetAssetUrl(url)} durationMs={0} title="学生语音"
-          compact review tone="blue" transcription={false} preload="metadata" />
+          compact review tone="blue" autoOpenTranscript preload="metadata" />
       ))}
     </div>
   );

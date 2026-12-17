@@ -568,6 +568,19 @@ export interface WorksheetAnalysisFeedback {
   missing: string[];
 }
 
+/** 按老师分类的观点云：从逐份提交的归类结果汇总，与全班文字分析互不依赖。 */
+export interface WorksheetOpinionCloudSummary {
+  version: string;
+  groups: Array<{ categoryId: string; name: string; studentIds: string[] }>;
+  unclassified: string[];
+  pending: string[];
+  failed: string[];
+  unreadable: string[];
+  submitted: number;
+  active: string[];
+  queued: number;
+}
+
 export interface WorksheetAnalysisSection {
   id: string;
   title: string;
@@ -594,6 +607,8 @@ export interface WorksheetAnalysisPayload {
   studentAiReviewEnabled?: boolean;
   /** 与成绩独立，班级问题名单和所有题型的个人建议。旧结果可能没有。 */
   feedback?: WorksheetAnalysisFeedback | null;
+  /** 老师预设分类的逐生观点云汇总；不依赖是否生成过全班文字分析。 */
+  opinionCloud?: WorksheetOpinionCloudSummary;
   // ⚠️ **没有 `worksheetId` / `computedAt`** —— 服务端的 `payloadResponse` 回的是
   // `{ ...buildAnalysisPayload(...), labeled, stale }`，而那两个字段不在里面（独立审查 M1）。
   // 类型上写着它们，读的人会以为拿得到，而 `payload.computedAt` 会**静默是 `undefined`**。

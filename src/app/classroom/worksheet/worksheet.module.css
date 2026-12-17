@@ -3406,12 +3406,15 @@
 @media (max-width:480px) { .voiceRecordRow { gap:6px; } .voiceModeButton { padding:6px 8px; font-size:12px; } .voiceRecordRow .voiceRecordButton { padding:10px; } }
 
 /* ── 语音题（普通/主题）收成一行紧凑条 ──────────────────────────────────
-   录音按钮和播放器都铺满所在主题部件的宽度（宽度把手能直接控制大小），
+   录音按钮和播放器统一限宽 400px 并居中，避免不同状态一宽一窄；
    高度压到 ~48–56px；提示文字缩成一行小字，不再占一大块。
    ⚠️ 只作用于独立语音题，不碰填空里那个 inline 紧凑版。 */
 .voiceAnswer:not(.voiceAnswerCompact) {
+  width: 100%;
+  max-width: 400px;
+  margin: 2px auto;
+  align-self: center;
   gap: 4px;
-  margin: 2px 0;
 }
 
 .voiceAnswer:not(.voiceAnswerCompact) .voiceRecordRow {
@@ -3501,8 +3504,8 @@
 .voiceModeButton { width:40px; min-width:40px; height:40px; min-height:40px; padding:0; border-radius:10px; background:#edf3fb; border-color:#d5e1ef; color:#4a7099; }
 .voiceModeButton:hover { background:#dfeaf7; border-color:#b7cee6; }
 .voiceAnswerCompact .voiceModeButton { width:34px; min-width:34px; height:34px; min-height:34px; padding:0; border-radius:8px; }
-.voiceAnswer[data-has-audio='true']:not(.voiceAnswerCompact) { display:grid; grid-template-columns:minmax(0,420px) auto; justify-content:center; align-items:center; gap:10px; }
-.voiceAnswer[data-has-audio='true']:not(.voiceAnswerCompact) > .voiceActions { grid-column:2; grid-row:1; margin:0; }
+.voiceAnswer[data-has-audio='true']:not(.voiceAnswerCompact) { display:grid; grid-template-columns:minmax(0,1fr) auto; justify-content:stretch; align-items:center; column-gap:0; row-gap:10px; }
+.voiceAnswer[data-has-audio='true']:not(.voiceAnswerCompact) > .voiceActions { grid-column:2; grid-row:1; margin:0 0 0 10px; }
 .voiceAnswer[data-has-audio='true']:not(.voiceAnswerCompact) > .voiceNote,
 .voiceAnswer[data-has-audio='true']:not(.voiceAnswerCompact) > .voiceError { grid-column:1 / -1; }
 .voiceActions .voiceAction[aria-label='重新录音'], .voiceActions .voiceDelete { width:40px; height:40px; min-width:40px; min-height:40px; padding:0; border-radius:10px; }
@@ -3980,20 +3983,51 @@
 }
 .question[data-question-type] .poolItem { border-radius: 18px; }
 .question[data-question-type] .zone {
-  border: 0;
-  border-top: 3px solid var(--zone-tint, var(--answer-rule));
-  border-radius: 4px 4px 15px 15px;
-  min-height: 88px;
-  background: #f8f8f5;
-  box-shadow: inset 0 -3px var(--zone-tint, var(--answer-rule));
+  border: 1px solid #d6e0e9;
+  border-top: 4px solid var(--zone-tint, var(--answer-rule));
+  border-radius: 14px;
+  min-height: 96px;
+  padding: 12px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 80%), rgb(255 255 255 / 92%)), var(--zone-tint, #f8fafc);
+  box-shadow: 0 1px 3px rgb(36 59 83 / 5%);
+  transition: border-color .15s ease-out, background-color .15s ease-out, box-shadow .15s ease-out;
 }
+.question[data-question-type] .zone.zoneEmpty { justify-content: center; align-content: center; align-items: center; }
 .question[data-question-type] :is(.zone, .pool, .matchItem).dropActive { background: #f4ecdd; box-shadow: inset 0 0 0 2px #896a43; }
+.question[data-question-type='categorize'] .zone.dropActive {
+  border-top-color: var(--zone-tint, var(--answer-rule));
+  border-right-color: var(--question-accent);
+  border-bottom-color: var(--question-accent);
+  border-left-color: var(--question-accent);
+  background: linear-gradient(180deg, rgb(255 255 255 / 72%), rgb(255 255 255 / 86%)), var(--question-tint);
+  box-shadow: 0 0 0 3px rgb(63 99 90 / 8%);
+}
 .question[data-question-type] .zoneHead {
-  padding: 4px 8px;
-  box-sizing: border-box;
-  border-radius: 5px;
-  background: var(--zone-tint, #e7efeb);
-  color: #35485a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0 2px;
+  background: transparent;
+  color: #8794a1;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 600;
+  text-align: center;
+}
+.question[data-question-type] .poolItem.poolItemImageOnly {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  align-items: flex-start;
+}
+.question[data-question-type] .poolItem.poolItemImageOnly .poolItemImage { margin-bottom: 0; }
+.question[data-question-type] .poolItem.poolItemImageOnly.poolItemSelected {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px var(--ws-accent);
 }
 
 /* Handwritten and drawing tools keep their own surfaces; text uses ruled paper. */
@@ -4068,7 +4102,7 @@
 }
 .question[data-question-type='categorize'] .zone {
   border-top-width: 4px;
-  border-radius: 6px 6px 14px 14px;
+  border-radius: 14px;
 }
 .question[data-question-type] .textarea { border-left-color: #c4ad88; }
 
@@ -5174,50 +5208,34 @@
 /* ── 归类：收纳盒；顶部色签保留每个框自己的颜色 ─────────────────────────── */
 .questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone {
   position: relative;
-  border: 1px dashed #d4c5ae;
+  border: 1px solid #d6c9b4;
   border-top: 4px solid var(--zone-tint, var(--question-line));
-  border-radius: 8px 8px 16px 16px;
-  background: rgb(255 253 247 / 92%);
-  box-shadow: inset 0 -3px var(--zone-tint, var(--question-line));
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(255 254 250 / 82%), rgb(255 253 247 / 94%)), var(--zone-tint, #f8f4e9);
+  box-shadow: 0 1px 2px rgb(119 95 60 / 6%);
 }
 
 .questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone.dropActive {
-  border-color: var(--question-accent);
-  border-top-color: var(--question-accent);
-  background: var(--question-tint);
-  box-shadow: inset 0 0 0 2px var(--question-accent);
-}
-
-/* 拖动悬停：容器本身不位移，只让外围光圈呼吸，避免落点边界跟着跳动。 */
-.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone.dropActive::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border: 2px solid var(--question-accent);
-  border-radius: 12px 12px 20px 20px;
-  pointer-events: none;
-  animation: categorizeDropReady 1000ms ease-in-out infinite;
-}
-
-@keyframes categorizeDropReady {
-  0%,
-  100% {
-    opacity: .25;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: .95;
-    transform: scale(1.018);
-  }
+  border-top-color: var(--zone-tint, var(--question-line));
+  border-right-color: var(--question-accent);
+  border-bottom-color: var(--question-accent);
+  border-left-color: var(--question-accent);
+  background: linear-gradient(180deg, rgb(255 255 255 / 72%), rgb(255 255 255 / 86%)), var(--question-tint);
+  box-shadow: 0 0 0 3px rgb(63 99 90 / 8%);
 }
 
 .questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zoneHead {
-  border-radius: 6px 6px 3px 3px;
+  border-radius: 0;
 }
 
 .questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .poolItem {
   box-shadow: 0 2px 0 rgb(119 95 60 / 5%);
+}
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .poolItem.poolItemImageOnly {
+  box-shadow: none;
+}
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .poolItem.poolItemImageOnly.poolItemSelected {
+  box-shadow: inset 0 0 0 2px var(--ws-accent);
 }
 
 /* ── 表达：稿纸保留横线，题目色只落在边线与工具栏 ─────────────────────── */
@@ -5304,13 +5322,5 @@
   .questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option {
     min-height: 76px;
     gap: 9px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone.dropActive::after {
-    animation: none;
-    opacity: .65;
-    transform: none;
   }
 }

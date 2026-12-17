@@ -17,6 +17,7 @@ import { InkPreview } from './ink-preview';
 import { canvasRegionStats, type Bar, type QuestionDistribution, type QuestionStats, type StatsRow } from './worksheet-question-stats';
 import { api, type PreparedOpinions } from '@/lib/api';
 import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
+import { opinionCloudCategoryErrors, readOpinionCloudMode } from '@/lib/opinion-cloud';
 import { RatingDistributionTable } from './rating-distribution';
 import { RatingTileResult } from './rating-tile-result';
 import { BlankDistribution, OrderDistribution } from './question-type-distributions';
@@ -44,7 +45,6 @@ export function isCollectionQuestion(node: WorksheetQuestionNode): boolean {
 }
 
 type View = 'distribution' | 'cloud';
-const VIEW_LABELS: Record<View, string> = { distribution: '作答分布', cloud: '观点云' };
 
 export function isExpressionQuestion(node: WorksheetQuestionNode): boolean {
   return node.type === 'short-answer' || node.type === 'open-ended' || (node.type === 'rating' && ratingConfig(node.data).commentEnabled);
@@ -66,7 +66,8 @@ function Bars({ bars, total, unit }: { bars: Array<Bar & { steps?: string[] }>; 
   })}</ul>;
 }
 
-export function CollectionResults({ worksheetId, node, stats, rows, unit, rewardStyle, analysisState, renderMatrix, cloudOnly = false }: {
+export function CollectionResults({ classroomId, worksheetId, node, stats, rows, unit, rewardStyle, analysisState, renderMatrix, cloudOnly = false }: {
+  classroomId: string;
   worksheetId: string;
   node: WorksheetQuestionNode;
   rewardStyle?: RewardStyle;
@@ -101,10 +102,33 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
   }, [worksheetId, node.id, supportsPrepared]);
   const [generatingPrepared, setGeneratingPrepared] = useState(false);
   const [preparedError, setPreparedError] = useState('');
+  const [retryingClassifications, setRetryingClassifications] = useState(false);
+  const [classificationError, setClassificationError] = useState('');
   const loadingPreference = supportsPrepared && prepared === undefined;
   const usingPrepared = supportsPrepared && prepared?.enabled === true;
-  const displayedPhrases = usingPrepared ? prepared?.phrases : reportPhrases;
-  const allPhrases = useMemo(() => rankedOpinions(loadingPreference ? [] : displayedPhrases ?? []), [displayedPhrases, loadingPreference]);
+  const categoryMode = readOpinionCloudMode(node) === 'categories';
+  // 课前观点云优先：它一启用，分类结果不参与展示，等首选项读取完再决定显示什么。
+  const categoryDisplay = categoryMode && !usingPrepared && !loadingPreference;
+  const cloudTitle = categoryDisplay ? '分类云' : '观点云';
+  const opinionCloud = categoryDisplay ? analysisState.payload?.opinionCloud : undefined;
+  const categoryGroups = opinionCloud?.groups;
+  const categoryUnclassified = opinionCloud?.unclassified ?? [];
+  const categoryPending = opinionCloud?.pending ?? [];
+  const categoryActive = opinionCloud?.active ?? [];
+  const categoryQueued = opinionCloud?.queued ?? 0;
+  const categoryFailed = opinionCloud?.failed ?? [];
+  const categoryUnreadable = opinionCloud?.unreadable ?? [];
+  const categorySubmitted = opinionCloud?.submitted ?? 0;
+  const categoryClassified = (categoryGroups?.reduce((total, group) => total + group.studentIds.length, 0) ?? 0)
+    + categoryUnclassified.length;
+  const categorySetupIncomplete = categoryDisplay && opinionCloudCategoryErrors(node).length > 0;
+  const categoryPhrases = useMemo(() => categoryGroups
+    ? categoryGroups.map(group => ({ phrase: group.name, studentIds: group.studentIds }))
+    : [], [categoryGroups]);
+  const allPhrases = useMemo(() => loadingPreference ? []
+    : usingPrepared ? rankedOpinions(prepared?.phrases ?? [])
+      : categoryDisplay ? categorySubmitted > 0 ? categoryPhrases : []
+        : rankedOpinions(reportPhrases ?? []), [loadingPreference, usingPrepared, prepared?.phrases, categoryDisplay, categorySubmitted, categoryPhrases, reportPhrases]);
   const sharedPhrases = allPhrases.slice(0, OPINION_CLOUD_LIMIT);
   const [opinionView, setOpinionView] = useState<'cloud' | 'list'>('cloud');
   const distribution = stats.distribution;
@@ -113,9 +137,14 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
   const views: View[] = [];
   if (canvas || (!cloudOnly && distribution && !['text', 'ink'].includes(distribution.kind))) views.push('distribution');
   if (isExpressionQuestion(node)) views.push('cloud');
+  const unclassifiedSelection = '\u0000opinion-cloud-unclassified';
   const [selectedPhrase, setSelectedPhrase] = useState<string | null>(null);
-  const phraseEvidence = !usingPrepared && allPhrases.find(phrase => phrase.phrase === selectedPhrase);
-  const evidenceRows = analysisState.payload?.analysisEvidence;
+  const phraseEvidence = !usingPrepared
+    ? categoryDisplay && selectedPhrase === unclassifiedSelection && categoryUnclassified.length > 0
+      ? { phrase: '未归入', studentIds: categoryUnclassified }
+      : allPhrases.find(phrase => phrase.phrase === selectedPhrase)
+    : undefined;
+  const evidenceRows = categoryDisplay ? undefined : analysisState.payload?.analysisEvidence;
   const examples = phraseEvidence ? (evidenceRows ?? submitted).filter(row => phraseEvidence.studentIds.includes(row.participantId)) : [];
   const [selected, setSelected] = useState<View | null>(null);
   const [projecting, setProjecting] = useState(false);
@@ -129,6 +158,8 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
     ...node,
     data: { ...node.data, correctKeys: [], answers: [], correctOrder: [], pairs: [], placement: {} },
   }), [node]);
+  const opinionCloudName = (studentId: string) =>
+    rows.find(row => row?.participantId === studentId)?.participantName?.trim() || '一位学生';
 
   async function generatePrepared() {
     if (!usingPrepared || generatingPrepared) return;
@@ -140,6 +171,19 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
       setPreparedError(problem instanceof Error ? problem.message : '观点云生成失败，请重试');
     } finally {
       setGeneratingPrepared(false);
+    }
+  }
+
+  async function retryOpinionCloud() {
+    if (retryingClassifications) return;
+    setRetryingClassifications(true);
+    setClassificationError('');
+    try {
+      await api.retryOpinionCloudClassifications(classroomId, worksheetId, node.id);
+    } catch (problem) {
+      setClassificationError(problem instanceof Error ? problem.message : '重新归类失败，请重试');
+    } finally {
+      setRetryingClassifications(false);
     }
   }
 
@@ -162,7 +206,7 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
       <div className={presentation ? styles.projectionContent : styles.boardContent} data-view={view}>
         {!presentation && views.length > 1 && <div role="group" aria-label="结果展示方式" className={`${styles.views} ${styles.resultViews}`}>
           {views.map(key => <button type="button" key={key} aria-pressed={view === key} onClick={() => setSelected(key)}
-            className={`btn ${view === key ? 'btn-primary' : 'btn-secondary'}`}>{VIEW_LABELS[key]}</button>)}
+            className={`btn ${view === key ? 'btn-primary' : 'btn-secondary'}`}>{key === 'cloud' ? cloudTitle : '作答分布'}</button>)}
         </div>}
         {view !== 'cloud' && !canvas && !submitted.length && <p>等待学生提交后即可查看结果。</p>}
         {canvas && <div className={styles.canvasRegions}>
@@ -204,19 +248,19 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
         {view === 'cloud' && <>
           <div className={styles.cloudHeader}>
             <div className={styles.cloudIdentity}>
-              {(presentation || cloudOnly || views.length <= 1) && <h4 className={styles.cloudTitle}><IconMessages size={22} aria-hidden="true" />观点云</h4>}
-              {!presentation && sharedPhrases.length > 0 && <div role="group" aria-label="观点展示方式" className={`purpose-segmented-control ${styles.opinionViews}`}>
-                <button type="button" className={opinionView === 'cloud' ? 'is-selected' : ''} aria-pressed={opinionView === 'cloud'} onClick={() => setOpinionView('cloud')}>观点云 · 前{sharedPhrases.length}条</button>
-                <button type="button" className={opinionView === 'list' ? 'is-selected' : ''} aria-pressed={opinionView === 'list'} onClick={() => setOpinionView('list')}>全部观点 · {allPhrases.length}条</button>
+              {(presentation || cloudOnly || views.length <= 1) && <h4 className={styles.cloudTitle}><IconMessages size={22} aria-hidden="true" />{cloudTitle}</h4>}
+              {!presentation && sharedPhrases.length > 0 && <div role="group" aria-label={categoryDisplay ? '分类展示方式' : '观点展示方式'} className={`purpose-segmented-control ${styles.opinionViews}`}>
+                <button type="button" className={opinionView === 'cloud' ? 'is-selected' : ''} aria-pressed={opinionView === 'cloud'} onClick={() => setOpinionView('cloud')}>{categoryDisplay ? `分类云 · ${sharedPhrases.length}类` : `观点云 · 前${sharedPhrases.length}条`}</button>
+                <button type="button" className={opinionView === 'list' ? 'is-selected' : ''} aria-pressed={opinionView === 'list'} onClick={() => setOpinionView('list')}>{categoryDisplay ? `全部分类 · ${allPhrases.length}类` : `全部观点 · ${allPhrases.length}条`}</button>
               </div>}
             </div>
-            <div className={styles.cloudControls} role="group" aria-label="观点云展示操作">
+            <div className={styles.cloudControls} role="group" aria-label={`${cloudTitle}展示操作`}>
               {sharedPhrases.length > 0 && (presentation || opinionView === 'cloud') && <>
-                <div className={styles.fontControls} role="group" aria-label="观点字号">
-                  <button type="button" className="btn btn-secondary" aria-label="缩小观点字号" disabled={fontScale <= 70}
+                <div className={styles.fontControls} role="group" aria-label={`${cloudTitle}字号`}>
+                  <button type="button" className="btn btn-secondary" aria-label={`缩小${cloudTitle}字号`} disabled={fontScale <= 70}
                     onClick={() => setFontScale(value => Math.max(70, value - 10))}>A−</button>
                   <output aria-label="当前字号比例">{fontScale}%</output>
-                  <button type="button" className="btn btn-secondary" aria-label="放大观点字号" disabled={fontScale >= 150}
+                  <button type="button" className="btn btn-secondary" aria-label={`放大${cloudTitle}字号`} disabled={fontScale >= 150}
                     onClick={() => setFontScale(value => Math.min(150, value + 10))}>A+</button>
                 </div>
                 <button type="button" className="btn btn-secondary" aria-pressed={showCounts}
@@ -232,9 +276,11 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
             </div>
           </div>
           {!presentation && usingPrepared && preparedError && <p className={styles.cloudNote} role="alert">{preparedError}</p>}
-          {!presentation && !usingPrepared && sharedPhrases.length > 0 && <p className={`${styles.cloudNote} ${styles.cloudPolicy}`}>按提及人数排序，不评价观点好坏</p>}
+          {classificationError && <p className={styles.cloudNote} role="alert">{classificationError}</p>}
+          {!presentation && usingPrepared && categoryMode && <p className={styles.cloudNote}>当前优先显示课前观点云；关闭课前观点云后，才会显示按你的分类整理的结果。</p>}
+          {!presentation && !usingPrepared && !categoryDisplay && sharedPhrases.length > 0 && <p className={`${styles.cloudNote} ${styles.cloudPolicy}`}>按提及人数排序，不评价观点好坏</p>}
           {sharedPhrases.length ? <>
-            {!presentation && !usingPrepared && analysisState.payload?.stale && <p className={styles.cloudNote}>作答或分析依据有更新，当前保留上次分析结果。点击“更新全班分析”可重新分析。</p>}
+            {!presentation && !usingPrepared && !categoryDisplay && analysisState.payload?.stale && <p className={styles.cloudNote}>作答或分析依据有更新，当前保留上次分析结果。点击“更新全班分析”可重新分析。</p>}
             {!presentation && opinionView === 'list' ? <ol className={styles.opinionList}>
               {allPhrases.map(item => <li key={item.phrase}>{usingPrepared ? <span>{item.phrase}</span> : <button type="button" aria-pressed={selectedPhrase === item.phrase}
                 onClick={() => setSelectedPhrase(selectedPhrase === item.phrase ? null : item.phrase)}>
@@ -243,17 +289,46 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
             </ol> : <OpinionCloud phrases={sharedPhrases} presentation={presentation} fontScale={fontScale}
               showCounts={showCounts} layoutSeed={layoutSeed}
               selectedPhrase={selectedPhrase}
+              preserveOrder={categoryDisplay}
+              label={categoryDisplay ? '按老师设置的顺序展示观点分类' : undefined}
               onSelectPhrase={presentation || usingPrepared ? undefined : setSelectedPhrase} />}
-            {!presentation && !usingPrepared && <p className={styles.cloudNote}>点击一个观点，查看相关作答。</p>}
+            {categoryDisplay && opinionView === 'cloud' && allPhrases.length > 0 && allPhrases.every(item => item.studentIds.length === 0)
+              && categoryPending.length === 0 && categoryFailed.length === 0 && categoryUnreadable.length === 0
+              && <p className={styles.cloudNote}>所有分类暂时都没有学生归入。</p>}
+            {categoryDisplay && categoryUnclassified.length > 0 && (presentation
+              ? <p className={styles.cloudNote}>未归入 {categoryUnclassified.length} {unit}</p>
+              : <p className={styles.cloudUnclassifiedRow}>
+                <button type="button" className={styles.cloudUnclassifiedButton} aria-pressed={selectedPhrase === unclassifiedSelection}
+                  onClick={() => setSelectedPhrase(selectedPhrase === unclassifiedSelection ? null : unclassifiedSelection)}>
+                  <span>未归入</span><strong>{categoryUnclassified.length} {unit}</strong>
+                </button>
+              </p>)}
+            {categoryDisplay && opinionCloud && categorySubmitted > 0 && <p className={styles.cloudNote}>
+              已归类 {categoryClassified} / {categorySubmitted} {unit}
+              {categoryFailed.length > 0 ? ` · 归类失败 ${categoryFailed.length} ${unit}` : ''}
+              {categoryUnreadable.length > 0 ? ` · 无法辨认 ${categoryUnreadable.length} ${unit}` : ''}
+              {!presentation && !usingPrepared && <span className={styles.cloudHintInline}> · 点击一个分类，查看相关作答。</span>}
+            </p>}
+            {categoryDisplay && opinionCloud && (categoryActive.length > 0 || categoryQueued > 0 || categoryPending.length > 0)
+              && <p className={styles.cloudNote} aria-live="polite">
+                {categoryActive.length > 0
+                  ? presentation ? '正在归类一份作答。' : `正在归类：${categoryActive.map(opinionCloudName).join('、')}的作答。`
+                  : categoryQueued === 0 && categoryPending.length > 0 ? `还有 ${categoryPending.length} ${unit}等待归类。` : ''}
+                {categoryQueued > 0 ? `后面还有 ${categoryQueued} ${unit}排队。` : ''}
+              </p>}
+            {categoryDisplay && (categoryFailed.length > 0 || categoryUnreadable.length > 0) && <p className={styles.cloudNote}>
+              {!presentation && <button type="button" className="btn btn-secondary" disabled={retryingClassifications}
+                onClick={() => void retryOpinionCloud()}>{retryingClassifications ? '正在重新归类…' : '重新归类'}</button>}
+            </p>}
+            {!presentation && !usingPrepared && !categoryDisplay && <p className={styles.cloudNote}>点击一个观点，查看相关作答。</p>}
             {!presentation && phraseEvidence && <details open key={phraseEvidence.phrase} className={styles.cloudEvidence}>
               <summary className={styles.cloudEvidenceHeading}>
                 <strong>{phraseEvidence.phrase}</strong>
                 <span className={styles.cloudEvidenceCount}>{phraseEvidence.studentIds.length} 份作答</span>
                 <IconChevronDown size={18} aria-hidden="true" />
               </summary>
-              {analysisState.payload?.stale && <p>{evidenceRows ? '以下为上次分析时的作答。' : '以下为相关学生当前的作答，可能与上次分析时不同。'}点击“更新全班分析”可更新结果。</p>}
+              {!categoryDisplay && analysisState.payload?.stale && <p>{evidenceRows ? '以下为上次分析时的作答。' : '以下为相关学生当前的作答，可能与上次分析时不同。'}点击“更新全班分析”可更新结果。</p>}
               {examples.length > 0 ? <>
-                  {examples.length > 2 && <p className={styles.cloudScrollHint}>左右滑动查看</p>}
                   <div className={styles.cloudEvidenceTrack} tabIndex={0} role="region" aria-label="相关学生作答，可横向滚动">
                     {examples.map((row, index) => <article key={row.participantId} className={styles.cloudEvidenceCard}>
                       <header><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><h5>{rows.find(item => item?.participantId === row.participantId)?.participantName ?? '学生'}</h5></header>
@@ -269,14 +344,19 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
             <IconSparkles size={19} aria-hidden="true" />
             <span>{loadingPreference || analysisState.loading ? '正在读取观点云…'
               : usingPrepared ? generatingPrepared ? '正在提炼观点，请稍等…' : '点击“生成观点云”开始分析。'
-              : analysisState.busy ? '正在整理全班的共同观点，请稍等…'
-              : !hasClassAnalysis
-                ? submitted.length
-                  ? presentation ? '完成全班分析后，就能在这里看到同学们的共同观点。'
-                    : '在下方生成全班分析后，就能在这里看到同学们的共同观点。'
-                  : '等同学们提交作答后，生成全班分析即可查看观点云。'
-                : reportPhrases ? '这次分析尚未提炼出有作答依据的观点。'
-                : '这份分析暂无观点云，更新全班分析后即可重新整理。'}</span>
+              : categoryDisplay
+                ? categorySetupIncomplete ? '观点云分类设置不完整，请先在题目编辑页补全分类。'
+                  : !opinionCloud ? (analysisState.error ? `读取观点云失败：${analysisState.error}` : '正在准备分类观点云…')
+                    : categorySubmitted === 0 ? '等同学们提交作答后，归类会自动出现。'
+                      : '暂时还没有可展示的分类结果。'
+                : analysisState.busy ? '正在整理全班的共同观点，请稍等…'
+                  : !hasClassAnalysis
+                    ? submitted.length
+                      ? presentation ? '完成全班分析后，就能在这里看到同学们的共同观点。'
+                        : '在下方生成全班分析后，就能在这里看到同学们的共同观点。'
+                      : '等同学们提交作答后，生成全班分析即可查看观点云。'
+                    : reportPhrases ? '这次分析尚未提炼出有作答依据的观点。'
+                    : '这份分析暂无观点云，更新全班分析后即可重新整理。'}</span>
           </div>}
         </>}
 
@@ -286,7 +366,7 @@ export function CollectionResults({ worksheetId, node, stats, rows, unit, reward
 
   return <section className={styles.board}>
     {!projecting && renderContent(false)}
-    {view === 'cloud' && <dialog ref={dialog} className={styles.projection} data-view={view} aria-label="观点云投屏" onKeyDown={event => {
+    {view === 'cloud' && <dialog ref={dialog} className={styles.projection} data-view={view} aria-label={`${cloudTitle}投屏`} onKeyDown={event => {
         if (event.key === 'Escape') event.stopPropagation();
       }} onClose={() => {
         setProjecting(false);

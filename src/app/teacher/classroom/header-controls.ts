@@ -110,10 +110,15 @@ export const WORKSHEET_MENU_ITEMS: ReadonlyArray<{ id: 'overview' | 'student' | 
   },
   {
     id: 'open',
-    label: '逐项开放',
+    label: '任务控制',
     title: '选择向学生开放的任务（学习单设为「教师控制开放」时生效）',
   },
 ];
+
+/** 只有当前课堂真的存在可按项控制的学习单时，才把课堂控制入口放进菜单。 */
+export function worksheetMenuItems(showRelease: boolean) {
+  return showRelease ? WORKSHEET_MENU_ITEMS : WORKSHEET_MENU_ITEMS.filter(item => item.id !== 'open');
+}
 
 /**
  * 忙态键。🔴 **只在这一份**：`runControlAction('answers-lock', …)` 那三个调用点写的是

@@ -291,6 +291,21 @@ test('🔴 形态 A：排序 / 连线 / 归类的原答案 —— 条目型过�
     formatAnswer(categorizeNode, { format: 'categorize/v1', assignment: { i1: 'z1', i2: 'z1' } }),
     '哺乳类：猫、狗；未归类：鹰',
   );
+  assert.equal(
+    formatAnswer(node({
+      id: 'q_8_image', type: 'categorize',
+      data: {
+        items: [
+          { id: 'i_raw_1', text: '', imageUrl: '/uploads/shape-1.webp' },
+          { id: 'i_raw_2', text: '', imageUrl: '/uploads/shape-2.webp' },
+          { id: 'i_raw_3', text: '', imageUrl: '/uploads/shape-3.webp' },
+        ],
+        zones: [{ id: 'z1', label: '' }],
+      },
+    }), { format: 'categorize/v1', assignment: { i_raw_1: 'z1', i_raw_2: 'z1' } }),
+    '分类框 1：图形 1、图形 2；未归类：图形 3',
+    '图片条目和未命名分类框都不能把内部 id 露给教师',
+  );
 
   // 边界：三种「一条都没有」⇒ null（= 未作答），不是空串。
   assert.equal(formatAnswer(orderNode, { format: 'order/v1', order: [] }), null);

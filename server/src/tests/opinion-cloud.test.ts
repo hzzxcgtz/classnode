@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  opinionCloudAnalysisBasis,
+  opinionCloudClassificationVersion,
+  opinionCloudClassificationInstruction,
+  opinionCloudCategoriesForAnalysis,
+  opinionCloudCategoryErrors,
+  readOpinionCloudClassification,
+  summarizeOpinionCloud,
+  type OpinionCloudCategory,
+} from '../services/opinion-cloud.js';
+import { parseOpinionCloudClassification } from '../services/opinion-cloud-classification.js';
+import { mergeAnalysisFeedback, parseAnalysisFeedback, readAnalysisFeedback } from '../services/analysis-feedback.js';
+
+const categories: OpinionCloudCategory[] = [
+  { id: 'sport', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+  { id: 'quiet', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+  { id: 'art', name: '艺术类', criteria: '提到绘画、音乐、手工创作' },
+];
+const node = {
+  type: 'short-answer',
+  data: { opinionCloudMode: 'categories', opinionCloudCategories: categories },
+};
+const entries = [
+  { studentId: 'a', anonLabel: '张伟#1' },
+  { studentId: 'b', anonLabel: '张伟#2' },
+  { studentId: 'c', anonLabel: '李四#3' },
+];
+const raw = (data: unknown) => `### 整体情况\n部分同学需要巩固。\n<classnode-feedback>${JSON.stringify(data)}</classnode-feedback>`;
+
+test('分类模式保存规则：至少两类、名称/条件必填；草稿可暂缺，但模式与结构仍校验', () => {
+  assert.deepEqual(opinionCloudCategoryErrors(node), []);
+  assert.deepEqual(opinionCloudCategoriesForAnalysis(node).map(category => category.id), ['sport', 'quiet', 'art']);
+  const refs = categories.map((category, index) => ({ ...category, id: `C${index + 1}` }));
+  assert.match(opinionCloudClassificationInstruction(refs, '张伟#1'), /本次只有这一名学生的作答.*张伟#1/);
+  assert.match(opinionCloudClassificationInstruction(refs, '张伟#1'), /C1｜运动类/);
+  assert.deepEqual(opinionCloudAnalysisBasis(node), { mode: 'categories' });
+  assert.match(String(opinionCloudClassificationVersion(node)), /运动类/);
+
+  const one = { ...node, data: { ...node.data, opinionCloudCategories: categories.slice(0, 1) } };
+  assert.match(opinionCloudCategoryErrors(one).join('；'), /至少设置 2 个分类/);
+  const incomplete = { ...node, data: { ...node.data, opinionCloudCategories: [
+    { id: 'c1', name: '', criteria: '' }, { id: 'c2', name: '运动类', criteria: '提到身体活动' },
+  ] } };
+  assert.match(opinionCloudCategoryErrors(incomplete).join('；'), /第 1 个分类名称不能为空/);
+  assert.deepEqual(opinionCloudCategoryErrors(incomplete, { requireComplete: false }), []);
+  assert.equal(opinionCloudCategoriesForAnalysis(incomplete).length, 0);
+  const duplicate = { ...node, data: { ...node.data, opinionCloudCategories: [
+    { id: 'c1', name: '运动类', criteria: '甲' }, { id: 'c2', name: ' 运动类 ', criteria: '乙' },
+  ] } };
+  assert.match(opinionCloudCategoryErrors(duplicate).join('；'), /名称重复/);
+  const reserved = { ...node, data: { ...node.data, opinionCloudCategories: [
+    { id: 'c1', name: '未归入', criteria: '甲' }, { id: 'c2', name: '安静类', criteria: '乙' },
+  ] } };
+  assert.match(opinionCloudCategoryErrors(reserved).join('；'), /保留名称/);
+
+  assert.deepEqual(opinionCloudCategoryErrors({ type: 'short-answer', data: {} }), []);
+  assert.equal(opinionCloudAnalysisBasis({ type: 'short-answer', data: {} }), undefined);
+  assert.ok(opinionCloudAnalysisBasis({ ...node, data: { ...node.data, opinionCloudMode: 'auto' } }) === undefined);
+  assert.equal(opinionCloudClassificationVersion({ ...node, data: { ...node.data, opinionCloudMode: 'auto' } }), null);
+  assert.equal(opinionCloudClassificationVersion(incomplete), null);
+});
+
+test('分类结果只收录教师分类 id 的学生，跨分类重复则宁可不归入', () => {
+  const parsed = parseAnalysisFeedback(raw({ opinionGroups: [
+    { categoryId: 'sport', name: 'AI 改的名字', students: ['张伟#1', '张伟#2', '张伟#1'] },
+    { categoryId: 'quiet', students: ['张伟#2'] },
+    { categoryId: 'unknown', students: ['李四#3'] },
+  ], opinionUnclassified: ['张伟#1'] }), entries, false, undefined, categories);
+  assert.deepEqual(parsed.feedback.opinionGroups, [
+    { categoryId: 'sport', name: '运动类', studentIds: ['a'] },
+    { categoryId: 'quiet', name: '安静类', studentIds: [] },
+    { categoryId: 'art', name: '艺术类', studentIds: [] },
+  ]);
+  assert.deepEqual(parsed.feedback.opinionUnclassified, ['b', 'c']);
+  assert.equal(parsed.feedback.wordCloud, undefined);
+  assert.doesNotMatch(parsed.narrative, /opinionGroups|改的名字/);
+
+  const stored = readAnalysisFeedback({ analysisFeedback: parsed.feedback }, ['a', 'b', 'c']);
+  assert.deepEqual(stored?.opinionGroups, parsed.feedback.opinionGroups);
+  assert.deepEqual(stored?.opinionUnclassified, ['b', 'c']);
+  const supplement = parseAnalysisFeedback(raw({}), entries).feedback;
+  assert.deepEqual(mergeAnalysisFeedback(parsed.feedback, supplement, ['a', 'b', 'c'], true).opinionGroups,
+    parsed.feedback.opinionGroups);
+
+  const auto = parseAnalysisFeedback(raw({ wordCloud: [{ phrase: '想运动', students: ['张伟#1'] }] }), entries, true).feedback;
+  const replaced = mergeAnalysisFeedback(parsed.feedback, auto, ['a', 'b', 'c'], false);
+  assert.equal(replaced.opinionGroups, undefined);
+  assert.equal(replaced.opinionUnclassified, undefined);
+  assert.deepEqual(replaced.wordCloud, [{ phrase: '想运动', studentIds: ['a'] }]);
+});
+
+test('没有 opinionGroups 字段就是没有分类结果，不把旧自动观点云当成分类', () => {
+  const parsed = parseAnalysisFeedback(raw({ wordCloud: [{ phrase: '想运动', students: ['张伟#1'] }] }), entries,
+    false, undefined, categories);
+  assert.equal(parsed.feedback.opinionGroups, undefined);
+  assert.equal(parsed.feedback.wordCloud, undefined);
+});
+
+test('逐生归类只把当前版本的成功结果计入；未完成、失败、无法辨认与旧版本分别可见', () => {
+  const version = opinionCloudClassificationVersion(node)!;
+  const read = (raw: unknown) => readOpinionCloudClassification(raw);
+  const summary = summarizeOpinionCloud(node, [
+    { studentId: 'a', classification: read({ status: 'succeeded', categoryVersion: version, categoryId: 'sport' }) },
+    { studentId: 'b', classification: read({ status: 'succeeded', categoryVersion: version, categoryId: null }) },
+    { studentId: 'c', classification: read({ status: 'pending', categoryVersion: version }) },
+    { studentId: 'd', classification: read({ status: 'failed', categoryVersion: version, error: '模型失败' }) },
+    { studentId: 'e', classification: read({ status: 'unreadable', categoryVersion: version }) },
+    { studentId: 'f', classification: read({ status: 'succeeded', categoryVersion: '旧版本', categoryId: 'quiet' }) },
+  ]);
+  assert.ok(summary);
+  assert.equal(summary.version, version);
+  assert.equal(summary.submitted, 6);
+  assert.deepEqual(summary.groups[0], { categoryId: 'sport', name: '运动类', studentIds: ['a'] });
+  assert.deepEqual(summary.groups[1], { categoryId: 'quiet', name: '安静类', studentIds: [] });
+  assert.deepEqual(summary.unclassified, ['b']);
+  assert.deepEqual(summary.pending, ['c', 'f']);
+  assert.deepEqual(summary.failed, ['d']);
+  assert.deepEqual(summary.unreadable, ['e']);
+});
+
+test('单生归类使用短编号；错编号或不明确的结果必须失败，不能伪装成未归入', () => {
+  const refs = categories.map((category, index) => ({ ...category, id: `C${index + 1}` }));
+  const block = (data: unknown) => `<classnode-feedback>${JSON.stringify(data)}</classnode-feedback>`;
+  assert.deepEqual(parseOpinionCloudClassification('<classnode-feedback>{"categoryId":"C2"}</classnode-feedback>', refs, '张伟#1'), { categoryId: 'C2' });
+  assert.deepEqual(parseOpinionCloudClassification('<classnode-feedback>{"categoryId":null}</classnode-feedback>', refs, '张伟#1'), { categoryId: null });
+  const xml = '<classnode-feedback><opinionGroups><item><categoryId>C1</categoryId><students></students></item>'
+    + '<item><categoryId>C2</categoryId><students>["张伟#1"]</students></item></opinionGroups>'
+    + '<opinionUnclassified></opinionUnclassified></classnode-feedback>';
+  assert.deepEqual(parseOpinionCloudClassification(xml, refs, '张伟#1'), { categoryId: 'C2' });
+  const chosen = block({ opinionGroups: [
+    { categoryId: 'C1', students: [] }, { categoryId: 'C2', students: ['张伟#1'] }, { categoryId: 'C3', students: [] },
+  ], opinionUnclassified: [] });
+  assert.deepEqual(parseOpinionCloudClassification(chosen, refs, '张伟#1'), { categoryId: 'C2' });
+  assert.deepEqual(parseOpinionCloudClassification(chosen.replace('"张伟#1"', '"张伟"'), refs, '张伟#1'), { categoryId: 'C2' });
+  assert.deepEqual(parseOpinionCloudClassification(block({
+    opinionGroups: refs.map(category => ({ categoryId: category.id, students: [] })), opinionUnclassified: ['张伟#1'],
+  }), refs, '张伟#1'), { categoryId: null });
+  assert.throws(() => parseOpinionCloudClassification(block({
+    opinionGroups: [{ categoryId: 'sport', students: ['张伟#1'] }], opinionUnclassified: [],
+  }), refs, '张伟#1'), /无法识别的分类编号/);
+  assert.throws(() => parseOpinionCloudClassification(block({
+    opinionGroups: refs.map(category => ({ categoryId: category.id, students: [] })), opinionUnclassified: [],
+  }), refs, '张伟#1'), /未给出明确归类结果/);
+  assert.throws(() => parseOpinionCloudClassification(block({
+    opinionGroups: [{ categoryId: 'C1', students: ['张伟#1'] }, { categoryId: 'C2', students: ['张伟#1'] }], opinionUnclassified: [],
+  }), refs, '张伟#1'), /多个分类/);
+  assert.throws(() => parseOpinionCloudClassification(block({
+    opinionGroups: [{ categoryId: 'C1', students: ['张伟#1'] }], opinionUnclassified: ['张伟#1'],
+  }), refs, '张伟#1'), /同时判为/);
+});

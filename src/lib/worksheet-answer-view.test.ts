@@ -236,7 +236,7 @@ test('★ 归类：按框分组，每条标出「放对了没有」，没归的�
     { id: 'z1', label: '哺乳类', items: [{ text: '猫', ok: true }, { text: '麻雀', ok: false }] },
     { id: 'z2', label: '鸟类', items: [] },
   ], '学生把「麻雀」放进了哺乳类（错）');
-  assert.deepEqual(view.kind === 'categorize' ? view.loose : null, ['狗'], '「狗」他一条都没归');
+  assert.deepEqual(view.kind === 'categorize' ? view.loose : null, [{ text: '狗' }], '「狗」他一条都没归');
 });
 
 test('★ 归类：放进了**不存在的框**的条目也进 loose（教师改题删了那个框）', () => {
@@ -248,7 +248,36 @@ test('★ 归类：放进了**不存在的框**的条目也进 loose（教师改
     }),
     { format: 'categorize/v1', assignment: { i1: 'z1', i2: 'gone' } },
   );
-  assert.deepEqual(view.kind === 'categorize' ? view.loose : null, ['狗']);
+  assert.deepEqual(view.kind === 'categorize' ? view.loose : null, [{ text: '狗' }]);
+});
+
+test('★ 归类：图片条目没有文字时显示图形序号，未命名分类框显示分类框序号', () => {
+  const view = answerView(
+    node('categorize', {
+      items: [
+        { id: 'i_raw_1', text: '', imageUrl: '/uploads/shape-1.webp' },
+        { id: 'i_raw_2', text: '', imageUrl: '/uploads/shape-2.webp' },
+        { id: 'i_raw_3', text: '', imageUrl: '/uploads/shape-3.webp' },
+      ],
+      zones: [{ id: 'z_raw', label: '' }],
+      placement: { i_raw_1: 'z_raw', i_raw_2: 'z_raw' },
+    }),
+    { format: 'categorize/v1', assignment: { i_raw_1: 'z_raw', i_raw_2: 'z_raw' } },
+  );
+  assert.equal(view.kind, 'categorize');
+  assert.deepEqual(view.kind === 'categorize' ? view.zones : null, [
+    {
+      id: 'z_raw',
+      label: '分类框 1',
+      items: [
+        { text: '图形 1', imageUrl: '/uploads/shape-1.webp', ok: true },
+        { text: '图形 2', imageUrl: '/uploads/shape-2.webp', ok: true },
+      ],
+    },
+  ]);
+  assert.deepEqual(view.kind === 'categorize' ? view.loose : null, [
+    { text: '图形 3', imageUrl: '/uploads/shape-3.webp' },
+  ]);
 });
 
 /* ── 问答 / 绘图 ────────────────────────────────────────────────────── */

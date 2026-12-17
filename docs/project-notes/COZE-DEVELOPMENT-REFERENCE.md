@@ -115,6 +115,8 @@
 来源：[扣子品牌升级为 TRAE 轻量版](https://docs.coze.cn/coze-brand-upgrade-for-personal)、[扣子更名为 TRAE 轻量版及访问地址变更公告（企业版）](https://docs.coze.cn/coze-brand-upgrade-for-team-and-enterprise)、[API 介绍](https://docs.coze.cn/developer_guides_coze_api_overview)、[发起对话](https://docs.coze.cn/developer_guides_chat_v3)。
 
 - 2026-12-11 起，扣子升级为 **TRAE 轻量版**；官方 API 文档给出的基础地址是 `https://api-lite.trae.cn`，个人免费版也有 API 额度。
-- 旧的 `https://api.coze.cn` 对部分账号会返回 4026：`You should use a Coze Pro account to access this endpoint.`；这不是 ClassNode 的提示词或批次逻辑错误。
 - ClassNode 的 Coze 低代码接口已默认改用 `https://api-lite.trae.cn`。个别仍要使用旧地址的部署可用 `CLASSNODE_COZE_API_BASE_URL` 覆盖；智能体自己的 `apiUrl` 仍优先。
-- 2026-12-17 用现有 Pro 令牌实测：新地址的 `/v3/chat`（文本、流式、图片、音频）、`/v1/files/upload`、`/v1/bot/get_online_info`、`/v1/workspaces`、`/v1/audio/voices` 均可调用。
+- 2026-12-17 用「张老师的号」的令牌实测：新地址的 `/v3/chat`（文本、流式、图片、音频）、`/v1/files/upload`、`/v1/bot/get_online_info`、`/v1/workspaces`、`/v1/audio/voices` 均可调用。
+- **4026 不能简单归因于会员等级。** 同一天实测「新天地的号」的 Bot：文字、图片对话成功，`/v1/audio/transcriptions` 也成功，但同一 Bot 只要在对话里发送音频就返回 `code=4026`（“You should use a Coze Pro account to access this endpoint”）。学生对话路径和班级分析路径都会这样，旧、新两个 API 域名也一样。
+- 两个账号的 `/v1/commerce/benefit/benefits/get` 都返回 `user_level: pro_personal`；Bot 的 `owner_user_id` 也都和各自令牌的 `/v1/users/me` 一致。账号层面唯一看到的不同：张老师的号除了个人空间，还是团队空间「拱墅区教育研究院」的管理员；新天地的号只有个人空间（两边的测试 Bot 都在个人空间内）。音频输入权限是否与团队/旧 Coze Pro 权益有关，仍需 Coze/TRAE 支持确认。
+- 因此 ClassNode 对含音频的 4026 错误会提示检查「语音输入权限」，而不是让教师直接升级套餐。

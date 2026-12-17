@@ -1288,7 +1288,7 @@ export async function proxyAnalysisRequest(
     });
     return { success: true, content: result.content };
   } catch (error: unknown) {
-    return { success: false, error: cozePermissionErrorHint(getErrorMessage(error, '分析请求失败')) };
+    return { success: false, error: cozePermissionErrorHint(getErrorMessage(error, '分析请求失败'), { audio: audioAnswers.length > 0 }) };
   }
 }
 

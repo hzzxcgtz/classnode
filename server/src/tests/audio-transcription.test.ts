@@ -35,6 +35,21 @@ test('saved transcripts survive service calls, separate recordings and changed b
  }finally{if(previous===undefined)delete process.env.CLASSNODE_DATA_DIR;else process.env.CLASSNODE_DATA_DIR=previous;await fs.rm(dir,{recursive:true,force:true});}
 });
 
+test('批量自动转写最多同时跑两条，其余排队而不是直接失败', async () => {
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'classnode-asr-queue-'));const previous=process.env.CLASSNODE_DATA_DIR;process.env.CLASSNODE_DATA_DIR=dir;
+ const values=new Map<string,string>([[TRANSCRIPTION_CONFIG,JSON.stringify({credentialId:'test',enabled:true})]]);
+ const db={setting:{findUnique:async({where}:{where:{key:string}})=>values.has(where.key)?{value:values.get(where.key)}:null,upsert:async({where,create}:{where:{key:string};create:{value:string}})=>{values.set(where.key,create.value);}},platformToken:{findUnique:async()=>({platform:'coze',token:'test-token',expiresAt:null})}} as unknown as PrismaClient;
+ const urls=Array.from({length:3},(_,i)=>`/uploads/chat/chat-${String(i+1).repeat(8)}-1111-4111-8111-111111111111.ogg`);
+ await fs.mkdir(path.join(dir,'uploads/chat'),{recursive:true});
+ for(const url of urls) await fs.writeFile(path.join(dir,url.slice(1)),'OggS'+url);
+ let active=0,max=0,calls=0;
+ const fetcher:typeof fetch=async()=>{calls++;active++;max=Math.max(max,active);await new Promise(r=>setTimeout(r,15));active--;return Response.json({code:0,data:{text:'转写结果'}});};
+ try{
+  const results=await Promise.all(urls.map(url=>transcribeRecording(db,url,true,fetcher)));
+  assert.equal(calls,3);assert.equal(max,2);assert.equal(results.length,3);
+ }finally{if(previous===undefined)delete process.env.CLASSNODE_DATA_DIR;else process.env.CLASSNODE_DATA_DIR=previous;await fs.rm(dir,{recursive:true,force:true});}
+});
+
 test('speech recognition and synthesis default off until explicitly enabled', async () => {
  const {speechConfig} = await import('../services/coze-speech.js');
  for (const value of [null, '{}', '{"credentialId":"saved"}', 'invalid']) {

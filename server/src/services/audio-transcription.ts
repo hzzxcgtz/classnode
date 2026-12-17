@@ -13,6 +13,17 @@ export async function transcriptionConfig(db:PrismaClient){
  return {credentialId,enabled:raw.enabled===true};
 }
 const pending=new Map<string,Promise<{text:string;createdAt:string}>>();
+const waitingForSlot: Array<() => void> = [];
+let activeTranscriptions = 0;
+async function acquireTranscriptionSlot() {
+  if (activeTranscriptions < 2) { activeTranscriptions++; return; }
+  await new Promise<void>(resolve => waitingForSlot.push(() => { activeTranscriptions++; resolve(); }));
+}
+function releaseTranscriptionSlot() {
+  activeTranscriptions--;
+  const next = waitingForSlot.shift();
+  if (next) next();
+}
 export async function recognizeAudio(bytes:Buffer,token:string,fetcher:typeof fetch=fetch){
  const form=new FormData();form.append('file',new Blob([new Uint8Array(bytes)],{type:'audio/ogg'}),'recording.ogg');
  const response=await fetcher(`${COZE_API_BASE_URL}/v1/audio/transcriptions`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form,redirect:'error',signal:AbortSignal.timeout(90000)});
@@ -30,9 +41,12 @@ export async function transcribeRecording(db:PrismaClient,url:unknown,create:boo
  const saved=await db.setting.findUnique({where:{key}});if(saved)return JSON.parse(saved.value) as {text:string;createdAt:string};
  if(!create)return null;
  const config=await transcriptionConfig(db);if(!config.enabled)throw Error('录音转文字尚未开启。需要时，可以到“设置 → 语音设置 → 录音转文字”开启，开启后使用会消耗扣子积分。');
- const active=pending.get(key);if(active)return active;if(pending.size>=2)throw Error('正在转写其他录音，请稍后重试');
- const job=(async()=>{if(!config.credentialId)throw Error('请先在设置 → 语音设置 → 录音转文字中选择服务令牌');
- const token=await speechToken(db,config.credentialId);const text=await recognizeAudio(bytes,token,fetcher);const result={text,createdAt:new Date().toISOString()};
- await db.setting.upsert({where:{key},create:{key,value:JSON.stringify(result)},update:{value:JSON.stringify(result)}});return result;})();
+ const active=pending.get(key);if(active)return active;
+ if(!config.credentialId)throw Error('请先在设置 → 语音设置 → 录音转文字中选择服务令牌');
+ const job=(async()=>{await acquireTranscriptionSlot();
+ try {
+  const token=await speechToken(db,config.credentialId);const text=await recognizeAudio(bytes,token,fetcher);const result={text,createdAt:new Date().toISOString()};
+  await db.setting.upsert({where:{key},create:{key,value:JSON.stringify(result)},update:{value:JSON.stringify(result)}});return result;
+ } finally {releaseTranscriptionSlot();}})();
  pending.set(key,job);try{return await job;}finally{pending.delete(key);}
 }

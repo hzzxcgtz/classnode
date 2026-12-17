@@ -47,11 +47,12 @@ import { activeAnswer, moduleCountUnit, stateHasCells, tileBadgeText, tileShowsW
 import { useWorksheetBoard } from './use-worksheet-board';
 import { applyModuleState, DEFAULT_MODULE_STATE, isClassroomModuleKey, isClassroomModuleState, isModuleId, MODULE_KEY_BY_ID, MODULE_KEYS, MODULE_STATES, moduleStateOf, type ModuleId } from '@/lib/classroom-modules';
 import { cardInOnlineModule, onlineModuleDistribution, onlineTotal, resolveFocus, unplacedNote, type FocusModule } from './board-module-counts';
-import { COMPANION_MENU_ITEMS, HEADER_BUSY_KEYS, WORKSHEET_MENU_ITEMS, headerControlGroups, headerLayout, type HeaderControlId } from './header-controls';
+import { COMPANION_MENU_ITEMS, HEADER_BUSY_KEYS, WORKSHEET_MENU_ITEMS, headerControlGroups, headerLayout, worksheetMenuItems, type HeaderControlId } from './header-controls';
 // ★ 2026-09-30：逐题开放。`normalizeOpenQuestions` 收线缆上那份 id 清单（判据在那个文件里），
 // 浮层是这一屏的第三个「按学习单看全班」的工具。
 import { normalizeOpenQuestions } from '@/lib/worksheet-answer-mode';
 import { WorksheetReleasePanel } from './worksheet-release-panel';
+import { manualReleaseSheets } from './worksheet-release-model';
 import { classroomMaterialsInUse, effectiveGroupAgent, effectiveGroupWorksheet, effectiveGroupWebapp } from '@/lib/classroom-material';
 import { AgentNavigationIcon, ExploreSpaceNavigationIcon, WorksheetNavigationIcon } from '@/lib/navigation-icons';
 import type { AvatarSummary, ClassroomCardGroup, ClassroomCardMessage, ClassroomCardStudent, ClassroomDetail, ClassroomMessage, ClassroomModuleKey, ClassroomModuleSetting, ClassroomModuleState, StudentSummary, WorksheetMaterialSummary } from '@/lib/types';
@@ -384,18 +385,22 @@ function CompanionMenu({ onSelect, onClose }: {
  * `position: relative`（`worksheetMenuRef`），面板 `absolute; right: 0; top: 100% + 8`。
  * 这也是「点外面关」那条监听的锚点。
  */
-function WorksheetMenu({ onSelect, onClose }: {
+function WorksheetMenu({ onSelect, onClose, showRelease }: {
   onSelect: (id: (typeof WORKSHEET_MENU_ITEMS)[number]['id']) => void;
   onClose: () => void;
+  showRelease: boolean;
 }) {
   return (
     <div role="menu" aria-label="学习单" style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 80, width: 216, padding: 6, borderRadius: 12, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 16px 40px rgba(15,23,42,0.14)' }}>
-      {WORKSHEET_MENU_ITEMS.map((item) => (
-        <button key={item.id} type="button" role="menuitem" title={item.title}
-          onClick={() => { onClose(); onSelect(item.id); }}
-          style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: item.id === 'open' ? 6 : 0, padding: item.id === 'open' ? '12px 10px 8px' : '8px 10px', border: 0, borderTop: item.id === 'open' ? '1px solid #e2e8f0' : undefined, borderRadius: 8, background: 'transparent', color: '#334155', fontSize: "0.875rem", fontWeight: 600, cursor: 'pointer' }}>
-          {item.label}
-        </button>
+      {worksheetMenuItems(showRelease).map((item) => (
+        <Fragment key={item.id}>
+          {item.id === 'open' && <div role="separator" style={{ height: 1, margin: '6px 4px', background: '#e2e8f0' }} />}
+          <button type="button" role="menuitem" title={item.title}
+            onClick={() => { onClose(); onSelect(item.id); }}
+            style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, borderRadius: 8, background: 'transparent', color: '#334155', fontSize: "0.875rem", fontWeight: 600, cursor: 'pointer' }}>
+            {item.label}
+          </button>
+        </Fragment>
       ))}
     </div>
   );
@@ -1017,6 +1022,7 @@ function ClassroomBoardContent() {
     })),
     [wb.nodesByWorksheet, wb.board, wb.settingsByWorksheet],
   );
+  const hasManualRelease = useMemo(() => manualReleaseSheets(openOverlayWorksheets).length > 0, [openOverlayWorksheets]);
 
   const classroomStudentCount = groupCards
     ? groupCards.reduce((total, group) => total + (group.group?.id ? (groupMembersMap[group.group.id]?.length ?? 0) : 0), 0)
@@ -2733,6 +2739,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                           )}
                           {control.id === 'worksheet-menu' && showWorksheetMenu && (
                             <WorksheetMenu
+                              showRelease={hasManualRelease}
                               // 三个查看入口进入同一个工作区；矩阵负责总览，学生与题目负责详情。
                               // 「逐题开放」展开右侧手动开放面板。
                               // ⚠️ 三分支写成 `switch` 而不是 if/else 链：再加一项时 tsc 会**报错**
@@ -2741,7 +2748,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                                 if (item === 'overview') { openWorksheetWorkspace({ view: 'overview' }); return; }
                                 if (item === 'student') { openWorksheetWorkspace({ view: 'student' }); return; }
                                 if (item === 'question') { openWorksheetWorkspace({ view: 'question' }); return; }
-                                if (!openOverlayWorksheets.some(sheet => sheet.settings?.answerMode === 'manual')) { setToast({ msg: '请先将学习单的任务开放方式设为「教师控制开放」', type: 'error' }); return; }
+                                if (!hasManualRelease) { setToast({ msg: '请先将学习单的任务开放方式设为「教师控制开放」', type: 'error' }); return; }
                                 closeWorksheetLayer();
                                 setShowWorksheetOpen(true);
                               }}
@@ -3330,7 +3337,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                               onClick={() => openFullscreenImage(`${getApiBaseUrl()}${fu}`)}
                               style={{ maxWidth: 200, maxHeight: 150, borderRadius: 8, objectFit: 'cover', display: 'block', cursor: 'pointer' }} />
                           ) : /\.(ogg|mp3|wav|m4a|webm)(?:[?#]|$)/i.test(fu) ? (
-                            <VoiceAnswerPlayer transcriptionActions={false} compact review tone="blue" preload="metadata" src={worksheetAssetUrl(fu)} durationMs={0} title="学生语音" />
+                            <VoiceAnswerPlayer autoOpenTranscript transcriptionActions={false} compact review tone="blue" preload="metadata" src={worksheetAssetUrl(fu)} durationMs={0} title="学生语音" />
                           ) : (
                             <div style={{ padding: '6px 10px', background: '#f3f4f6', borderRadius: 6, fontSize: "0.75rem", display: 'flex', alignItems: 'center', gap: 4 }}>
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
@@ -3575,7 +3582,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                                 onClick={() => openFullscreenImage(`${getApiBaseUrl()}${fu}`)}
                                 style={{ maxWidth: '100%', maxHeight: 400, borderRadius: 12, objectFit: 'contain', display: 'block', cursor: 'pointer' }} />
                             ) : /\.(ogg|mp3|wav|m4a|webm)(?:[?#]|$)/i.test(fu) ? (
-                              <VoiceAnswerPlayer transcriptFontSize={conversationFontSize} transcriptionActions={false} compact review tone="blue" preload="metadata" src={worksheetAssetUrl(fu)} durationMs={0} title="学生语音" />
+                              <VoiceAnswerPlayer autoOpenTranscript transcriptFontSize={conversationFontSize} transcriptionActions={false} compact review tone="blue" preload="metadata" src={worksheetAssetUrl(fu)} durationMs={0} title="学生语音" />
                             ) : (
                               <div style={{ padding: '10px 16px', background: m.role === 'user' ? 'rgba(102,126,234,0.08)' : '#f1f5f9', borderRadius: 10, fontSize: "1rem", display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>

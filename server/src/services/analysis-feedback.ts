@@ -1,5 +1,11 @@
 import { STUDENT_FEEDBACK_STYLE } from './analysis-teaching-policy.js';
 import { extractAnalysisProtocol, analysisProtocolJson } from './analysis-protocol.js';
+import {
+  parseOpinionCloudGroups,
+  readOpinionCloudGroups,
+  type OpinionCloudCategory,
+  type OpinionCloudCategoryResult,
+} from './opinion-cloud.js';
 /** 独立于成绩的班级问题名单与逐生建议。只接受本次名单中的完整标签。 */
 export const FEEDBACK_START = '<classnode-feedback>';
 export const FEEDBACK_END = '</classnode-feedback>';
@@ -9,6 +15,9 @@ export interface AnalysisFeedback {
   students: Array<{ studentId: string; advice: string }>;
   missing: string[];
   wordCloud?: Array<{ phrase: string; studentIds: string[] }>;
+  /** 旧版“归类跟着全班分析”的结果，只作历史兼容读取；新归类写入提交快照。 */
+  opinionGroups?: OpinionCloudCategoryResult['groups'];
+  opinionUnclassified?: string[];
 }
 type Entry = { studentId: string; anonLabel: string };
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -72,7 +81,13 @@ export function feedbackInstruction(entries: readonly Entry[], includeStyle = tr
   ].join('\n');
 }
 
-export function parseAnalysisFeedback(raw: string, entries: readonly Entry[], includeWordCloud = false, wordCloudEvidence?: ReadonlySet<string>): { narrative: string; feedback: AnalysisFeedback } {
+export function parseAnalysisFeedback(
+  raw: string,
+  entries: readonly Entry[],
+  includeWordCloud = false,
+  wordCloudEvidence?: ReadonlySet<string>,
+  opinionCategories?: readonly OpinionCloudCategory[],
+): { narrative: string; feedback: AnalysisFeedback } {
   // 这一阶段仅提取反馈，评分留给同一条链路的评分解析器。
   const separated = extractAnalysisProtocol(raw, ['feedback', 'word-cloud']);
   const blocks = separated.blocks.filter(block => block.kind === 'feedback');
@@ -111,8 +126,16 @@ export function parseAnalysisFeedback(raw: string, entries: readonly Entry[], in
   if (wordCloud && !wordCloud.length && cloudBlocks.length === 1) {
     wordCloud.push(...readWordCloud(object(analysisProtocolJson(cloudBlocks[0].body)).wordCloud, resolveLabel));
   }
+  const opinionResults = opinionCategories?.length
+    ? parseOpinionCloudGroups(data.opinionGroups, opinionCategories, resolveLabel, wordCloudEvidence ?? new Set(entries.map(entry => entry.studentId)))
+    : undefined;
   const received = new Set(students.map(row => row.studentId));
-  return { narrative, feedback: { version: 1, groups, students, ...(wordCloud ? { wordCloud } : {}), missing: entries.filter(entry => !received.has(entry.studentId)).map(entry => entry.studentId) } };
+  return { narrative, feedback: {
+    version: 1, groups, students,
+    ...(wordCloud ? { wordCloud } : {}),
+    ...(opinionResults ? { opinionGroups: opinionResults.groups, opinionUnclassified: opinionResults.unclassified } : {}),
+    missing: entries.filter(entry => !received.has(entry.studentId)).map(entry => entry.studentId),
+  } };
 }
 
 /** 旧结果没有此字段则返回 null；读取时也按当前题目参与者范围核对。 */
@@ -137,7 +160,13 @@ export function readAnalysisFeedback(raw: unknown, studentIds: readonly string[]
   const wordCloud = Array.isArray(data.wordCloud)
     ? readWordCloud(data.wordCloud.map(value => ({ phrase: object(value).phrase, students: object(value).studentIds })), id => allowed.has(id) ? id : undefined)
     : undefined;
-  return { version: 1, groups, students, ...(wordCloud ? { wordCloud } : {}), missing: studentIds.filter(id => !received.has(id)) };
+  const opinionResults = readOpinionCloudGroups(data.opinionGroups, data.opinionUnclassified, allowed);
+  return {
+    version: 1, groups, students,
+    ...(wordCloud ? { wordCloud } : {}),
+    ...(opinionResults ? { opinionGroups: opinionResults.groups, opinionUnclassified: opinionResults.unclassified } : {}),
+    missing: studentIds.filter(id => !received.has(id)),
+  };
 }
 
 export function mergeAnalysisFeedback(old: AnalysisFeedback | null, next: AnalysisFeedback, studentIds: readonly string[], scoped: boolean): AnalysisFeedback {
@@ -145,5 +174,13 @@ export function mergeAnalysisFeedback(old: AnalysisFeedback | null, next: Analys
   for (const row of next.students) students.set(row.studentId, row);
   const rows = studentIds.flatMap(id => students.has(id) ? [students.get(id)!] : []);
   const wordCloud = scoped ? old?.wordCloud : next.wordCloud;
-  return { version: 1, groups: scoped ? old?.groups ?? [] : next.groups, students: rows, ...(wordCloud ? { wordCloud } : {}), missing: studentIds.filter(id => !students.has(id)) };
+  const opinionGroups = scoped ? old?.opinionGroups : next.opinionGroups;
+  const opinionUnclassified = scoped ? old?.opinionUnclassified : next.opinionUnclassified;
+  return {
+    version: 1, groups: scoped ? old?.groups ?? [] : next.groups, students: rows,
+    ...(wordCloud ? { wordCloud } : {}),
+    ...(opinionGroups ? { opinionGroups } : {}),
+    ...(opinionUnclassified ? { opinionUnclassified } : {}),
+    missing: studentIds.filter(id => !students.has(id)),
+  };
 }

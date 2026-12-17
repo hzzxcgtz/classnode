@@ -115,6 +115,23 @@ test('同一道题不会因为多张分值表各报一次而重复', () => {
   assert.equal(issues.length, 1);
 });
 
+test('观点云分类没填完整会成为 blocking，补完整后不再报', () => {
+  const partial = question('q1', {}, { opinionCloudMode: 'categories', opinionCloudCategories: [
+    { id: 'c1', name: '', criteria: '' }, { id: 'c2', name: '安静类', criteria: '提到阅读和手工' },
+  ] });
+  const blocking = collect({ nodes: [partial] }).filter(issue => issue.field === 'opinion-cloud');
+  assert.equal(blocking.length, 1);
+  assert.equal(blocking[0].severity, 'blocking');
+  assert.equal(blocking[0].questionId, 'q1');
+  assert.match(blocking[0].message, /名称不能为空/);
+
+  const complete = question('q1', {}, { opinionCloudMode: 'categories', opinionCloudCategories: [
+    { id: 'c1', name: '运动类', criteria: '提到跑步和跳绳' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读和手工' },
+  ] });
+  assert.equal(collect({ nodes: [complete] }).filter(issue => issue.field === 'opinion-cloud').length, 0);
+});
+
 test('firstBlockingIssue 只挑 blocking，且保持文档顺序', () => {
   const issues = collect({ title: '', settings: {}, nodes: [question('q1', { prompt: '' })] });
   assert.equal(firstBlockingIssue(issues)?.field, 'title');

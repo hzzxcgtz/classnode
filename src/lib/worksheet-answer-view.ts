@@ -96,7 +96,13 @@ export interface MatchLinkView {
 /** 归类里落在某个框中的一条。 */
 export interface CategorizeItemView {
   text: string;
+  imageUrl?: string;
   ok: boolean;
+}
+
+export interface CategorizeLooseItemView {
+  text: string;
+  imageUrl?: string;
 }
 
 export type AnswerView =
@@ -123,11 +129,14 @@ export type AnswerView =
     }
   | { kind: 'order'; student: string[]; correct: string[] }
   | { kind: 'match'; left: WorksheetEntry[]; right: WorksheetEntry[]; links: MatchLinkView[]; /** 正确答案里、学生没连的那几对。 */ missed: Array<{ leftId: string; rightId: string }> }
-  | { kind: 'categorize'; zones: Array<{ id: string; label: string; items: CategorizeItemView[] }>; /** 没归到任何框里的条目。 */ loose: string[] };
+  | { kind: 'categorize'; zones: Array<{ id: string; label: string; items: CategorizeItemView[] }>; /** 没归到任何框里的条目。 */ loose: CategorizeLooseItemView[] };
 
-/** 条目按 id 取文本；查不到就**退回 id 本身**（与抽屉其余各处同一条纪律）。 */
+/** 条目按 id 取文本；图片条目没有文字时用它在题目里的序号作人话标签，真查不到才退回 id。 */
 function textOf(entries: readonly WorksheetEntry[], id: string): string {
-  return entries.filter((entry) => entry.id === id)[0]?.text || id;
+  const index = entries.findIndex((entry) => entry.id === id);
+  const entry = entries[index];
+  if (!entry) return id;
+  return entry.text || (entry.imageUrl ? `图形 ${index + 1}` : id);
 }
 
 /** 读一串字符串（容错到底：非数组 / 非字符串元素一律丢掉）。 */
@@ -366,14 +375,18 @@ export function answerView(node: WorksheetQuestionNode, value: unknown): AnswerV
     const placement = readPlacement(node);
     const zoneIds = new Set(zones.map((zone) => zone.id));
     const placed: string[] = [];
-    const views = zones.map((zone) => ({
+    const views = zones.map((zone, zoneIndex) => ({
       id: zone.id,
-      label: zone.text || zone.id,
+      label: zone.text || `分类框 ${zoneIndex + 1}`,
       items: items
         .filter((item) => draft.assignment[item.id] === zone.id)
         .map((item) => {
           placed.push(item.id);
-          return { text: textOf(items, item.id), ok: placement[item.id] === zone.id };
+          return {
+            text: textOf(items, item.id),
+            ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+            ok: placement[item.id] === zone.id,
+          };
         }),
     }));
     return {
@@ -384,7 +397,10 @@ export function answerView(node: WorksheetQuestionNode, value: unknown): AnswerV
       // （与 `formatAnswer` 的归类那一支同一条纪律）。走到这里说明至少归了一条。
       loose: items
         .filter((item) => !placed.includes(item.id) || !zoneIds.has(draft.assignment[item.id] ?? ''))
-        .map((item) => textOf(items, item.id)),
+        .map((item) => ({
+          text: textOf(items, item.id),
+          ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+        })),
     };
   }
 

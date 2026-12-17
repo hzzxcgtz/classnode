@@ -58,20 +58,20 @@ function Empty() {
   return <span style={{ fontSize: '0.813rem', color: FAINT }}>未作答</span>;
 }
 
-export function AnswerViewBody({ node, value, transcription = true, transcriptionActions = true, neutral = false }: { node: WorksheetQuestionNode; value: unknown; transcription?: boolean; transcriptionActions?: boolean; neutral?: boolean }) {
+export function AnswerViewBody({ node, value, transcription = true, transcriptionActions = true, autoOpenTranscript = true, neutral = false }: { node: WorksheetQuestionNode; value: unknown; transcription?: boolean; transcriptionActions?: boolean; autoOpenTranscript?: boolean; neutral?: boolean }) {
   // ⚠️ **必须 memo**：`answerView` 每次调用都返回一个新对象，而下面有些渲染分支
   // 用它做 `useMemo`/依赖。不 memo 的话每次父组件重渲染都会产生一份新的呈现模型。
   const view = useMemo(() => answerView(node, value), [node, value]);
-  return <>{renderView(node, view, transcription, transcriptionActions, neutral)}</>;
+  return <>{renderView(node, view, transcription, transcriptionActions, autoOpenTranscript, neutral)}</>;
 }
 
-function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription: boolean, transcriptionActions: boolean, neutral: boolean) {
+function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription: boolean, transcriptionActions: boolean, autoOpenTranscript: boolean, neutral: boolean) {
   switch (view.kind) {
     case 'image-canvas':
       return <div style={{ display: 'grid', gap: 12 }}>
         {view.regions.map(region => <section key={region.id}>
           <strong>{region.label}</strong>
-          {renderView(node, region.view, transcription, transcriptionActions, neutral)}
+          {renderView(node, region.view, transcription, transcriptionActions, autoOpenTranscript, neutral)}
         </section>)}
       </div>;
     case 'none':
@@ -89,7 +89,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
 
     case 'audio':
       return <>
-        <VoiceAnswerPlayer review transcription={transcription} transcriptionActions={transcriptionActions}
+        <VoiceAnswerPlayer review transcription={transcription} transcriptionActions={transcriptionActions} autoOpenTranscript={autoOpenTranscript}
           src={worksheetAssetUrl(view.url)} durationMs={view.durationMs} title={view.deskRating ? '同桌录音' : '语音作答'} />
         {view.deskRating && <p>本作答学生评价同桌 · {view.deskRating.stars} / {view.deskRating.maxStars} 星</p>}
       </>;
@@ -151,7 +151,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
                   </span>
                 )}
               </div>
-              {blank.audio ? <VoiceAnswerPlayer review transcription={transcription} transcriptionActions={transcriptionActions} src={worksheetAssetUrl(blank.audio.url)} durationMs={blank.audio.durationMs} title={blank.label}/> : blank.text.trim()
+              {blank.audio ? <VoiceAnswerPlayer review transcription={transcription} transcriptionActions={transcriptionActions} autoOpenTranscript={autoOpenTranscript} src={worksheetAssetUrl(blank.audio.url)} durationMs={blank.audio.durationMs} title={blank.label}/> : blank.text.trim()
                 ? <div style={answerBox}>{blank.text}</div>
                 : <span style={{ fontSize: '0.813rem', color: FAINT }}>（这一空留空了）</span>}
             </div>
@@ -166,7 +166,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
                 table={(node.data as Record<string, unknown> | undefined)?.table}
                 blanks={{
                   values: view.texts,
-                  renderOf: index => view.blanks[index]?.audio ? <VoiceAnswerPlayer review transcription={transcription} transcriptionActions={transcriptionActions} src={worksheetAssetUrl(view.blanks[index].audio!.url)} durationMs={view.blanks[index].audio!.durationMs} title={view.blanks[index].label}/> : undefined,
+                  renderOf: index => view.blanks[index]?.audio ? <VoiceAnswerPlayer review transcription={transcription} transcriptionActions={transcriptionActions} autoOpenTranscript={autoOpenTranscript} src={worksheetAssetUrl(view.blanks[index].audio!.url)} durationMs={view.blanks[index].audio!.durationMs} title={view.blanks[index].label}/> : undefined,
                   base: view.tableBase,
                   onChange: () => {},
                   disabled: true,
@@ -291,8 +291,11 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
                       // 「学生放对了没有」，两回事）。
                       // ⚠️ 这条注释只能用 `//`：这里是箭头函数的**表达式体**，
                       // `{/* … */}` 是 JSX **子元素**位置的语法，放这儿是语法错。
-                      <span key={index} style={chip(neutral ? '#547a9e' : item.ok ? OK : BAD)}>
-                        <PromptText text={item.text} placeholder="" />
+                      <span key={index} style={{
+                        ...chip(neutral ? '#547a9e' : item.ok ? OK : BAD),
+                        ...(item.imageUrl ? { flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', padding: 3 } : null),
+                      }}>
+                        <CategorizeItemContent item={item} />
                       </span>
                     ))}
                   </div>
@@ -303,9 +306,19 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
               （`answerView` 的 `isDraftEmpty`），所以走到这里说明至少归了一条 ——
               这一行说的是「剩下这些他留在了外面」，而不是「他什么都没做」。 */}
           {view.loose.length > 0 && (
-            <div style={{ fontSize: '0.75rem', color: WARN }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, fontSize: '0.75rem', color: WARN }}>
               {/* ★ 2026-09-30：`loose` 是**教师的条目原文**里没被归进任何框的那些。 */}
-              未归类：<PromptText text={view.loose.join('、')} placeholder="" />
+              <span>未归类：</span>
+              {view.loose.map((item, index) => (
+                <span key={index} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  {item.imageUrl
+                    ? <span style={{ display: 'inline-flex', padding: 2, border: '1px solid #e2e8f0', borderRadius: 4, background: '#fff' }}>
+                      <CategorizeItemContent item={item} />
+                    </span>
+                    : <CategorizeItemContent item={item} />}
+                  {index < view.loose.length - 1 && <span aria-hidden="true">、</span>}
+                </span>
+              ))}
             </div>
           )}
         </div>
@@ -343,6 +356,18 @@ const rowBox: React.CSSProperties = {
   fontSize: '0.75rem', lineHeight: 1.25, color: '#0f172a',
   border: '1px solid #e2e8f0', borderRadius: 6, padding: '4px 7px',
 };
+
+/** 分类题图片条目：直接看缩略图，文字条目继续按教师原文渲染公式。 */
+function CategorizeItemContent({ item }: { item: { text: string; imageUrl?: string } }) {
+  return item.imageUrl
+    ? <img
+      src={worksheetAssetUrl(item.imageUrl)}
+      alt={item.text}
+      title={item.text}
+      style={{ display: 'block', width: 22, height: 22, objectFit: 'contain', borderRadius: 2, background: '#fff' }}
+    />
+    : <PromptText text={item.text} placeholder="" />;
+}
 
 /** 条目文字查不到就退回 id（与呈现层同一条纪律：不显示空白）。 */
 function textOrId(text: string | undefined, id: string): string {

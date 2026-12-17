@@ -659,6 +659,11 @@ export const api = {
   getWorksheetAnalysis: (classroomId: string, worksheetId: string, questionId: string) =>
     request<WorksheetAnalysisPayload>(
       `/api/worksheets/${worksheetId}/analysis/${questionId}?classroomId=${encodeURIComponent(classroomId)}`),
+  /** 把当前分类版本下尚未成功的逐生归类重新排队；不触碰全班文字分析。 */
+  retryOpinionCloudClassifications: (classroomId: string, worksheetId: string, questionId: string) =>
+    request<{ started: number }>(
+      `/api/worksheets/${worksheetId}/opinion-cloud/${questionId}/retry?classroomId=${encodeURIComponent(classroomId)}`,
+      { method: 'POST', body: '{}' }),
   /**
    * ★ M7b：AI 外发请求（把本次参与分析的作业发给第三方 AI）。
    * 界面静默调用，但必须先经过 `computeWorksheetAnalysis` 返回的 `canSend` 能力闸门。

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolveLocalPath } from './ai-proxy.js';
 import { extractAnalysisProtocol } from './analysis-protocol.js';
 import { feedbackInstruction, parseAnalysisFeedback } from './analysis-feedback.js';
-import { classReportGuide, normalizeNarrative, previousReviewFacts, referenceReviewFacts } from './analysis-agent.js';
+import { AUDIO_TRANSCRIPT_NOTE, classReportGuide, normalizeNarrative, previousReviewFacts, referenceReviewFacts } from './analysis-agent.js';
 import { STUDENT_FEEDBACK_STYLE } from './analysis-teaching-policy.js';
 import { evaluationImages, evaluationRequirements, hasEvaluation } from './worksheet-evaluation.js';
 import { CANVAS_STAR_LABEL, canvasAnswerMode, canvasAnswerWidgets, canvasMatchText, canvasStarText, canvasResponseKey, readCanvasAnswers, readCanvasMatch, readCanvasStarRating, readImageCanvas } from './worksheet-image-canvas.js';
@@ -10,6 +10,7 @@ import { answerSlotCount, explicitFillGrading, fillBlankMatches, fillTextForAnal
 import { layoutSheets, selectAnalyzeEntries, type AnalyzeEntry, type LinkedReviewContext, type PreviousReviewContext, type SheetKnobs } from './analysis-payload.js';
 import { renderSheets } from './analysis-render.js';
 import { classBatchMedia, collectAnalysisBatches, splitClassBatches, type ScheduleAnalysisBatch } from './analysis-batches.js';
+import { applyAudioTranscripts } from './analysis-transcripts.js';
 
 export interface AnalysisSection {
   id: string;
@@ -105,10 +106,11 @@ type SectionAnalysisInput = {
   referenceReviews?: LinkedReviewContext[];
   onSectionComplete?: (report: SectionReport, index: number) => Promise<void>;
   scheduleBatch?: ScheduleAnalysisBatch;
+  transcriptByUrl?: ReadonlyMap<string, string>;
 };
 
 export async function analyzeAnswerSections(input: SectionAnalysisInput, individual = false) {
-  const { node, sections, entries, labels, context, prompt, knobs, signal, send, onSectionComplete, scheduleBatch, previousReview, referenceReviews } = input;
+  const { node, sections, entries, labels, context, prompt, knobs, signal, send, onSectionComplete, scheduleBatch, previousReview, referenceReviews, transcriptByUrl } = input;
   const canvas = node.type === 'image-canvas' ? readImageCanvas(node.data.imageCanvas) : null;
   const canvasClassReport = node.type === 'image-canvas' && !individual;
   const background = canvas ? [await loadImage(canvas.url)] : [];
@@ -117,9 +119,9 @@ export async function analyzeAnswerSections(input: SectionAnalysisInput, individ
     const students = entries.map(entry => ({
       studentId: entry.studentId, ...sectionValue(node, entry.sectionValue, section, index), feedback: null as string | null,
     }));
-    const formatted = selectAnalyzeEntries(students.filter(row => row.value != null).map(row => ({
+    const formatted = applyAudioTranscripts(selectAnalyzeEntries(students.filter(row => row.value != null).map(row => ({
       participantId: row.studentId, questionId: node.id, status: 'submitted', value: row.value,
-    })), students.map(row => ({ participantId: row.studentId, name: '', labelNo: null })), node.id);
+    })), students.map(row => ({ participantId: row.studentId, name: '', labelNo: null })), node.id), transcriptByUrl ?? new Map());
     const readable = formatted.filter(entry => entry.kind !== 'unknown');
     if (individual && readable.length !== 1) throw new Error(`${section.title}的作答暂时无法读取，请联系老师。`);
     const returnPersonalFeedback = section.mode === 'ai' && !canvasClassReport;
@@ -149,7 +151,7 @@ export async function analyzeAnswerSections(input: SectionAnalysisInput, individ
       })();
       const rows = batch.map(entry => {
         const correct = students.find(row => row.studentId === entry.studentId)?.correct;
-        return { student: labels.get(entry.studentId), text: scheduleBatch ? entry.text : entry.text?.slice(0, 2000), medium: entry.kind,
+        return { student: labels.get(entry.studentId), text: scheduleBatch ? entry.text : entry.text?.slice(0, 2000), medium: entry.transcribedAudio ? '语音转写' : entry.kind,
           ...(section.mode === 'answer' ? { result: correct === null ? '未判分' : correct ? '正确' : '待订正' } : {}) };
       });
       const result = await batchSend([
@@ -169,6 +171,7 @@ export async function analyzeAnswerSections(input: SectionAnalysisInput, individ
         canvasClassReport ? CANVAS_CLASS_REPORT : individual ? '' : '保留典型作答的具体细节、原文或转述、对应的完整学生标签及证据局限，供整题总结使用。',
         ...media.notes,
         media.audio.length ? `录音附件按顺序对应：${media.audio.map(clip => clip.label).join('、')}` : '',
+        readable.some(entry => entry.transcribedAudio) ? AUDIO_TRANSCRIPT_NOTE : '',
         JSON.stringify(rows),
         returnPersonalFeedback ? `正文后追加 <classnode-feedback>{"students":[{"student":"完整学生标签","advice":"${individual ? '本区的具体改进建议' : '本区表现与建议'}"}]}</classnode-feedback>。每人仅一条，逐字使用名单标签。` : '',
       ].filter(Boolean).join('\n\n'), [...background, ...rubricImages, ...media.images], media.audio);

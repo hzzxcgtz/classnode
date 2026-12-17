@@ -28,11 +28,13 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import express from 'express';
 import sharp from 'sharp';
 import { worksheetRoutes } from '../routes/worksheets.js';
+import { createStudentToken } from '../middleware/student-auth.js';
 import { resolveLocalPath, type proxyAnalysisRequest } from '../services/ai-proxy.js';
 import { encrypt } from '../services/crypto.js';
 // ★ 2026-10-07：下面那条「本地有结论的行不许被 AI 盖掉」要**自己证明前置条件**
 //（本地判分对那道题真的有结论）—— 否则用例是空的。
 import { grade, type QuestionNode } from '../services/worksheet-questions.js';
+import { TRANSCRIPTION_CONFIG, transcribeRecording } from '../services/audio-transcription.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PRISMA_BIN = path.resolve(HERE, '../../node_modules/prisma/build/index.js');
@@ -90,11 +92,12 @@ async function startFakeCoze(answer: string): Promise<{ base: string; close: () 
   return { base: `http://127.0.0.1:${port}`, close: () => server.close(), hits, messages, setAnswer: (next: string) => { current = next; } };
 }
 
-async function withServer(prisma: PrismaClient, analysisProxy?: typeof proxyAnalysisRequest) {
+async function withServer(prisma: PrismaClient, analysisProxy?: typeof proxyAnalysisRequest, transcriptionFetch?: typeof fetch) {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
   app.set('prisma', prisma);
   if (analysisProxy) app.set('analysisProxy', analysisProxy);
+  if (transcriptionFetch) app.set('transcriptionFetch', transcriptionFetch);
   app.use('/api/worksheets', worksheetRoutes);
   app.use('/api/system', systemRoutes);
   const server = createServer(app);
@@ -256,6 +259,531 @@ test('表达题从手写和照片作答生成观点云，切换输入方式后�
   const run = await generateAndRun(srv, worksheet.id, classroom.id);
   assert.equal(run.status, 200, await run.clone().text());
   assert.equal((await run.json()).feedback.wordCloud, undefined);
+});
+
+test('分类模式的全班分析不再生成观点云；改分类不改写全班报告依据，逐生汇总仍为待归类', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const categories = [
+    { id: 'c1', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+    { id: 'c3', name: '艺术类', criteria: '提到绘画、音乐、手工创作' },
+  ];
+  const node = {
+    id: 'q3', type: 'short-answer', prompt: '说说你喜欢的课间活动', inputMode: 'keyboard',
+    data: { opinionCloudMode: 'categories', opinionCloudCategories: categories }, children: [],
+  };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node,
+    roster: TWO_STUDENTS.concat([{ name: '王五', studentNo: '3' }]) });
+  await Promise.all(participants.map((participantId, index) => prisma.worksheetAnswer.updateMany({
+    where: { questionId: 'q3', response: { participantId } },
+    data: { value: { format: 'text/v1', text: ['我喜欢跑步和跳绳', '我喜欢看课外书', '我喜欢画漫画'][index] } },
+  })));
+  const messages: string[] = [];
+  const srv = await withServer(prisma, async (_agent, message) => {
+    messages.push(message);
+    return { success: true, content: '### 核心结论\n这份全班报告只写教学观察。' };
+  });
+  t.after(() => srv.close());
+  const run = await generateAndRun(srv, worksheet.id, classroom.id);
+  assert.equal(run.status, 200, await run.clone().text());
+  const body = await run.json();
+  assert.doesNotMatch(messages[0], /opinionGroups|运动类|wordCloud/);
+  assert.equal(body.feedback?.wordCloud, undefined, '分类模式不能同时返回自由提炼的词云');
+  assert.equal(body.feedback?.opinionGroups, undefined);
+
+  const fresh = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as { stale?: boolean; opinionCloud?: { submitted?: number; pending?: string[] } };
+  assert.equal(fresh.stale, false);
+  assert.equal(fresh.opinionCloud?.submitted, 3);
+  assert.deepEqual([...(fresh.opinionCloud?.pending ?? [])].sort(), [...participants].sort());
+  const stored = await prisma.worksheet.findUniqueOrThrow({ where: { id: worksheet.id } });
+  const content = stored.content as { schemaVersion: number; nodes: Array<Record<string, unknown>> };
+  await prisma.worksheet.update({ where: { id: worksheet.id }, data: { content: {
+    ...content, nodes: content.nodes.map(item => item.id === 'q3' ? {
+      ...item, data: { ...(item.data as Record<string, unknown>), opinionCloudCategories: [
+        { ...categories[0], name: '身体活动类' }, categories[1], categories[2],
+      ] },
+    } : item),
+  } as Prisma.InputJsonValue } });
+  const afterRename = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as { stale?: boolean };
+  assert.equal(afterRename.stale, false, '逐生归类与全班报告解耦，改分类不重写报告');
+});
+
+test('教师预设分类：提交即异步归类、失败可重试；重提交与改分类都按版本重新归类', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const categories = [
+    { id: 'c1', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+    { id: 'c3', name: '艺术类', criteria: '提到绘画、音乐、手工创作' },
+  ];
+  const node = {
+    id: 'q3', type: 'short-answer', prompt: '说说你喜欢的课间活动', inputMode: 'keyboard',
+    data: { opinionCloudMode: 'categories', opinionCloudCategories: categories }, children: [],
+  };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node,
+    withAnswer: false, roster: TWO_STUDENTS.concat([{ name: '王五', studentNo: '3' }]) });
+  await prisma.worksheet.update({ where: { id: worksheet.id },
+    data: { settings: { analysisAgentId: agent.id, allowResubmit: true } } });
+  const tokens = participants.map(participantId => createStudentToken(classroom.id, participantId));
+  let failWang = true;
+  const messages: string[] = [];
+  const srv = await withServer(prisma, async (_agent, message, images, _signal, audio) => {
+    messages.push(message);
+    assert.deepEqual(images, []);
+    assert.deepEqual(audio, []);
+    if (message.includes('王五#3') && failWang) return { success: false, error: '模拟归类失败' };
+    const chosen = message.includes('安静地看课外书') || message.includes('我喜欢看课外书')
+      ? 1 : message.includes('我喜欢画漫画') ? 2 : 0;
+    const label = message.match(/张伟#7|李四#12|王五#3/g)?.at(-1);
+    assert.ok(label);
+    return { success: true, content: '<classnode-feedback>' + JSON.stringify({
+      groups: [], students: [],
+      opinionGroups: categories.map((_, index) => ({ categoryId: `C${index + 1}`, students: index === chosen ? [label] : [] })),
+      opinionUnclassified: [],
+    }) + '</classnode-feedback>' };
+  });
+  t.after(() => srv.close());
+  const auth = (index: number) => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[index]}` });
+  const submit = async (index: number, text: string, requestId: string) => {
+    let response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers`, {
+      method: 'PUT', headers: auth(index), body: JSON.stringify({ questionId: 'q3', value: { format: 'text/v1', text } }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/submit`, {
+      method: 'POST', headers: auth(index), body: JSON.stringify({ questionId: 'q3', requestId }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+  };
+  const latest = (index: number) => prisma.worksheetAnswerReview.findFirst({
+    where: { source: 'student', answer: { response: { participantId: participants[index] } } },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, opinionClassification: true },
+  });
+  const readTask = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
+    ? value as { status?: string; categoryId?: string | null; categoryVersion?: string } : undefined;
+  const waitTask = async (index: number, predicate: (task: ReturnType<typeof readTask>) => boolean) => {
+    for (let attempt = 0; attempt < 300; attempt++) {
+      const task = readTask((await latest(index))?.opinionClassification);
+      if (predicate(task)) return task!;
+      await delay(10);
+    }
+    assert.fail(`等待第 ${index + 1} 位学生的观点云归类超时`);
+  };
+  await submit(0, '我喜欢跑步和跳绳', 'opinion-classify-a');
+  await submit(1, '我喜欢看课外书', 'opinion-classify-b');
+  await submit(2, '我喜欢画漫画', 'opinion-classify-c');
+  const first = await Promise.all([0, 1, 2].map(index => waitTask(index, task => task?.status === 'succeeded' || task?.status === 'failed')));
+  assert.deepEqual(first.map(task => task?.status), ['succeeded', 'succeeded', 'failed']);
+  assert.deepEqual(first.slice(0, 2).map(task => task?.categoryId), ['c1', 'c2']);
+  assert.equal(first[2]?.status, 'failed');
+  assert.ok(messages.some(message => /opinionGroups/.test(message) && /运动类/.test(message)));
+  assert.equal(messages.length, 3, '每一次提交触发一次归类，不经过老师发全班分析');
+
+  const studentHistory = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/reviews`, { headers: auth(0) });
+  assert.equal(studentHistory.status, 200);
+  assert.doesNotMatch(await studentHistory.text(), /opinionClassification/);
+
+  const firstSnapshot = await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' });
+  assert.equal(firstSnapshot.status, 200);
+  const summary = await firstSnapshot.json() as { opinionCloud?: { submitted: number; groups: Array<{ categoryId: string; studentIds: string[] }>; unclassified: string[]; failed: string[]; pending: string[] } };
+  assert.equal(summary.opinionCloud?.submitted, 3);
+  assert.deepEqual(summary.opinionCloud?.groups.map(group => [...group.studentIds].sort()), [[participants[0]], [participants[1]], []]);
+  assert.deepEqual(summary.opinionCloud?.failed, [participants[2]]);
+  assert.deepEqual(summary.opinionCloud?.pending, []);
+  assert.deepEqual(summary.opinionCloud?.unclassified, []);
+
+  failWang = false;
+  const retried = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/opinion-cloud/q3/retry?classroomId=${classroom.id}`, { method: 'POST' });
+  assert.equal(retried.status, 200, await retried.clone().text());
+  assert.equal((await retried.json() as { started: number }).started, 1);
+  const repaired = await waitTask(2, task => task?.status === 'succeeded');
+  assert.equal(repaired.categoryId, 'c3');
+
+  await submit(0, '我想安静地看课外书', 'opinion-classify-a2');
+  const moved = await waitTask(0, task => task?.status === 'succeeded' && task.categoryId === 'c2');
+  assert.equal(moved.categoryId, 'c2');
+  const afterRetry = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as {
+    opinionCloud?: { groups: Array<{ categoryId: string; studentIds: string[] }> } };
+  assert.deepEqual(afterRetry.opinionCloud?.groups.map(group => [...group.studentIds].sort()), [[], [participants[0], participants[1]].sort(), [participants[2]]]);
+
+  const oldVersion = moved.categoryVersion!;
+  const original = await prisma.worksheet.findUniqueOrThrow({ where: { id: worksheet.id } });
+  const content = original.content as { schemaVersion: number; nodes: Array<Record<string, unknown>> };
+  await prisma.worksheet.update({ where: { id: worksheet.id }, data: { content: {
+    ...content, nodes: content.nodes.map(item => item.id === 'q3' ? {
+      ...item, data: { ...(item.data as Record<string, unknown>), opinionCloudCategories: [
+        { ...categories[0], name: '身体活动类' }, categories[1], categories[2],
+      ] },
+    } : item),
+  } as Prisma.InputJsonValue } });
+  const staleSnapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as { opinionCloud?: { version?: string } };
+  assert.ok(staleSnapshot.opinionCloud);
+  assert.notEqual(staleSnapshot.opinionCloud.version, oldVersion, '分类修改后看板必须换到新版本口径');
+  const newVersion = await waitTask(0, task => task?.status === 'succeeded' && task.categoryVersion !== oldVersion);
+  await Promise.all([1, 2].map(index => waitTask(index, task => task?.status === 'succeeded' && task.categoryVersion === newVersion.categoryVersion)));
+  const fresh = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as {
+    opinionCloud?: { groups: Array<{ categoryId: string; name: string; studentIds: string[] }> } };
+  assert.equal(fresh.opinionCloud?.groups[0].name, '身体活动类');
+  assert.deepEqual(fresh.opinionCloud?.groups.map(group => [...group.studentIds].sort()), [[], [participants[0], participants[1]].sort(), [participants[2]]]);
+});
+
+test('语音作答提交后也立即异步归类：原始录音直接随归类请求发送，不需要先发全班分析', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const audioUrl = '/uploads/chat/chat-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.ogg';
+  const categories = [
+    { id: 'c1', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+  ];
+  const node = {
+    id: 'q3', type: 'short-answer', prompt: '用声音说说你喜欢的课间活动', inputMode: 'audio',
+    data: { opinionCloudMode: 'categories', opinionCloudCategories: categories }, children: [],
+  };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node, withAnswer: false });
+  const messages: string[] = [];
+  const srv = await withServer(prisma, async (_agent, message, images, _signal, audio) => {
+    messages.push(message);
+    assert.deepEqual(images, []);
+    assert.match(message, /随附 1 段学生作答音频/);
+    assert.deepEqual(audio, [{ url: audioUrl, label: ZHANG }]);
+    return { success: true, content: '<classnode-feedback>' + JSON.stringify({
+      groups: [], students: [],
+      opinionGroups: [
+        { categoryId: 'C1', students: [ZHANG] },
+        { categoryId: 'C2', students: [] },
+      ],
+      opinionUnclassified: [],
+    }) + '</classnode-feedback>' };
+  });
+  t.after(() => srv.close());
+  const token = createStudentToken(classroom.id, participants[0]);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  let response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers`, {
+    method: 'PUT', headers,
+    body: JSON.stringify({ questionId: 'q3', value: { format: 'audio/v1', url: audioUrl, durationMs: 3400 } }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/submit`, {
+    method: 'POST', headers, body: JSON.stringify({ questionId: 'q3', requestId: 'opinion-classify-audio' }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  let categoryId: string | undefined;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const review = await prisma.worksheetAnswerReview.findFirst({
+      where: { source: 'student', answer: { response: { participantId: participants[0] } } },
+      orderBy: { createdAt: 'desc' }, select: { opinionClassification: true },
+    });
+    const task = review?.opinionClassification as { status?: string; categoryId?: string } | null;
+    if (task?.status === 'succeeded') { categoryId = task.categoryId; break; }
+    await delay(10);
+  }
+  assert.equal(categoryId, 'c1');
+  assert.equal(messages.length, 1);
+  const snapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' })).json() as {
+    opinionCloud?: { groups: Array<{ categoryId: string; studentIds: string[] }> };
+  };
+  assert.deepEqual(snapshot.opinionCloud?.groups.map(group => group.studentIds), [[participants[0]], []]);
+});
+
+test('语音提交后自动转写：观点云归类只用转写文字，不再把原音发给智能体', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const audioUrl = '/uploads/chat/chat-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.ogg';
+  fs.mkdirSync(path.join(dir, 'uploads/chat'), { recursive: true });
+  fs.writeFileSync(path.join(dir, audioUrl.slice(1)), 'OggS' + 'x'.repeat(40));
+  const credential = await prisma.platformToken.create({ data: { platform: 'coze', label: '转写测试', token: 'test-token' } });
+  await prisma.setting.upsert({
+    where: { key: TRANSCRIPTION_CONFIG },
+    create: { key: TRANSCRIPTION_CONFIG, value: JSON.stringify({ credentialId: credential.id, enabled: true }) },
+    update: { value: JSON.stringify({ credentialId: credential.id, enabled: true }) },
+  });
+  let transcriptionCalls = 0;
+  const transcriptionFetch = (async () => {
+    transcriptionCalls++;
+    return Response.json({ code: 0, data: { text: '我喜欢下棋，也喜欢安静地阅读。' } });
+  }) as typeof fetch;
+  const categories = [
+    { id: 'c1', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+    { id: 'c2', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+  ];
+  const node = {
+    id: 'q3', type: 'short-answer', prompt: '用声音说说你喜欢的课间活动', inputMode: 'audio',
+    data: { opinionCloudMode: 'categories', opinionCloudCategories: categories }, children: [],
+  };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node, withAnswer: false });
+  let analyzeCalls = 0;
+  const srv = await withServer(prisma, async (_agent, message, images, _signal, audio) => {
+    analyzeCalls++;
+    assert.deepEqual(images, []);
+    assert.deepEqual(audio, [], '已有转写时不能再发送原音');
+    assert.match(message, /学生语音转写/);
+    assert.match(message, /我喜欢下棋/);
+    assert.doesNotMatch(message, /随附 1 段学生作答音频/);
+    assert.match(message, /语音转写.*同音字/);
+    return { success: true, content: '<classnode-feedback>' + JSON.stringify({ categoryId: 'C1' }) + '</classnode-feedback>' };
+  }, transcriptionFetch);
+  t.after(() => srv.close());
+  const token = createStudentToken(classroom.id, participants[0]);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  let response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers`, {
+    method: 'PUT', headers,
+    body: JSON.stringify({ questionId: 'q3', value: { format: 'audio/v1', url: audioUrl, durationMs: 3400 } }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/submit`, {
+    method: 'POST', headers, body: JSON.stringify({ questionId: 'q3', requestId: 'opinion-classify-audio-transcript' }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  let categoryId: string | undefined;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const review = await prisma.worksheetAnswerReview.findFirst({
+      where: { source: 'student', answer: { response: { participantId: participants[0] } } },
+      orderBy: { createdAt: 'desc' }, select: { opinionClassification: true },
+    });
+    const task = review?.opinionClassification as { status?: string; categoryId?: string; error?: string } | null;
+    if (task?.status === 'succeeded') { categoryId = task.categoryId; break; }
+    if (task?.status === 'failed') assert.fail(task.error);
+    await delay(10);
+  }
+  assert.equal(categoryId, 'c1');
+  assert.equal(analyzeCalls, 1);
+  assert.equal(transcriptionCalls, 1, '同一段录音只转写一次，自动转写与归类共用缓存');
+  const cached = await transcribeRecording(prisma, audioUrl, false, transcriptionFetch);
+  assert.equal(cached?.text, '我喜欢下棋，也喜欢安静地阅读。');
+});
+
+test('全班分析改用自动转写文字：原音不再上传，提示词说明转写误差', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const audioUrl = '/uploads/chat/chat-cccccccc-cccc-4ccc-8ccc-cccccccccccc.ogg';
+  fs.mkdirSync(path.join(dir, 'uploads/chat'), { recursive: true });
+  fs.writeFileSync(path.join(dir, audioUrl.slice(1)), 'OggS' + 'x'.repeat(40));
+  const credential = await prisma.platformToken.create({ data: { platform: 'coze', label: '转写测试', token: 'test-token' } });
+  await prisma.setting.upsert({
+    where: { key: TRANSCRIPTION_CONFIG },
+    create: { key: TRANSCRIPTION_CONFIG, value: JSON.stringify({ credentialId: credential.id, enabled: true }) },
+    update: { value: JSON.stringify({ credentialId: credential.id, enabled: true }) },
+  });
+  const transcriptionFetch = (async () => Response.json({ code: 0, data: { text: '我发现水慢慢变黑了。' } })) as typeof fetch;
+  const node = { id: 'q3', type: 'short-answer', inputMode: 'audio', prompt: '说说你观察到的变化', data: {}, children: [] };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node, withAnswer: false });
+  let analyzeCalls = 0;
+  const srv = await withServer(prisma, async (_agent, message, images, _signal, audio) => {
+    analyzeCalls++;
+    assert.deepEqual(images, []);
+    assert.deepEqual(audio, []);
+    assert.match(message, /我发现水慢慢变黑了/);
+    assert.match(message, /同音字/);
+    assert.doesNotMatch(message, /随附 1 段学生作答音频/);
+    return { success: true, content: '### 核心结论\n学生说出了观察到的变化。\n' };
+  }, transcriptionFetch);
+  t.after(() => srv.close());
+  const token = createStudentToken(classroom.id, participants[0]);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  let response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers`, {
+    method: 'PUT', headers,
+    body: JSON.stringify({ questionId: 'q3', value: { format: 'audio/v1', url: audioUrl, durationMs: 3400 } }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/submit`, {
+    method: 'POST', headers, body: JSON.stringify({ questionId: 'q3', requestId: 'class-analysis-audio-transcript' }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  response = await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' });
+  assert.equal(response.status, 200, await response.clone().text());
+  const run = await fetch(runUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' });
+  assert.equal(run.status, 200, await run.clone().text());
+  assert.equal(analyzeCalls, 1);
+});
+
+test('个人 AI 评价改用自动转写文字：不把原音附件再发给智能体', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const audioUrl = '/uploads/chat/chat-dddddddd-dddd-4ddd-8ddd-dddddddddddd.ogg';
+  fs.mkdirSync(path.join(dir, 'uploads/chat'), { recursive: true });
+  fs.writeFileSync(path.join(dir, audioUrl.slice(1)), 'OggS' + 'x'.repeat(40));
+  const credential = await prisma.platformToken.create({ data: { platform: 'coze', label: '转写测试', token: 'test-token' } });
+  await prisma.setting.upsert({
+    where: { key: TRANSCRIPTION_CONFIG },
+    create: { key: TRANSCRIPTION_CONFIG, value: JSON.stringify({ credentialId: credential.id, enabled: true }) },
+    update: { value: JSON.stringify({ credentialId: credential.id, enabled: true }) },
+  });
+  const transcriptionFetch = (async () => Response.json({ code: 0, data: { text: '我看到水慢慢变黑了。' } })) as typeof fetch;
+  const node = {
+    id: 'q3', type: 'short-answer', inputMode: 'audio', prompt: '说说你观察到的变化',
+    data: { aiScoringEnabled: true, studentAiReviewEnabled: true, aiScoringMaxScore: 10, rubricText: '说清楚观察到的变化' },
+    children: [],
+  };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node, withAnswer: false });
+  let analyzeCalls = 0;
+  const srv = await withServer(prisma, async (_agent, message, images, _signal, audio) => {
+    analyzeCalls++;
+    assert.deepEqual(images, []);
+    assert.deepEqual(audio, []);
+    assert.match(message, /我看到水慢慢变黑了/);
+    assert.match(message, /同音字/);
+    assert.doesNotMatch(message, /随附 1 段学生作答音频/);
+    return { success: true, content: `<classnode-scores>${JSON.stringify({
+      scores: [{ student: ZHANG, score: 2, reason: '你说出了观察到的变化。', advice: '可以补充变化的过程。' }],
+    })}</classnode-scores><classnode-evidence>${JSON.stringify({
+      students: [{ student: ZHANG, summary: '提到了水变黑。', criteria: [{ requirement: '说清楚变化', status: 'partial', evidence: '说明了变化' }], limitations: [] }],
+    })}</classnode-evidence>` };
+  }, transcriptionFetch);
+  t.after(() => srv.close());
+  const token = createStudentToken(classroom.id, participants[0]);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  let response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers`, {
+    method: 'PUT', headers,
+    body: JSON.stringify({ questionId: 'q3', value: { format: 'audio/v1', url: audioUrl, durationMs: 3400 } }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/submit`, {
+    method: 'POST', headers, body: JSON.stringify({ questionId: 'q3', requestId: 'individual-review-audio-transcript', evaluate: true }),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  let review: { status: string; score: number | null; error?: string | null } | null = null;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    review = await prisma.worksheetAnswerReview.findFirst({
+      where: { source: 'student', answer: { response: { participantId: participants[0] } } },
+      orderBy: { createdAt: 'desc' }, select: { status: true, score: true, error: true },
+    });
+    if (review?.status !== 'pending') break;
+    await delay(10);
+  }
+  assert.equal(review?.status, 'succeeded', review?.error ?? '');
+  assert.equal(review?.score, 2);
+  assert.equal(analyzeCalls, 1);
+});
+
+test('归类队列按提交顺序串行：看板能说出正在归类谁，以及后面有几人排队', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const categories = [
+    { id: 'c1', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+  ];
+  const node = {
+    id: 'q3', type: 'short-answer', prompt: '说说你喜欢的课间活动', inputMode: 'keyboard',
+    data: { opinionCloudMode: 'categories', opinionCloudCategories: categories }, children: [],
+  };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node,
+    withAnswer: false, roster: TWO_STUDENTS.concat([{ name: '王五', studentNo: '3' }]) });
+  const tokens = participants.map(participantId => createStudentToken(classroom.id, participantId));
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+  t.after(() => releaseFirst());
+  let markFirstStarted!: () => void;
+  const firstStarted = new Promise<void>(resolve => { markFirstStarted = resolve; });
+  let calls = 0;
+  const srv = await withServer(prisma, async (_agent, message) => {
+    calls++;
+    if (calls === 1) { markFirstStarted(); await firstGate; }
+    const label = message.match(/张伟#7|李四#12|王五#3/)?.[0];
+    assert.ok(label, '归类消息必须写明当前学生');
+    return { success: true, content: '<classnode-feedback>' + JSON.stringify({
+      groups: [], students: [],
+      opinionGroups: categories.map((_, index) => ({ categoryId: `C${index + 1}`, students: index === 0 ? [label] : [] })),
+      opinionUnclassified: [],
+    }) + '</classnode-feedback>' };
+  });
+  t.after(() => srv.close());
+  const submit = async (index: number, requestId: string) => {
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[index]}` };
+    let response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers`, {
+      method: 'PUT', headers, body: JSON.stringify({ questionId: 'q3', value: { format: 'text/v1', text: `我喜欢运动 ${index}` } }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/submit`, {
+      method: 'POST', headers, body: JSON.stringify({ questionId: 'q3', requestId }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+  };
+  await submit(0, 'opinion-queue-a');
+  await firstStarted;
+  await submit(1, 'opinion-queue-b');
+  await submit(2, 'opinion-queue-c');
+  await delay(20);
+  assert.equal(calls, 1, '第一名还在归类时，后面的提交必须排队，不能同时外发');
+  const queuedSnapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' })).json() as {
+    opinionCloud?: { active: string[]; queued: number; pending: string[] };
+  };
+  assert.deepEqual(queuedSnapshot.opinionCloud?.active, [participants[0]]);
+  assert.equal(queuedSnapshot.opinionCloud?.queued, 2);
+  assert.equal(queuedSnapshot.opinionCloud?.pending.length, 3);
+  releaseFirst();
+  let finished = false;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const rows = await Promise.all(participants.map(participantId => prisma.worksheetAnswerReview.findFirst({
+      where: { source: 'student', answer: { response: { participantId } } },
+      orderBy: { createdAt: 'desc' }, select: { opinionClassification: true },
+    })));
+    if (rows.every(row => (row?.opinionClassification as { status?: string } | null)?.status === 'succeeded')) { finished = true; break; }
+    await delay(10);
+  }
+  assert.equal(finished, true, '队首释放后，后面排队的任务应依次完成');
+  assert.equal(calls, 3);
+  const doneSnapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as {
+    opinionCloud?: { active: string[]; queued: number };
+  };
+  assert.deepEqual(doneSnapshot.opinionCloud?.active, []);
+  assert.equal(doneSnapshot.opinionCloud?.queued, 0);
 });
 
 test('🔴 成功路径：写回 narrative/agentId/model，且**一个载荷字段都不动**', async (t) => {

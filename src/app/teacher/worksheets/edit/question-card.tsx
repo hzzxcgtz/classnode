@@ -1,7 +1,7 @@
 'use client';
 import { PreparedOpinionMenu } from './prepared-opinion-menu';
-import { EDITOR_CLOUD_HELP, EDITOR_CLOUD_PLACEHOLDER } from './worksheet-editor-copy';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
+import { OpinionCloudSettings } from './opinion-cloud-settings';
 
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
@@ -751,18 +751,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             if (canvasType) onAutoGradeChange(patch.evaluationMode === 'answer');
           }}>
             {isExpression && (
-            <label className="worksheet-evaluation-requirements">
-              <strong>观点提炼要求<WorksheetFieldTag optional /></strong>
-              <span>{EDITOR_CLOUD_HELP}</span>
-              <textarea
-                className="input"
-                rows={7}
-                maxLength={1200}
-                value={typeof node.data.wordCloudRequirements === 'string' ? node.data.wordCloudRequirements : ''}
-                onChange={event => onDataChange({ wordCloudRequirements: event.target.value })}
-                placeholder={EDITOR_CLOUD_PLACEHOLDER}
-              />
-            </label>
+            <OpinionCloudSettings node={node} onDataChange={onDataChange} />
           )}
           </EvaluationSettings>}
           {canvasType && (composite || !isExpression) && <p>选中作答区设置评价标准。学生提交整题后，AI 会评价已设标准的作答区。在课堂看板可另行生成全班分析。</p>}

@@ -235,9 +235,11 @@ export function questionOutcome(
 }
 
 /** 条目表里按 id 取文本；查不到就**退回 id 本身**（与单选「选项对不上时退回 key」同一条纪律）。 */
-function entryText(entries: Array<{ id: string; text: string }>, id: string): string {
-  const entry = entries.filter((item) => item.id === id)[0];
-  return entry ? entry.text || entry.id : id;
+function entryText(entries: Array<{ id: string; text: string; imageUrl?: string }>, id: string): string {
+  const index = entries.findIndex((item) => item.id === id);
+  const entry = entries[index];
+  if (!entry) return id;
+  return entry.text || (entry.imageUrl ? `图形 ${index + 1}` : id);
 }
 
 /**
@@ -348,13 +350,13 @@ export function formatAnswer(node: WorksheetQuestionNode, value: unknown): strin
     const zones = readCategorizeZones(node);
     const items = readCategorizeItems(node);
     const parts: string[] = [];
-    zones.forEach((zone) => {
+    zones.forEach((zone, zoneIndex) => {
       const inside: string[] = [];
       items.forEach((item) => {
         if (draft.assignment[item.id] === zone.id) inside.push(entryText(items, item.id));
       });
       // 空框**不出现**（「鸟类：（空）」是噪声，而一个框空着这件事由「哪些条目没出现」表达）
-      if (inside.length > 0) parts.push(`${zone.text || zone.id}：${inside.join('、')}`);
+      if (inside.length > 0) parts.push(`${zone.text || `分类框 ${zoneIndex + 1}`}：${inside.join('、')}`);
     });
     // 🔴 没归类的条目**必须说出来**：少了这一句，教师会以为学生把条目全归完了。
     // 它不是理论上的分支 —— 教师删掉一个框之后，那份旧作答里指向它的条目就落到这里。

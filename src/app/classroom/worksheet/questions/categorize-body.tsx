@@ -1,7 +1,7 @@
 'use client';
 
-import { ThemePart, ThemePartsContext } from '@/components/worksheet-theme-parts';
-import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ThemePart } from '@/components/worksheet-theme-parts';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   clearSelection,
   setPlacement,
@@ -56,7 +56,6 @@ const POOL_TARGET = '__pool__';
 
 export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBodyProps) {
   const [selection, setSelection] = useState<DragSelection>(clearSelection());
-  const theme = useContext(ThemePartsContext);
   const items = readCategorizeItems(node);
   const zones = readCategorizeZones(node);
   const assignment = draft.assignment;
@@ -145,6 +144,7 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
     const className = [
       styles.poolItem,
       styles.dragSource,
+      imageOf[itemId] && !textOf[itemId] ? styles.poolItemImageOnly : '',
       picked ? styles.poolItemSelected : '',
       drag.draggingId === itemId ? styles.dragActive : '',
     ].filter(Boolean).join(' ');
@@ -173,7 +173,6 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
   return (
     <ThemePart part="zone" label="归类板">
     <div className={styles.categorizeWrap} data-theme-categorize>
-      {!theme && <p className={styles.dragHint}>点一下条目，再点它该去的框；也可以直接把条目拖进框里。把条目拖出框外松开，即取消这个词的分类。</p>}
       <div
         className={styles.pool}
         {...drag.targetProps(POOL_TARGET)}
@@ -183,13 +182,14 @@ export function CategorizeBody({ node, draft, onChange, disabled }: CategorizeBo
       <div className={styles.zoneGrid}>
         {zones.map((zone, zoneIndex) => {
           const inside = items.filter((entry) => assignment[entry.id] === zone.id);
-          const className = `${styles.zone}${drag.hoverTargetId === zone.id ? ` ${styles.dropActive}` : ''}`;
+          const className = `${styles.zone}${inside.length === 0 ? ` ${styles.zoneEmpty}` : ''}${drag.hoverTargetId === zone.id ? ` ${styles.dropActive}` : ''}`;
           return (
-            <div key={zone.id} className={className} style={{ '--zone-tint': zoneTint(zoneIndex) } as CSSProperties} {...drag.targetProps(zone.id)}>
-              <div className={styles.zoneHead}>
+            <div key={zone.id} className={className} aria-label={zone.text ? undefined : `分类框 ${zoneIndex + 1}`}
+              style={{ '--zone-tint': zoneTint(zoneIndex) } as CSSProperties} {...drag.targetProps(zone.id)}>
+              {zone.text && <div className={styles.zoneHead}>
                 {/* ★ 2026-09-30：框名走 `PromptText`。 */}
-                {zone.text ? <PromptText text={zone.text} placeholder="" /> : null}
-              </div>
+                <PromptText text={zone.text} placeholder="" />
+              </div>}
               {inside.map((entry) => chip(entry.id, zoneTint(zoneIndex)))}
             </div>
           );

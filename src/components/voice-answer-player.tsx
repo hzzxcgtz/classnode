@@ -9,7 +9,7 @@ export function audioTime(seconds: number) {
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
 /** Same player for student drafts, submitted answers and teacher review. */
-export function VoiceAnswerPlayer({ src, durationMs, title = '我的语音作答', compact = false, stackedTimeline = false, review = false, preload = 'none', tone = 'green', transcriptionActions = true, transcriptFontSize, transcription = true }: { src: string; durationMs: number; transcription?: boolean; transcriptionActions?: boolean; transcriptFontSize?: number; preload?: 'none'|'metadata'; tone?: 'green'|'blue'; title?: string; compact?: boolean; stackedTimeline?: boolean; review?: boolean }) {
+export function VoiceAnswerPlayer({ src, durationMs, title = '我的语音作答', compact = false, stackedTimeline = false, review = false, preload = 'none', tone = 'green', transcriptionActions = true, transcriptFontSize, transcription = true, autoOpenTranscript = false }: { src: string; durationMs: number; transcription?: boolean; transcriptionActions?: boolean; transcriptFontSize?: number; preload?: 'none'|'metadata'; tone?: 'green'|'blue'; title?: string; compact?: boolean; stackedTimeline?: boolean; review?: boolean; autoOpenTranscript?: boolean }) {
   const audio = useRef<HTMLAudioElement>(null);
   const pendingSeek = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -50,11 +50,11 @@ export function VoiceAnswerPlayer({ src, durationMs, title = '我的语音作答
     </button>
     {compact ? stackedTimeline ? <div className={styles.stackedTimeline}>
       {progress}<span className={styles.compactTime}>{audioTime(position)} / {audioTime(length)}</span>
-    </div> : <>{progress}<span className={styles.compactTime}>{audioTime(position)} / {audioTime(length)}</span></> : <div className={styles.track}>
+    </div> : <>{progress}<span className={styles.compactTime}>{audioTime(position)} / {audioTime(length)}</span></> : <div className={styles.track} data-voice-track>
       <div className={styles.trackHeader}><strong><IconMicrophone size={16} aria-hidden="true" />{title}</strong><span>{audioTime(position)} / {audioTime(length)}</span></div>
       {progress}
     </div>}
-    {transcription && !src.startsWith('blob:') && (review || !compact) && <AudioTranscription inline key={src} src={src} title={title} tone={tone} showActions={review && transcriptionActions} fontSize={transcriptFontSize}/> }
+    {transcription && !src.startsWith('blob:') && (review || !compact) && <AudioTranscription inline key={src} src={src} title={title} tone={tone} showActions={review && transcriptionActions} fontSize={transcriptFontSize} autoOpen={autoOpenTranscript}/> }
     {error && <div className={styles.error} role="status">{error}<button type="button" onClick={() => { audio.current?.load(); void toggle(); }}><IconRefresh size={15} aria-hidden="true" />重试</button></div>}
   </div>;
 }

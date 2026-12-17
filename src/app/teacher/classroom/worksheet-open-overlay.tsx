@@ -111,7 +111,7 @@ export function WorksheetOpenOverlay({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 18px', borderBottom: '1px solid #e2e8f0', background: '#fff' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h3 id="worksheet-open-title" style={{ margin: 0 }}>逐项开放</h3>
+            <h3 id="worksheet-open-title" style={{ margin: 0 }}>任务控制</h3>
             <p style={{ margin: '3px 0 0', fontSize: "0.8125rem", color: 'var(--text-secondary, #475569)' }}>
               开放后，使用该学习单的学生可见并可作答；收回仅隐藏任务，保留已交作答。
             </p>

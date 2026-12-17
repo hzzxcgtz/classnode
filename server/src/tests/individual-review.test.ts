@@ -13,7 +13,7 @@ import systemRoutes from '../routes/system.js';
 import { worksheetAccessGate, worksheetRoutes } from '../routes/worksheets.js';
 import { createStudentToken } from '../middleware/student-auth.js';
 import { createTeacherSession } from '../middleware/auth.js';
-import { individualReviewSettings, reviewConfigurationKey, recoverInterruptedReviews } from '../services/individual-review.js';
+import { classAnalysisConfigurationKey, individualReviewSettings, reviewConfigurationKey, recoverInterruptedReviews } from '../services/individual-review.js';
 import { prepareTemporarySqliteFile } from './helpers/temporary-sqlite.js';
 
 const node = { id: 'q', type: 'short-answer' as const, prompt: '写一件小事', inputMode: 'keyboard' as const, data: { aiScoringEnabled: true, aiScoringMaxScore: 10, studentAiReviewEnabled: true, rubricText: '真实具体' }, children: [] };
@@ -29,6 +29,21 @@ test('评分配置比较忽略旧次数调整，但识别评分标准、满分�
   for (const changed of [{ rubricText: '新的标准' }, { aiScoringMaxScore: 5 }]) {
     assert.notEqual(reviewConfigurationKey({ ...node, data: { ...node.data, ...changed } }), key);
   }
+});
+test('观点云分类配置不让个人评价失效；改分类不重写全班报告，只切换分类模式会让报告依据变化', () => {
+  const categories = [
+    { id: 'c1', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+  ];
+  const auto = { ...node, data: { ...node.data, opinionCloudMode: 'auto', opinionCloudCategories: categories } };
+  const categorized = { ...node, data: { ...node.data, opinionCloudMode: 'categories', opinionCloudCategories: categories } };
+  assert.equal(reviewConfigurationKey(auto), reviewConfigurationKey(categorized), '改观点云展示方式不应清空个人评价上下文');
+  assert.notEqual(classAnalysisConfigurationKey(auto), classAnalysisConfigurationKey(categorized), '但全班分析必须标记需要更新');
+  const renamed = { ...categorized, data: { ...categorized.data, opinionCloudCategories: [
+    { ...categories[0], name: '身体活动' }, categories[1],
+  ] } };
+  assert.equal(classAnalysisConfigurationKey(categorized), classAnalysisConfigurationKey(renamed));
+  assert.notEqual(classAnalysisConfigurationKey(auto), classAnalysisConfigurationKey(categorized));
 });
 test('真实提交：幂等、自动评价、失败重试、稿件隔离、奖励替换、全班保留和权限', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cn-personal-review-'));

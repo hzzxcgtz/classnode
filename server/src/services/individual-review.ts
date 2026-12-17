@@ -1,5 +1,6 @@
 import { aiScoringConfigOf } from './analysis-scoring.js';
 import { wordCloudRequirementsOf } from './analysis-feedback.js';
+import { opinionCloudAnalysisBasis } from './opinion-cloud.js';
 import { aiEvaluationEnabled } from './worksheet-evaluation.js';
 import { canvasAutoReviewIds } from './worksheet-image-canvas.js';
 import type { PrismaClient } from '@prisma/client';
@@ -15,7 +16,10 @@ export function individualReviewSettings(node: QuestionNode) {
 
 /** Legacy review-count, submit-limit and class-only settings do not invalidate an individual evaluation. */
 export function reviewConfigurationKey(node: QuestionNode): string {
-  const { aiReviewLimit: _limit, submitLimit: _submitLimit, studentAiReviewEnabled: _automatic, wordCloudRequirements: _cloud, ...data } = node.data;
+  const {
+    aiReviewLimit: _limit, submitLimit: _submitLimit, studentAiReviewEnabled: _automatic,
+    wordCloudRequirements: _cloud, opinionCloudMode: _opinionCloudMode, opinionCloudCategories: _opinionCloudCategories, ...data
+  } = node.data;
 
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, canonical(item)])) : value;
@@ -29,7 +33,7 @@ export async function recoverInterruptedReviews(prisma: PrismaClient) {
 
 /** Class analysis may continue across a student-review switch, but not a rubric change. */
 export function classAnalysisConfigurationKey(node: QuestionNode): string {
-  return JSON.stringify([reviewConfigurationKey(node), wordCloudRequirementsOf(node)]);
+  return JSON.stringify([reviewConfigurationKey(node), wordCloudRequirementsOf(node), opinionCloudAnalysisBasis(node)]);
 }
 
 

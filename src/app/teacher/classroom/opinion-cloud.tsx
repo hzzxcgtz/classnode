@@ -1,6 +1,6 @@
 'use client';
 
-import { opinionFontWeights, rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
+import { opinionFontWeights, orderedOpinions, rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
 import { WordCloud, type ComputedWordData, type Word, type WordRendererData } from '@isoterik/react-word-cloud';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from 'react';
 import { CLOUD_FONT, ClassroomCloudWord, horizontalCloudWord, useClassroomCloudColors } from './classroom-word-cloud';
@@ -140,7 +140,7 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts 
   </div>;
 }
 
-export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, showCounts, layoutSeed, selectedPhrase, onSelectPhrase }: {
+export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, showCounts, layoutSeed, selectedPhrase, onSelectPhrase, label, preserveOrder = false }: {
   phrases: CloudPhrase[];
   presentation: boolean;
   fontScale: number;
@@ -148,8 +148,10 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
   layoutSeed: number;
   selectedPhrase?: string | null;
   onSelectPhrase?: (phrase: string | null) => void;
+  label?: string;
+  preserveOrder?: boolean;
 }) {
-  const phrases = useMemo(() => rankedOpinions(inputPhrases).slice(0, OPINION_CLOUD_LIMIT), [inputPhrases]);
+  const phrases = useMemo(() => (preserveOrder ? orderedOpinions(inputPhrases) : rankedOpinions(inputPhrases)).slice(0, OPINION_CLOUD_LIMIT), [inputPhrases, preserveOrder]);
   const host = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size | null>(null);
   // Polling returns new arrays for the same report. Keep the layout inputs stable
@@ -183,7 +185,7 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
   }, []);
 
   return <div ref={host} className={styles.cloud} data-presentation={presentation || undefined}
-    role="group" aria-label="按提及人数展示前十条观点">
+    role="group" aria-label={label ?? '按提及人数展示前十条观点'}>
     {size && words.length > 0 && <OpinionLayout key={layoutKey} words={words} size={size} fontScale={fontScale} showCounts={showCounts} selected={selectedWord} onSelect={selectWord} />}
   </div>;
 }

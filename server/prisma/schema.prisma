@@ -654,6 +654,8 @@ model WorksheetAnswerReview {
   createdAt DateTime @default(now())
   evaluatedAt DateTime?
   evaluationDurationMs Int?
+  // 逐份提交的观点云归类结果；状态与类别版本都在这个 JSON 里。与评分互不依赖。
+  opinionClassification Json?
   answer WorksheetAnswer @relation(fields: [answerId], references: [id], onDelete: Cascade)
   @@index([answerId, createdAt])
 }

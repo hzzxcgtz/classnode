@@ -1,0 +1,350 @@
+/**
+ * 观点云的「按老师分类」模式。
+ *
+ * 关闭时仍走原来的 AI 自由提炼（`analysis-feedback.ts` 的 wordCloud）；打开后，
+ * 分类名称、顺序与条件全部来自老师，AI 只返回「分类 id → 学生名单」，不能新增或改名。
+ * 这里只放前后端共用的纯规则：读取、保存校验、给 AI 的说明词和结果核对，不碰数据库。
+ */
+export const OPINION_CLOUD_MODE_FIELD = 'opinionCloudMode';
+export const OPINION_CLOUD_CATEGORIES_FIELD = 'opinionCloudCategories';
+export const OPINION_CATEGORY_MIN = 2;
+export const OPINION_CATEGORY_MAX = 6;
+export const OPINION_CATEGORY_NAME_MAX = 20;
+export const OPINION_CATEGORY_CRITERIA_MAX = 200;
+export const OPINION_CLOUD_UNCLASSIFIED = '未归入';
+/** 归类协议版本：只在传给模型的分类编号 / 返回解析规则变化时递增，并让旧归类重新排队。 */
+export const OPINION_CLOUD_CLASSIFICATION_PROTOCOL = 2;
+
+export type OpinionCloudMode = 'auto' | 'categories';
+
+export interface OpinionCloudCategory {
+  id: string;
+  name: string;
+  criteria: string;
+}
+
+export interface OpinionCloudCategoryGroup {
+  categoryId: string;
+  name: string;
+  studentIds: string[];
+}
+
+export interface OpinionCloudCategoryResult {
+  groups: OpinionCloudCategoryGroup[];
+  unclassified: string[];
+}
+
+export type OpinionCloudClassificationStatus = 'pending' | 'succeeded' | 'failed' | 'unreadable';
+
+/** 保存在每一条学生提交快照（WorksheetAnswerReview）里的归类状态。 */
+export interface OpinionCloudClassification {
+  status: OpinionCloudClassificationStatus;
+  categoryVersion: string;
+  categoryId?: string | null;
+  error?: string | null;
+  analyzedAt?: string | null;
+  durationMs?: number | null;
+  agentId?: string | null;
+}
+
+/** 看板用的当前版本汇总：只有 version 与当前分类一致的成功结果才会计入。 */
+export interface OpinionCloudSummary {
+  version: string;
+  groups: OpinionCloudCategoryGroup[];
+  unclassified: string[];
+  pending: string[];
+  failed: string[];
+  unreadable: string[];
+  submitted: number;
+  /** 当前正在归类（受“同一课堂同一题串行”限制，通常至多一人）。 */
+  active: string[];
+  /** 当前版本下排在后面的任务数量。 */
+  queued: number;
+}
+
+type OpinionCloudNode = { type?: unknown; data?: Record<string, unknown> };
+
+const object = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+export function isOpinionCloudQuestion(node: OpinionCloudNode): boolean {
+  return node.type === 'short-answer' || node.type === 'open-ended' || node.type === 'rating';
+}
+
+export function readOpinionCloudMode(node: OpinionCloudNode): OpinionCloudMode {
+  return node.data?.[OPINION_CLOUD_MODE_FIELD] === 'categories' ? 'categories' : 'auto';
+}
+
+/**
+ * 读分类。这个函数服务编辑页，坏掉 / 空的字段也按行返回，老师才能把没填完的分类补齐；
+ * 真正的保存校验在 `opinionCloudCategoryErrors` 里。
+ */
+export function readOpinionCloudCategories(node: OpinionCloudNode): OpinionCloudCategory[] {
+  const raw = node.data?.[OPINION_CLOUD_CATEGORIES_FIELD];
+  if (!Array.isArray(raw)) return [];
+  return raw.map((value, index) => {
+    const row = object(value);
+    const id = typeof row.id === 'string' && row.id.trim() ? row.id.trim() : `category-${index + 1}`;
+    return {
+      id,
+      name: typeof row.name === 'string' ? row.name : '',
+      criteria: typeof row.criteria === 'string' ? row.criteria : '',
+    };
+  });
+}
+
+/**
+ * 保存校验与编辑页「待补全」共用的规则。
+ * `requireComplete=false`（自动保存草稿）时允许名称/条件暂时为空、分类数暂时不足。
+ * 即使草稿也拒绝非法模式、非数组、超过上限、重复 id 与超长文本。
+ */
+export function opinionCloudCategoryErrors(
+  node: OpinionCloudNode,
+  options: { requireComplete?: boolean } = {},
+): string[] {
+  const requireComplete = options.requireComplete !== false;
+  const data = node.data ?? {};
+  const rawMode = data[OPINION_CLOUD_MODE_FIELD];
+  if (rawMode === undefined || rawMode === 'auto') return [];
+  if (rawMode !== 'categories') return ['观点云开关状态无效'];
+  if (!isOpinionCloudQuestion(node)) return ['当前题型不支持观点云分类'];
+
+  const raw = data[OPINION_CLOUD_CATEGORIES_FIELD];
+  if (!Array.isArray(raw)) return ['请设置观点云分类'];
+
+  const errors: string[] = [];
+  if (raw.length > OPINION_CATEGORY_MAX) errors.push(`观点云最多设置 ${OPINION_CATEGORY_MAX} 个分类`);
+  if (requireComplete && raw.length < OPINION_CATEGORY_MIN) errors.push(`观点云至少设置 ${OPINION_CATEGORY_MIN} 个分类`);
+
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  raw.forEach((value, index) => {
+    const label = `第 ${index + 1} 个分类`;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      errors.push(`${label}格式无效`);
+      return;
+    }
+    const row = value as Record<string, unknown>;
+    const id = typeof row.id === 'string' ? row.id.trim() : '';
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    const criteria = typeof row.criteria === 'string' ? row.criteria.trim() : '';
+    if (!id) errors.push(`${label}缺少标识`);
+    else if (ids.has(id)) errors.push(`${label}标识重复`);
+    else ids.add(id);
+    if (name.length > OPINION_CATEGORY_NAME_MAX) errors.push(`${label}名称须在 ${OPINION_CATEGORY_NAME_MAX} 字以内`);
+    if (requireComplete && !name) errors.push(`${label}名称不能为空`);
+    if (name === OPINION_CLOUD_UNCLASSIFIED) errors.push(`${label}不能使用保留名称“${OPINION_CLOUD_UNCLASSIFIED}”`);
+    const nameKey = name.toLowerCase();
+    if (name) {
+      if (names.has(nameKey)) errors.push(`${label}名称重复`);
+      else names.add(nameKey);
+    }
+    if (criteria.length > OPINION_CATEGORY_CRITERIA_MAX) errors.push(`${label}归类条件须在 ${OPINION_CATEGORY_CRITERIA_MAX} 字以内`);
+    if (requireComplete && !criteria) errors.push(`${label}归类条件不能为空`);
+  });
+  return errors;
+}
+
+/** 只有开启且内容完整时，才把分类交给 AI；不完整时绝不静默退回自由提炼。 */
+export function opinionCloudCategoriesForAnalysis(node: OpinionCloudNode): OpinionCloudCategory[] {
+  if (readOpinionCloudMode(node) !== 'categories') return [];
+  if (opinionCloudCategoryErrors(node).length > 0) return [];
+  return readOpinionCloudCategories(node).map(category => ({
+    id: category.id,
+    name: category.name.trim(),
+    criteria: category.criteria.trim(),
+  }));
+}
+
+/**
+ * 全班解读只关心模式（分类模式不再产出自动 wordCloud）；分类条件怎么改，
+ * 不应该让已经写好的全班文字报告失效。返回 undefined 时不给旧自动模式的分析依据加字段。
+ */
+export function opinionCloudAnalysisBasis(node: OpinionCloudNode): unknown | undefined {
+  if (readOpinionCloudMode(node) !== 'categories') return undefined;
+  return { mode: 'categories' };
+}
+
+/**
+ * 逐生归类的配置版本。与全班分析依据不同：分类改名、改条件、增删或换顺序
+ * 都必须让旧归类过期。模式关闭或配置不完整时返回 null。
+ */
+export function opinionCloudClassificationVersion(node: OpinionCloudNode): string | null {
+  if (readOpinionCloudMode(node) !== 'categories') return null;
+  if (opinionCloudCategoryErrors(node).length > 0) return null;
+  return JSON.stringify({
+    v: OPINION_CLOUD_CLASSIFICATION_PROTOCOL,
+    categories: readOpinionCloudCategories(node).map(category => ({
+      id: category.id,
+      name: category.name.trim(),
+      criteria: category.criteria.trim(),
+    })),
+  });
+}
+
+export function readOpinionCloudClassification(raw: unknown): OpinionCloudClassification | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  const status = value.status;
+  if (status !== 'pending' && status !== 'succeeded' && status !== 'failed' && status !== 'unreadable') return null;
+  if (typeof value.categoryVersion !== 'string' || !value.categoryVersion) return null;
+  return {
+    status,
+    categoryVersion: value.categoryVersion,
+    ...(typeof value.categoryId === 'string' ? { categoryId: value.categoryId } : value.categoryId === null ? { categoryId: null } : {}),
+    ...(typeof value.error === 'string' ? { error: value.error } : {}),
+    ...(typeof value.analyzedAt === 'string' ? { analyzedAt: value.analyzedAt } : {}),
+    ...(typeof value.durationMs === 'number' ? { durationMs: value.durationMs } : {}),
+    ...(typeof value.agentId === 'string' ? { agentId: value.agentId } : {}),
+  };
+}
+
+/**
+ * 看板汇总。没有合法当前版本结果的人不算作“未归入”：
+ * 待归类、失败、无法辨认分别列出来，教师才不会把“系统还没跑完”误当成“AI 认为不符合”。
+ */
+export function summarizeOpinionCloud(
+  node: OpinionCloudNode,
+  records: ReadonlyArray<{ studentId: string; classification: OpinionCloudClassification | null }>,
+): OpinionCloudSummary | undefined {
+  const version = opinionCloudClassificationVersion(node);
+  if (version === null) return undefined;
+  const categories = readOpinionCloudCategories(node).map(category => ({
+    id: category.id, name: category.name.trim(), criteria: category.criteria.trim(),
+  }));
+  const groups = categories.map(category => ({
+    categoryId: category.id, name: category.name, studentIds: [] as string[],
+  }));
+  const byCategory = new Map(groups.map(group => [group.categoryId, group]));
+  const unclassified: string[] = [];
+  const pending: string[] = [];
+  const failed: string[] = [];
+  const unreadable: string[] = [];
+  const seen = new Set<string>();
+  for (const record of records) {
+    if (seen.has(record.studentId)) continue;
+    seen.add(record.studentId);
+    const task = record.classification;
+    if (!task || task.categoryVersion !== version) { pending.push(record.studentId); continue; }
+    if (task.status === 'pending') { pending.push(record.studentId); continue; }
+    if (task.status === 'failed') { failed.push(record.studentId); continue; }
+    if (task.status === 'unreadable') { unreadable.push(record.studentId); continue; }
+    if (task.categoryId === null || task.categoryId === undefined) { unclassified.push(record.studentId); continue; }
+    const group = byCategory.get(task.categoryId);
+    if (group) group.studentIds.push(record.studentId);
+    else failed.push(record.studentId);
+  }
+  return { version, groups, unclassified, pending, failed, unreadable, submitted: seen.size, active: [], queued: 0 };
+}
+
+/** 单份提交的归类提示词。一人一次，不要求模型看到全班，也不让它生成观点或评分。 */
+export function opinionCloudClassificationInstruction(
+  categories: readonly OpinionCloudCategory[],
+  studentLabel: string,
+): string {
+  const rows = categories.map(category =>
+    `- ${category.id}｜${category.name.trim()}｜归类条件：${category.criteria.trim()}`).join('\n');
+  return [
+    '你是 ClassNode 的观点云归类助手。只根据下面这一名学生的作答，把他/她归入教师预设的一个分类；不写班级报告，不评分，不自由提炼新观点。',
+    '只允许下列分类，不能新增、改名或合并。每行开头的分类编号是本次请求使用的短编号（例如 C1、C2……）；返回 categoryId 时必须使用这个短编号，不能输出完整数据库 id：',
+    rows,
+    '如果符合其中一个分类，只返回一个 <classnode-feedback> 数据块，里面是严格 JSON；把 C3 换成你选择的短编号：',
+    '<classnode-feedback>{"categoryId":"C3"}</classnode-feedback>',
+    '如果不属于任何分类，不要硬塞，返回：',
+    '<classnode-feedback>{"categoryId":null}</classnode-feedback>',
+    `本次只有这一名学生的作答（身份标签：${JSON.stringify(studentLabel)}）；结果里不需要写学生姓名。`,
+    '不要输出 XML 标签、opinionGroups、opinionUnclassified、中文类别名、完整数据库 id、Markdown 代码围栏、评分或解释。只依据学生作答证据归类，不从题干、评分标准、分数或教师建议推断。',
+  ].join('\n');
+}
+
+function categoryGroups(
+  categories: readonly OpinionCloudCategory[],
+  byStudent: Map<string, Set<string>>,
+  allowedIds: ReadonlySet<string>,
+): OpinionCloudCategoryResult {
+  const groups = categories.map(category => ({
+    categoryId: category.id,
+    name: category.name.trim(),
+    studentIds: [] as string[],
+  }));
+  const groupById = new Map(groups.map(group => [group.categoryId, group]));
+  const assigned = new Set<string>();
+  for (const [studentId, categoryIds] of byStudent) {
+    if (categoryIds.size !== 1) continue;
+    const categoryId = [...categoryIds][0];
+    const group = groupById.get(categoryId);
+    if (!group || !allowedIds.has(studentId)) continue;
+    group.studentIds.push(studentId);
+    assigned.add(studentId);
+  }
+  return {
+    groups,
+    unclassified: [...allowedIds].filter(studentId => !assigned.has(studentId)),
+  };
+}
+
+/** 解析 AI 的 opinionGroups。字段缺失 = 本次没有分类结果；字段存在但标签非法时宁可不归入。 */
+export function parseOpinionCloudGroups(
+  rawGroups: unknown,
+  categories: readonly OpinionCloudCategory[],
+  resolveLabel: (label: string) => string | undefined,
+  allowedIds: ReadonlySet<string>,
+): OpinionCloudCategoryResult | undefined {
+  if (!Array.isArray(rawGroups)) return undefined;
+  const validCategories = new Set(categories.map(category => category.id));
+  const byStudent = new Map<string, Set<string>>();
+  for (const value of rawGroups) {
+    const row = object(value);
+    const categoryId = typeof row.categoryId === 'string' ? row.categoryId.trim() : '';
+    if (!validCategories.has(categoryId) || !Array.isArray(row.students)) continue;
+    for (const label of row.students) {
+      if (typeof label !== 'string') continue;
+      const studentId = resolveLabel(label);
+      if (!studentId || !allowedIds.has(studentId)) continue;
+      const seen = byStudent.get(studentId) ?? new Set<string>();
+      seen.add(categoryId);
+      byStudent.set(studentId, seen);
+    }
+  }
+  return categoryGroups(categories, byStudent, allowedIds);
+}
+
+/** 读取已保存的分类结果：只认当前学生范围内、最多一个分类里的人。 */
+export function readOpinionCloudGroups(
+  rawGroups: unknown,
+  rawUnclassified: unknown,
+  allowedIds: ReadonlySet<string>,
+): OpinionCloudCategoryResult | undefined {
+  if (!Array.isArray(rawGroups)) return undefined;
+  const groups: OpinionCloudCategoryGroup[] = [];
+  const seenCategories = new Set<string>();
+  const studentCategory = new Map<string, string | null>();
+  for (const value of rawGroups) {
+    const row = object(value);
+    const categoryId = typeof row.categoryId === 'string' ? row.categoryId.trim() : '';
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    if (!categoryId || !name || seenCategories.has(categoryId)) continue;
+    seenCategories.add(categoryId);
+    const studentIds: string[] = [];
+    for (const id of Array.isArray(row.studentIds) ? row.studentIds : []) {
+      if (typeof id !== 'string' || !allowedIds.has(id) || studentIds.includes(id)) continue;
+      if (studentCategory.has(id)) studentCategory.set(id, null);
+      else {
+        studentCategory.set(id, categoryId);
+        studentIds.push(id);
+      }
+    }
+    groups.push({ categoryId, name, studentIds });
+  }
+  const assigned = new Set<string>();
+  for (const group of groups) {
+    group.studentIds = group.studentIds.filter(id => {
+      if (studentCategory.get(id) !== group.categoryId || assigned.has(id)) return false;
+      assigned.add(id);
+      return true;
+    });
+  }
+  const unclassified = (Array.isArray(rawUnclassified) ? rawUnclassified : [])
+    .filter((id): id is string => typeof id === 'string' && allowedIds.has(id) && !assigned.has(id));
+  return { groups, unclassified: [...new Set(unclassified)] };
+}

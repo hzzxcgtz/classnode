@@ -14,14 +14,14 @@ export function TranscriptionSettings(){
  return <div className={styles.page}><section className={styles.panel} aria-labelledby="transcription-title" aria-busy={!ready}>
   <header className={styles.enableRow}>
    <span className={styles.sectionIcon}><IconTextCaption size={24} stroke={1.7} aria-hidden="true"/></span>
-   <div className={styles.enableCopy}><h2 id="transcription-title">学生录音转文字</h2><p>将学生录音识别为文字，便于教师查看和课堂讲评。</p></div>
+   <div className={styles.enableCopy}><h2 id="transcription-title">学生录音转文字</h2><p>学生提交语音后自动转写为文字；语音作答的分析优先使用文字，教师也可直接查看核对。</p></div>
    <span className={`${styles.status} ${enabled?styles.enabled:''}`}>{!ready?'读取中…':enabled!==savedEnabled?'待保存':enabled?'已开启':'已关闭'}</span>
    <label className={styles.switch} title="开启录音转文字"><input type="checkbox" aria-label="开启录音转文字" checked={enabled} disabled={!ready||busy} onChange={e=>{setEnabled(e.target.checked);setMessage(null);}}/><span aria-hidden="true"/></label>
   </header>
   <div className={local.form}>
    <div className={styles.field}><label htmlFor="transcription-credential"><IconKey size={18} aria-hidden="true"/>扣子识别服务令牌</label>
     <select id="transcription-credential" className="input" aria-describedby="transcription-help" disabled={!ready||busy||!enabled} value={credential} onChange={e=>{setCredential(e.target.value);setMessage(null);}}><option value="">未配置</option>{tokens.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select>
-    <p id="transcription-help" className={styles.fieldHint}><IconInfoCircle size={16} aria-hidden="true"/><span>请选择具备 createTranscription 权限的扣子令牌。教师点击「转文字」时消耗该账号的扣子积分，已保存的转写可直接查看。</span></p>
+    <p id="transcription-help" className={styles.fieldHint}><IconInfoCircle size={16} aria-hidden="true"/><span>请选择具备 createTranscription 权限的扣子令牌。开启后，学生每次提交新录音都会自动转写并消耗该账号的扣子积分；转写失败时才退回使用原音分析。</span></p>
     {ready&&!tokens.length&&<p className={styles.fieldHint}>暂无扣子令牌，请先在 AI 智能体管理中添加访问令牌。</p>}
    </div>
   </div>

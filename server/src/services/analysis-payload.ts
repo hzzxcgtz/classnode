@@ -661,6 +661,24 @@ export function layoutSheets(entries: AnalyzeEntry[], labels: Map<string, string
 /* ── 编排层（薄，不写判断）────────────────────────────────────────────── */
 
 /** 一道题的聚合载荷。图**不在**里面 —— 它是派生物，走单独的端点按需渲染。 */
+export interface PreviousReviewContext {
+  reason: string | null;
+  advice: string | null;
+  score: number | null;
+  maxScore: number;
+  unit: string;
+}
+
+/** 关联任务最近一次成功的 AI 评价（不含跨任务分数，两个任务的标准可能不同）。 */
+export interface LinkedReviewContext {
+  taskId: string;
+  label: string;
+  prompt: string;
+  answerMode: string;
+  reason: string | null;
+  advice: string | null;
+}
+
 export interface AnalysisPayload {
   photoWriting?: boolean;
   analysisMode?: string;
@@ -697,6 +715,10 @@ export interface AnalysisPayload {
   sheetLayouts: SheetLayout[];
   audioAnswers?: Array<{ url: string; label: string }>;
   knobs: SheetKnobs;
+  /** 同一名学生、同一任务的上一轮 AI 评价；只用于个人后续提交的对照，不是本次评分标准。 */
+  previousReview?: PreviousReviewContext;
+  /** 教师为本任务关联的其他任务评价；只用于个人评价的跨任务参考。 */
+  referenceReviews?: LinkedReviewContext[];
   aiScoring: { enabled: boolean; maxScore: number; unit: string; criteria: string; parts?: Array<{ index: number; maxScore: number }> };
 }
 
@@ -759,6 +781,8 @@ export function buildAnalysisPayload(input: {
   question: QuestionMeta; entries: AnalyzeEntry[]; total: number; knobs: SheetKnobs;
   participants: Participant[];
   textLimit?: number;
+  previousReview?: PreviousReviewContext;
+  referenceReviews?: LinkedReviewContext[];
 }): AnalysisPayload {
   const { total, participants } = input;
   // Information collection never inherits a stale answer key or scoring switch.
@@ -819,6 +843,8 @@ export function buildAnalysisPayload(input: {
     text: payloadKind === 'image' ? null : buildTextDocument(question, entries, labels, entries.length, total, input.textLimit),
     sheetLayouts: payloadKind === 'text' ? [] : layoutSheets(entries, labels, knobs),
     knobs,
+    ...(input.previousReview ? { previousReview: input.previousReview } : {}),
+    ...(input.referenceReviews?.length ? { referenceReviews: input.referenceReviews } : {}),
     studentAiReviewEnabled: question.studentAiReviewEnabled === true,
     aiScoring: question.aiScoring ?? { enabled: false, maxScore: 10, unit: '分', criteria: '' },
   };

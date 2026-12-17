@@ -16,6 +16,7 @@ import {
 import type { ChatToast } from '../classroom-types';
 import { downsampleInkValue } from '@/lib/worksheet-ink';
 import { publishDraftPreview, subscribeWorksheetClear } from './worksheet-socket-bus';
+import { submitLimitFor } from '../../../../server/src/services/worksheet-submit-limit';
 import {
   classifyFailure,
   shouldFlushOnLockChange,
@@ -120,6 +121,8 @@ export interface UseWorksheetAnswersOptions {
    * 它由会话层的专门 state + socket 事件供着，一路 props 递到本 hook。
    */
   answersLocked: boolean;
+  /** 学习单级「提交后可以修改」；逐题次数优先，这里只作为旧数据的默认值来源。 */
+  allowResubmit: boolean;
 
   /**
    * ★ 2026-09-28：收到清除指令后，让**面板**重拉一次服务端那一份
@@ -195,6 +198,7 @@ export function useWorksheetAnswers({
   generation,
   setToast,
   answersLocked,
+  allowResubmit,
   onCleared,
 }: UseWorksheetAnswersOptions): UseWorksheetAnswersResult {
   const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
@@ -258,6 +262,10 @@ export function useWorksheetAnswers({
   // （`WorksheetPanel` 那侧的 effect 依赖它）。镜像进 ref 是照 `worksheetIdRef` 的写法。
   const answersLockedRef = useRef(answersLocked);
   answersLockedRef.current = answersLocked;
+  const allowResubmitRef = useRef(allowResubmit);
+  allowResubmitRef.current = allowResubmit;
+  const submitCountsRef = useRef<Record<string, number>>({});
+  useEffect(() => { submitCountsRef.current = submitCounts; }, [submitCounts]);
 
   /**
    * 队列键的 ref 镜像。
@@ -338,7 +346,7 @@ export function useWorksheetAnswers({
     // 读 ref 之所以**时机正确**：`questions` 与 `savedAnswers` 是**同一次 `setLoad`**
     // 灌进来的（`Promise.all` 那一处），而 `questionsRef` 的赋值 effect 声明在这条之前
     // ⇒ 同一次提交里它先跑（React 按声明顺序执行 effect）。
-    const merged = hydrateAnswers(savedAnswers, queued, questionsRef.current);
+    const merged = hydrateAnswers(savedAnswers, queued, questionsRef.current, allowResubmitRef.current);
     setDrafts(merged.drafts);
     setStatuses(merged.statuses);
     setSubmitCounts(merged.submitCounts);
@@ -795,7 +803,21 @@ export function useWorksheetAnswers({
         // ⚠️ 读失败**不**当 0 分：`scoreFromWire(null)` 是 `null`（没判分），
         // 学生只是少一个奖励，而不是被判错（见那个函数的注释）。
         const payload = await res.json().catch(() => null);
-        setSubmitCounts((prev) => ({ ...prev, [node.id]: typeof payload?.submitCount === 'number' ? payload.submitCount : (prev[node.id] ?? 0) + 1 }));
+        const nextSubmitCount = typeof payload?.submitCount === 'number'
+          ? payload.submitCount
+          : (submitCountsRef.current[node.id] ?? 0) + 1;
+        submitCountsRef.current = { ...submitCountsRef.current, [node.id]: nextSubmitCount };
+        setSubmitCounts((prev) => ({ ...prev, [node.id]: nextSubmitCount }));
+        // 还能再提交一次时，把已提交的这一稿让位给空白的新作答区；最后一稿保留在输入区展示。
+        const submitLimit = submitLimitFor(node, allowResubmitRef.current);
+        if (submitLimit > 1 && nextSubmitCount < submitLimit) {
+          setDrafts((prev) => {
+            if (!(node.id in prev)) return prev;
+            const next = { ...prev };
+            delete next[node.id];
+            return next;
+          });
+        }
         delete submissionRequests.current[node.id];
         window.dispatchEvent(new CustomEvent('worksheet-review-refresh', { detail: { worksheetId: target } }));
         if (payload?.reviewStatus === 'pending') setToastRef.current({ msg: '作品已提交，AI 正在评价', type: 'info' });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {splitSpeech,synthesizeSpeech,listSpeechVoices,speechToken} from '../services/coze-speech.js';
+import {COZE_API_BASE_URL} from '../services/coze-api.js';
 test('speech splitting respects UTF-8 limit and preserves Unicode, without reading Markdown URLs',()=>{
  const text='你好😀。'.repeat(300);const parts=splitSpeech(text);
  assert.equal(parts.join(''),text);assert.ok(parts.every(p=>Buffer.byteLength(p)<=1024));
@@ -9,7 +10,7 @@ test('speech splitting respects UTF-8 limit and preserves Unicode, without readi
 });
 test('voice enumeration paginates without exposing credentials or accepting redirect locations',async()=>{
  let n=0;
- const voices=await listSpeechVoices('secret',async(url,options)=>{n++;assert.equal(options?.redirect,'error');assert.equal(new Headers(options?.headers).get('Authorization'),'Bearer secret');assert.ok(String(url).startsWith('https://api.coze.cn/v1/audio/voices?'));
+ const voices=await listSpeechVoices('secret',async(url,options)=>{n++;assert.equal(options?.redirect,'error');assert.equal(new Headers(options?.headers).get('Authorization'),'Bearer secret');assert.ok(String(url).startsWith(`${COZE_API_BASE_URL}/v1/audio/voices?`));
  return Response.json({code:0,data:{has_more:n===1,voice_list:[{voice_id:String(n),name:'音色',state:'cloned',language_name:'中文',is_system_voice:true,preview_audio:'https://example.com/a.mp3'}]}});
  });assert.equal(voices.length,2);assert.equal(JSON.stringify(voices).includes('secret'),false);
 });

@@ -492,8 +492,8 @@ export function flattenAnswerable(nodes: WorksheetQuestionNode[]): AnswerableQue
  * 学生端的一**段**：一个任务（或一段连续的散题）以及它的小题。
  *
  * ★ 2026-09-25（教师裁定）：学生看到的那一页**按任务分块** ——
- * 任务名自己占一行，下面挂它的小题；小题上不再挂题号、也不再写题型文字
- *（题型退化成一个象形图标，见 `worksheet-question-icons.tsx`）。
+ * 任务名自己占一行，下面挂它的小题。★ 2026-12-17：普通主题的小题在分隔线上
+ * 重新显示「图标 + 学生别名」索引签；它不再占题干上方一行。
  */
 export interface AnswerableGroup {
   /**

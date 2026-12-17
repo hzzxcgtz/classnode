@@ -4,7 +4,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { IconCheck, IconSparkles, IconInbox, IconPhotoPlus, IconX } from '@tabler/icons-react';
 import { normalizePastedText } from '@/lib/worksheet-text-normalize';
 import type { RewardStyle } from '@/lib/worksheet-reward';
-import { EDITOR_PURPOSE_HELP, EDITOR_AUTO_REVIEW_HELP } from './worksheet-editor-copy';
+import { EDITOR_PURPOSE_HELP } from './worksheet-editor-copy';
 import { DEFAULT_SUBMIT_LIMIT, SUBMIT_LIMIT_MAX, isValidSubmitLimit } from '../../../../../server/src/services/worksheet-submit-limit';
 import { EditorRewardUnit } from './editor-reward-unit';
 import { api } from '@/lib/api';
@@ -22,12 +22,12 @@ const evaluationExamples: Record<EvaluationExample, string> = {
 };
 
 /** One editor for question-level and per-blank evaluation; input mode is independent. */
-export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, singleSwitch = false, heading, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, exampleMode, template, onChange, limit, onTriggerChange, onNotice, onImagesUploaded, submitLimitDefault = DEFAULT_SUBMIT_LIMIT, children }: {
+export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, singleSwitch = false, heading, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, exampleMode, template, onChange, onTriggerChange, onNotice, onImagesUploaded, submitLimitDefault = DEFAULT_SUBMIT_LIMIT, children }: {
   data: Record<string, unknown>; legacyMode: EvaluationMode; legacyScored: boolean; allowAnswer?: boolean; allowAi?: boolean; showAnswerHelp?: boolean; singleSwitch?: boolean;
   reference?: unknown; maxScore?: number; scoreLimit?: number; unit?: string; rewardStyle?: RewardStyle; exampleMode?: EvaluationExample; template?: string; onChange: (patch: Record<string, unknown>, trigger?: Record<string, unknown>) => void;
   heading?: ReactNode;
   children?: ReactNode;
-  limit: number; onTriggerChange: (patch: Record<string, unknown>) => void;
+  onTriggerChange: (patch: Record<string, unknown>) => void;
   /** 没有逐题设置时，旧 allowResubmit 换算出来的默认提交次数（true→5，false→1）。 */
   submitLimitDefault?: number;
   onImagesUploaded: (urls:string[]) => void;
@@ -44,7 +44,7 @@ export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer
     <span className="worksheet-editor-autograde-control"><input type="checkbox" role="switch" checked={showAi} onChange={event => {
       const enabled = event.target.checked;
       change({ evaluationMode: enabled ? 'ai' : 'collect', evaluationScored: enabled },
-        enabled ? { studentAiReviewEnabled: true, aiReviewLimit: limit } : undefined);
+        enabled ? { studentAiReviewEnabled: true } : undefined);
     }} /><span aria-hidden="true" /></span>
   </label>;
   return <div className="worksheet-evaluation">
@@ -53,7 +53,7 @@ export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer
       {evaluationSwitch && <div className="worksheet-editor-answer-switches">{evaluationSwitch}</div>}
     </div>}
     {singleSwitch ? !heading && evaluationSwitch : <div className="worksheet-evaluation-modes purpose-segmented-control" role="group" aria-label="任务用途">
-      {([{key:'answer', label:'练习判分', Icon:IconCheck}, {key:'ai', label:'表达评价', Icon:IconSparkles}, {key:'collect', label:'调查收集', Icon:IconInbox}] as const).filter(item => (allowAnswer || item.key !== 'answer') && (allowAi || item.key !== 'ai')).map(({key,label,Icon}) => <button type="button" key={key} aria-pressed={mode===key} className={mode===key?'is-selected':''} onClick={() => {if(key !== mode || !hasEvaluation(data)) { change({evaluationMode:key, evaluationScored:key==='answer' || (key==='ai' && scored), ...(key==='ai' ? {maxScore:1, aiScoringMaxScore:1} : {})}); if(key==='ai') onTriggerChange({studentAiReviewEnabled:true, aiReviewLimit:1}); }}}><Icon size={18}/>{label}</button>)}
+      {([{key:'answer', label:'练习判分', Icon:IconCheck}, {key:'ai', label:'表达评价', Icon:IconSparkles}, {key:'collect', label:'调查收集', Icon:IconInbox}] as const).filter(item => (allowAnswer || item.key !== 'answer') && (allowAi || item.key !== 'ai')).map(({key,label,Icon}) => <button type="button" key={key} aria-pressed={mode===key} className={mode===key?'is-selected':''} onClick={() => {if(key !== mode || !hasEvaluation(data)) { change({evaluationMode:key, evaluationScored:key==='answer' || (key==='ai' && scored), ...(key==='ai' ? {maxScore:1, aiScoringMaxScore:1} : {})}); if(key==='ai') onTriggerChange({studentAiReviewEnabled:true}); }}}><Icon size={18}/>{label}</button>)}
     </div>}
     {!singleSwitch && mode === 'collect' && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.collect}</p>}
     {!singleSwitch && mode === 'answer' && showAnswerHelp && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.answer}</p>}
@@ -70,13 +70,12 @@ export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer
     {showAi && <>
       <div className="worksheet-evaluation-options">
         <div className="worksheet-evaluation-option">{!singleSwitch && <label><input type="checkbox" checked={scored} onChange={event=>change({evaluationScored:event.target.checked})}/>计入评分</label>}<span>{scored?'AI 按给分条件评分，同时给出建议。':'只给评价与建议，不产生分数。'}</span>{scored && <label className="worksheet-evaluation-number">满分<input className="input" type="number" min={1} max={scoreLimit} value={maxScore} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=scoreLimit)change({maxScore:n,aiScoringMaxScore:n});}}/><EditorRewardUnit style={rewardStyle} unit={unit}/></label>}</div>
-        <div className="worksheet-evaluation-option"><label>提交后自动评价</label><span>{EDITOR_AUTO_REVIEW_HELP}</span><label className="worksheet-evaluation-number">每人评价次数<input className="input" type="number" min={1} max={20} value={limit} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=20)onTriggerChange({aiReviewLimit:n});}}/></label></div>
       </div>
     </>}
     <div className="worksheet-evaluation-options">
       <div className="worksheet-evaluation-option">
         <label>允许提交次数</label>
-        <span>1 次 = 提交后不可修改；N 次 = 可以修改并重新提交到 N 次。AI 评价次数是独立的，用完只是不再评价，不影响继续提交。</span>
+        <span>1 次 = 提交后不可修改；N 次 = 可以修改并最多提交 N 次（最多 5 次）。每次提交都会自动生成一次 AI 评价。</span>
         <label className="worksheet-evaluation-number">次数
           <input className="input" type="number" min={1} max={SUBMIT_LIMIT_MAX}
             value={isValidSubmitLimit(data.submitLimit) ? data.submitLimit : submitLimitDefault}

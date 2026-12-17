@@ -429,7 +429,8 @@ const row = (
   status = 'submitted',
   isCorrect: boolean | null = null,
   score: number | null = null,
-): SavedAnswerRow => ({ questionId, value, status, isCorrect, score });
+  submitCount: number | null = null,
+): SavedAnswerRow => ({ questionId, value, status, isCorrect, score, submitCount });
 
 const qNode = (id: string, type: string, data: Record<string, unknown> = {}): WorksheetQuestionNode =>
   ({ id, type, prompt: '题干', inputMode: 'keyboard', data, children: [] });
@@ -475,6 +476,25 @@ test('🔴 hydrateAnswers：服务端已保存的作答要填回输入框，并�
   // ④ `lastSent`：库里**确实有**这一行 ⇒ 学生随后清空它时，必须发一条「清空」出去。
   //    不填的话，服务端那一行会一直留着学生已经删掉的答案，教师看板上看得见。
   assert.deepEqual(hydrated.lastSent.q1, { format: 'choice/v1', selected: ['B'] });
+});
+
+test('🔴 hydrateAnswers：多次提交的已交稿让位给空白新作答区，最后一稿与单次题保持原样', () => {
+  const value = { format: 'choice/v1' as const, selected: ['B'] };
+  const multi = qNode('q1', 'single-choice', { options: CHOICE_OPTIONS, submitLimit: 2 });
+
+  const afterFirst = hydrateAnswers([row('q1', value, 'submitted', true, null, 1)], [], [multi]);
+  assert.deepEqual(afterFirst.drafts.q1, { kind: 'choice', selected: [] }, '还有提交次数时，输入区应是空白的新作答');
+  assert.equal(afterFirst.statuses.q1, 'submitted', '上一稿仍然是已提交状态');
+  assert.equal(afterFirst.submitCounts.q1, 1);
+
+  const afterFinal = hydrateAnswers([row('q1', value, 'submitted', true, null, 2)], [], [multi]);
+  assert.deepEqual(afterFinal.drafts.q1, { kind: 'choice', selected: ['B'] }, '最后一稿没有下一次，保留在输入区展示');
+
+  const single = hydrateAnswers([row('q1', value, 'submitted', true, null, 1)], [], [choiceNode('q1')]);
+  assert.deepEqual(single.drafts.q1, { kind: 'choice', selected: ['B'] }, '单次提交题保持原有行为');
+
+  const legacyAllowed = hydrateAnswers([row('q1', value, 'submitted', true, null, 1)], [], [choiceNode('q1')], true);
+  assert.deepEqual(legacyAllowed.drafts.q1, { kind: 'choice', selected: [] }, '旧学习单打开可修改时也按新一稿展示');
 });
 
 test('🔴 hydrateAnswers：队列里那一题**赢** —— 服务端的旧值不得冲掉刚改完还没保存的新答案', () => {

@@ -16,20 +16,21 @@ import { createTeacherSession } from '../middleware/auth.js';
 import { individualReviewSettings, reviewConfigurationKey, recoverInterruptedReviews } from '../services/individual-review.js';
 import { prepareTemporarySqliteFile } from './helpers/temporary-sqlite.js';
 
-const node = { id: 'q', type: 'short-answer' as const, prompt: '写一件小事', inputMode: 'keyboard' as const, data: { aiScoringEnabled: true, aiScoringMaxScore: 10, studentAiReviewEnabled: true, aiReviewLimit: 1, rubricText: '真实具体' }, children: [] };
-test('个人评价默认一次，旧关闭标记也不阻止提交自动评价', () => {
-  assert.equal(individualReviewSettings({ ...node, data: { aiScoringEnabled: true, studentAiReviewEnabled: true } }).limit, 1);
+const node = { id: 'q', type: 'short-answer' as const, prompt: '写一件小事', inputMode: 'keyboard' as const, data: { aiScoringEnabled: true, aiScoringMaxScore: 10, studentAiReviewEnabled: true, rubricText: '真实具体' }, children: [] };
+test('个人评价每次提交自动生成，不再有次数上限，旧关闭标记也不阻止', () => {
+  assert.equal(individualReviewSettings({ ...node, data: { aiScoringEnabled: true, studentAiReviewEnabled: true } }).enabled, true);
   assert.equal(individualReviewSettings({ ...node, data: { aiScoringEnabled: true } }).enabled, true);
-  assert.equal(individualReviewSettings({ ...node, data: { ...node.data, aiReviewLimit: 1000 } }).limit, 1);
+  assert.equal(individualReviewSettings({ ...node, data: { ...node.data, aiReviewLimit: 1000 } }).enabled, true);
 });
-test('评分配置比较忽略次数调整，但识别评分标准、满分与模式变化', () => {
+test('评分配置比较忽略旧次数调整，但识别评分标准、满分与模式变化', () => {
   const key = reviewConfigurationKey(node);
   assert.equal(reviewConfigurationKey({ ...node, data: { ...node.data, aiReviewLimit: 3 } }), key);
+  assert.equal(reviewConfigurationKey({ ...node, data: { ...node.data, submitLimit: 3 } }), key);
   for (const changed of [{ rubricText: '新的标准' }, { aiScoringMaxScore: 5 }]) {
     assert.notEqual(reviewConfigurationKey({ ...node, data: { ...node.data, ...changed } }), key);
   }
 });
-test('真实提交：幂等、失败重试、次数、稿件隔离、奖励替换、全班保留和权限', async t => {
+test('真实提交：幂等、自动评价、失败重试、稿件隔离、奖励替换、全班保留和权限', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cn-personal-review-'));
   const url = `file:${path.join(dir, 'test.db')}`;
   prepareTemporarySqliteFile(url);
@@ -86,6 +87,7 @@ test('真实提交：幂等、失败重试、次数、稿件隔离、奖励替�
   assert.equal((await save('编辑中的第二稿')).status, 409, '评价期间不能改动作品');
   release!();
   const r1 = await wait('succeeded', first.reviewId);
+  assert.ok(!messages[0].includes('同一任务的上一轮提交'), '首次提交没有上一轮可参考');
   assert.deepEqual(r1.value, { format: 'text/v1', text: '第一稿' });
   assert.equal(r1.score, 8.5);
   assert.ok(typeof r1.evaluationDurationMs === 'number' && r1.evaluationDurationMs >= 0);
@@ -105,9 +107,9 @@ test('真实提交：幂等、失败重试、次数、稿件隔离、奖励替�
   assert.equal((await submit('request_final')).status, 409);
   assert.equal((await submit('request_extra')).status, 409);
   assert.equal((await call('POST', '/answers/submit', { questionId: 'q', requestId: 'request_bypass', evaluate: false })).status, 409);
-  assert.equal(await db.worksheetAnswerReview.count(), 1, '次数用完后重复提交不能生成空历史记录');
-  assert.equal(calls, 1, '次数用完后不外发');
-  assert.equal((await save('次数用完的新稿')).status, 409, '次数用完后定稿');
+  assert.equal(await db.worksheetAnswerReview.count(), 1, '提交次数用完后不能生成空历史记录');
+  assert.equal(calls, 1, '提交次数用完后不外发');
+  assert.equal((await save('提交次数用完后的新稿')).status, 409, '提交次数用完后定稿');
   await db.worksheet.update({ where: { id: sheet.id }, data: { content: { nodes: [{ ...node, data: { ...node.data, aiReviewLimit: 3 } }] }, settings: { allowResubmit: true, autoGrade: true, analysisAgentId: agent.id, additionalReviewAgentIds: [secondAgent.id], rewardStyle: 'points' } } });
   fail = true; await save('第三稿'); const failed = await (await submit('request_fail')).json(); await wait('failed', failed.reviewId);
   const failedFeedback = await (await call('GET', '/answers')).json();
@@ -119,6 +121,11 @@ test('真实提交：幂等、失败重试、次数、稿件隔离、奖励替�
   await db.worksheetQuestionAnalysis.updateMany({ where: { classroomId: room.id, worksheetId: sheet.id, questionId: 'q' }, data: { perStudent: { ...teacherAfterReview.perStudent, analysisFeedback: { version: 1, students: [{ studentId: person.id, advice: '旧的全班建议' }], groups: [], missing: [] } } } });
   assert.equal((await call('POST', '/answers/reviews', { reviewId: failed.reviewId })).status, 200);
   await wait('succeeded', failed.reviewId);
+  const continuityPrompt = messages.at(-1) ?? '';
+  assert.match(continuityPrompt, /同一任务的上一轮提交/, '第二次提交的个人评价要带上一轮评价');
+  assert.match(continuityPrompt, /你写清楚了事情。/);
+  assert.match(continuityPrompt, /你可以补充细节。/);
+  assert.match(continuityPrompt, /8\.5\/10/);
   assert.deepEqual(usedBotIds, new Set(['123', '456']), '同一份学习单的个人评价分发给两个账号');
   assert.equal((await db.worksheetAnswer.findUnique({ where: { id: r1.answerId } }))?.score, 6, '新评分降低时替换旧分，不能累加');
   const teacherAfterSecond = await (await call('GET', `/analysis/q?classroomId=${room.id}`, undefined, '')).json();

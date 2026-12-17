@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { decrypt, isEncrypted } from './crypto.js';
+import { COZE_API_BASE_URL } from './coze-api.js';
 export const SPEECH_KEY = 'coze-speech';
 export type SpeechConfig = { enabled: boolean; credentialId: string; voiceId: string };
 export async function speechConfig(db: PrismaClient): Promise<SpeechConfig> {
@@ -21,7 +22,7 @@ export function splitSpeech(text:string):string[] {
   if(chunk)parts.push(chunk); return parts;
 }
 async function upstream(path:string,token:string,body?:unknown,fetcher:typeof fetch=fetch) {
-  const response=await fetcher(`https://api.coze.cn/v1/audio/${path}`,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(45000),headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const response=await fetcher(`${COZE_API_BASE_URL}/v1/audio/${path}`,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(45000),headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   if(!response.ok || path==='speech' && !/^(audio\/|application\/octet-stream)/i.test(response.headers.get('content-type')??'')) {
     await response.body?.cancel(); throw new Error('扣子语音服务暂不可用，请老师检查令牌的 listVoice、createSpeech 权限和可用额度');
   }

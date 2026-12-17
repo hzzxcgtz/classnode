@@ -22,9 +22,9 @@ test('真实耗时显示秒或分钟，未记录时不估算', () => {
   assert.equal(reviewDurationLabel(-1), null);
 });
 
-test('评价来源仅区分教师主动评分与学生自主评分', () => {
-  assert.equal(reviewSourceLabel('teacher'), '教师主动评分');
-  assert.equal(reviewSourceLabel('student'), '学生自主评分');
+test('评价来源区分教师评价与学生提交', () => {
+  assert.equal(reviewSourceLabel('teacher'), '教师评价');
+  assert.equal(reviewSourceLabel('student'), '学生提交');
 });
 
 test('评价编号逐条换行，兼容空格和中文编号分隔符', () => {

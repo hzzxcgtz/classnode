@@ -14,6 +14,7 @@ import {
 // `WorksheetQuestionNode` 是**只读类型**：`import type` 会被类型擦除整段删掉，
 // 所以它不影响本文件能被 `node --test` 直接执行（`./types` 因此不必带后缀）。
 import type { WorksheetGradeState, WorksheetQuestionNode } from '../../../lib/types';
+import { submitLimitFor } from '../../../../server/src/services/worksheet-submit-limit.ts';
 
 /**
  * 作答的**本地队列** —— 学习单模块「最不能出错」的一块（规格 §8.3）。
@@ -467,6 +468,7 @@ export function hydrateAnswers(
   saved: SavedAnswerRow[],
   queue: WorksheetQueueItem[],
   questions: WorksheetQuestionNode[],
+  allowResubmit = false,
 ): HydratedAnswerState {
   const drafts: Record<string, AnswerDraft> = {};
   const statuses: Record<string, 'draft' | 'submitted'> = {};
@@ -483,8 +485,14 @@ export function hydrateAnswers(
   saved.forEach((row) => {
     const node = byId[row.questionId];
     if (!node) return;
+    const submitCount = typeof row.submitCount === 'number' ? row.submitCount : row.status === 'submitted' ? 1 : 0;
+    const submitLimit = submitLimitFor(node, allowResubmit);
+    // 允许修改并再次提交的题目，已提交的那一稿已经进入「提交记录」；
+    // 输入区始终从空白开始，等学生写下一稿。单次提交的题目保持原地展示已提交内容。
     // `value` 为 `null`（学生清空过）时 `draftFromValue` 给这一题的**空输入态**，正是要的。
-    drafts[row.questionId] = draftFromValue(node, row.value);
+    drafts[row.questionId] = row.status === 'submitted' && submitLimit > 1 && submitLimit > submitCount
+      ? emptyDraftFor(node)
+      : draftFromValue(node, row.value);
     // ⚠️ 不认识的 `status` 落到 **`draft`**（保守的一侧）：反过来落到 `submitted`
     // 会给出一道**在学生眼里改不动**的题（`allowResubmit: false` 时界面会收起输入控件
     // 并显示「老师已设置当前任务提交后不可修改」），而服务端其实还收得下他的改动。
@@ -496,7 +504,7 @@ export function hydrateAnswers(
     wrongBlankIndexes[row.questionId] = row.wrongBlankIndexes ?? [];
     correctBlanks[row.questionId] = row.correctBlanks ?? {};
     lastSent[row.questionId] = row.value;
-    submitCounts[row.questionId] = typeof row.submitCount === 'number' ? row.submitCount : row.status === 'submitted' ? 1 : 0;
+    submitCounts[row.questionId] = submitCount;
   });
 
   // ② 🔴 队列赢（见上面那段）。

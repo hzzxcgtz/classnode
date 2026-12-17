@@ -12274,6 +12274,7 @@ tr:hover td {
 /* AI 评价的计分与触发规则使用同一组紧凑设置卡。 */
 .worksheet-evaluation-options{gap:12px;padding-top:14px}
 .worksheet-evaluation-options>.worksheet-evaluation-option{padding:14px 16px;border:1px solid #dce5ef;border-radius:10px;background:#fff;gap:8px}
+.worksheet-evaluation-options>.worksheet-evaluation-option:only-child{grid-column:1/-1}
 .worksheet-evaluation-options .worksheet-evaluation-number{margin-top:auto;padding-top:4px;min-height:38px;gap:10px}
 .worksheet-evaluation-options input[type="checkbox"]{width:16px;height:16px;accent-color:#3b628e;flex-shrink:0}
 .worksheet-evaluation-options .worksheet-evaluation-number input{width:68px;height:36px;min-height:36px;background:#f8fafc;border-radius:7px}

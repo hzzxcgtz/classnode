@@ -12,6 +12,7 @@ import { encrypt, decrypt, isEncrypted } from '../services/crypto.js';
 import { detectSafeImage, sanitizeSvg } from '../services/upload-security.js';
 import { maskAgentSecret, shouldPreserveAgentSecret } from '../services/agent-secret-policy.js';
 import { toAgentConfig } from '../services/agent-config.js';
+import { COZE_API_BASE_URL } from '../services/coze-api.js';
 // ★ M7b：`purpose` 的归一化（**闸**的取值域住在那个零 import 的模块里）。
 // ⚠️ `toPublicAgent` 是 `{ ...agent, ... }` ⇒ `purpose` 自动随列表下发，不必在那里补一行。
 import { normalizeAgentPurpose } from '../services/agent-purpose.js';
@@ -667,7 +668,7 @@ router.get('/:id/info', async (req, res) => {
         const cozeDecryptedKey = toAgentConfig(cozeAgent, cozeAgent.credential).apiKey;
         const discovered = await discoverCozeBotWithPat(cozeDecryptedKey, agent.name);
         if (discovered) {
-          const baseUrl = 'https://api.coze.cn';
+          const baseUrl = COZE_API_BASE_URL;
           const infoRes = await fetch(`${baseUrl}/v1/bot/get_online_info?bot_id=${discovered.botId}`, {
             method: 'GET',
             headers: { 'Authorization': `Bearer ${cozeDecryptedKey}` },

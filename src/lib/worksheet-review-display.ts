@@ -35,7 +35,7 @@ export function reviewDurationLabel(milliseconds: number | null | undefined): st
 }
 
 export function reviewSourceLabel(source: string): string {
-  return source === 'teacher' ? '教师主动评分' : '学生自主评分';
+  return source === 'teacher' ? '教师评价' : '学生提交';
 }
 /** Split the headings written by the review service before formatting numbered prose. */
 export function feedbackSections(text: string) {

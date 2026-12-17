@@ -4,6 +4,7 @@ import path from 'node:path';
 import type {PrismaClient} from '@prisma/client';
 import {resolveLocalPath} from './ai-proxy.js';
 import {speechToken} from './coze-speech.js';
+import {COZE_API_BASE_URL} from './coze-api.js';
 export const TRANSCRIPTION_CONFIG='audio-transcription-config';
 export async function transcriptionConfig(db:PrismaClient){
  const row=await db.setting.findUnique({where:{key:TRANSCRIPTION_CONFIG}});
@@ -14,7 +15,7 @@ export async function transcriptionConfig(db:PrismaClient){
 const pending=new Map<string,Promise<{text:string;createdAt:string}>>();
 export async function recognizeAudio(bytes:Buffer,token:string,fetcher:typeof fetch=fetch){
  const form=new FormData();form.append('file',new Blob([new Uint8Array(bytes)],{type:'audio/ogg'}),'recording.ogg');
- const response=await fetcher('https://api.coze.cn/v1/audio/transcriptions',{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form,redirect:'error',signal:AbortSignal.timeout(90000)});
+ const response=await fetcher(`${COZE_API_BASE_URL}/v1/audio/transcriptions`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form,redirect:'error',signal:AbortSignal.timeout(90000)});
  if(!response.ok){await response.body?.cancel();throw Error('语音识别失败，请检查令牌的 createTranscription 权限与可用额度后重试');}
  const data=await response.json();if(data.code!==0||typeof data.data?.text!=='string')throw Error('语音识别未返回有效结果，请重试');
  const text=data.data.text.trim();if(!text)throw Error('未识别到有效语音，请播放原音核对后重试');if(text.length>60000)throw Error('转写结果过长');return text;

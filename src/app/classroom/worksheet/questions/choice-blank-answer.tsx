@@ -256,7 +256,8 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
 
   return (
     <>
-      {/* 2026-12-16（教师）：题型图标/别名不要了；结果条浮在右上角，题干从左上角直接开始。 */}
+      {/* 结果条浮在右上角，题干从左上角直接开始；普通主题的题型签由外面那道题
+          统一放在分隔线上（见 worksheet-panel 的 questionTypeTab）。 */}
       {status && <div className={styles.questionStatusFloat}>{status}</div>}
       <ThemePart part="prompt" label="题干"><div className={`${styles.prompt} ${styles.fillPrompt}`}>
         <PromptText

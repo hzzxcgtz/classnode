@@ -1,4 +1,5 @@
 import { waitForCozeUploadSlot } from '../ai-file-queue.js';
+import { COZE_API_BASE_URL } from '../coze-api.js';
 // ============================================================
 // Coze Bot API — HTTP 客户端
 // 封装：fetch + 超时 + 限流 + 通用错误处理 + logid 追踪
@@ -7,7 +8,7 @@ import { waitForCozeUploadSlot } from '../ai-file-queue.js';
 const FETCH_TIMEOUT_MS = 30_000;
 
 export interface ClientOptions {
-  baseUrl?: string;   // 默认 https://api.coze.cn
+  baseUrl?: string;   // 默认见 ../coze-api.ts
   timeout?: number;
 }
 
@@ -62,7 +63,7 @@ export class CozeHttpClient {
     private apiKey: string,
     options?: ClientOptions
   ) {
-    this.baseUrl = (options?.baseUrl || 'https://api.coze.cn').replace(/\/+$/, '');
+    this.baseUrl = (options?.baseUrl || COZE_API_BASE_URL).replace(/\/+$/, '');
     this.timeout = options?.timeout ?? FETCH_TIMEOUT_MS;
   }
 

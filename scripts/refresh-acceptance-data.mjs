@@ -41,7 +41,6 @@ try {
   for(const node of questions) {
    const errors=validateQuestion(node);if(errors.length)throw Error(`${node.id}: ${errors.join(';')}`);
    if(aiEvaluationEnabled(node)) {
-    node.data.aiReviewLimit=5;
     node.data.studentAiReviewEnabled=true;
     if(node.type!=='fill-blank'&&node.type!=='choice-blank'&&!evaluationRequirements(node.data).trim())throw Error(`${node.id} 缺少评价要求`);
     for(const [blank,setting] of Object.entries(node.data.fillBlankSettings??{}))if(setting.evaluationMode==='ai'&&!evaluationRequirements(setting).trim())throw Error(`${blank} 缺少评价要求`);

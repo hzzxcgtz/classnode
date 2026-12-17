@@ -22,10 +22,14 @@ import {
   REWARD_STYLE_OPTIONS,
 } from '@/lib/worksheet-reward';
 import { QuestionCard } from './question-card';
+import type { ContinuityCandidate } from './continuity-settings';
 import { ThemeLayoutEditor } from './theme-layout-editor';
 import { TaskCard } from './task-card';
 import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
-import { TASK_TYPE } from '@/lib/worksheet-questions';
+import { TASK_TYPE, aiScoredFor } from '@/lib/worksheet-questions';
+import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
+import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
+import { answerModeLabel, readReferenceTaskIds } from '../../../../../server/src/services/worksheet-continuity';
 import { isThemePlaceable, placeThemeQuestion, readThemeLayout, unplaceThemeQuestion, type ThemePoint } from '../../../../../server/src/services/worksheet-theme-layout';
 import { WorksheetPreviewModal } from './preview-modal';
 import { questionTypeIcon } from '@/lib/worksheet-question-icons';
@@ -54,6 +58,13 @@ import {
   type EditorBlock,
   type QuestionType,
 } from './worksheet-editor-core';
+
+/** 教师端候选列表里的提示：估计该任务能否产生个人 AI 评价（实际以服务端配置为准）。 */
+function hasIndividualAiReview(node: WorksheetQuestionNode) {
+  return node.type === 'image-canvas'
+    ? canvasAutoReviewIds(node).length > 0
+    : aiEvaluationEnabled(node) || aiScoredFor(node);
+}
 
 /**
  * 学习单编辑页（`/teacher/worksheets/edit/?id=xxx`）。
@@ -159,6 +170,14 @@ function WorksheetEditorBody() {
     : '等待同步…';
   // ★ 2026-09-25：页面只做**哑映射** —— 切段与题号在核心里（纯函数、有测试）。
   const blocks = editorRenderBlocks(content.nodes);
+  const continuityCandidates: ContinuityCandidate[] = blocks.flatMap(block => block.questions).map(row => ({
+    id: row.node.id,
+    heading: row.heading,
+    prompt: row.node.prompt,
+    answerMode: answerModeLabel(row.node),
+    hasAiEvaluation: hasIndividualAiReview(row.node),
+    referenceTaskIds: readReferenceTaskIds(row.node),
+  }));
 
 
   /**
@@ -635,6 +654,7 @@ function WorksheetEditorBody() {
       taskId={row.taskId}
       onDragStart={event => startDrag(event, row.node.id)}
       node={row.node}
+      continuityCandidates={continuityCandidates}
       inheritedPoints={inheritedPoints}
       // ★ 2026-09-26：逐题分值的量词跟着学习单的奖励档走（星星「颗」/ 花朵「朵」/ 分数「分」）。
       pointsUnit={pointsUnitLabel(editor.settings.rewardStyle)}

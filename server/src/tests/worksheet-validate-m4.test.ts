@@ -11,6 +11,7 @@ import {
   type QuestionNode,
   type QuestionType,
 } from '../services/worksheet-questions.js';
+import { submitLimitFor } from '../services/worksheet-submit-limit.js';
 
 /**
  * M4a 的**编辑期校验**（`validateQuestion`）的用例。
@@ -333,13 +334,22 @@ test('归类题：缺归属 / 指向不存在的框 都要拒绝', () => {
   rejected('categorize', { items: [{ id: 'i1', text: '猫' }], zones: [{ id: 'z1', label: '甲' }, { id: 'z1', label: '乙' }], placement: { i1: 'z1' } });
 });
 
-test('允许提交次数：1–20，越界拒绝', () => {
+test('允许提交次数：1–5，越界拒绝', () => {
   accepted('short-answer', { submitLimit: 1 });
+  accepted('short-answer', { submitLimit: 3 });
   accepted('short-answer', { submitLimit: 5 });
-  accepted('short-answer', { submitLimit: 20 });
   rejected('short-answer', { submitLimit: 0 });
-  rejected('short-answer', { submitLimit: 21 });
+  rejected('short-answer', { submitLimit: 6 });
+  rejected('short-answer', { submitLimit: 20 });
   rejected('short-answer', { submitLimit: 1.5 });
+});
+
+test('允许提交次数：新题默认 1 次、上限 5 次，旧 allowResubmit 只作默认值兼容', () => {
+  assert.equal(submitLimitFor({ data: {} }, false), 1);
+  assert.equal(submitLimitFor({ data: {} }, true), 5);
+  assert.equal(submitLimitFor({ data: { submitLimit: 3 } }, false), 3);
+  assert.equal(submitLimitFor({ data: { submitLimit: 5 } }, false), 5);
+  assert.equal(submitLimitFor({ data: { submitLimit: 6 } }, false), 5, '超过上限的旧值按新上限截断');
 });
 
 // ---------------------------------------------------------------------------

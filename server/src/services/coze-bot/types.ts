@@ -289,7 +289,7 @@ export interface FileData {
 export interface CozeAgentConfig {
   apiKey: string;
   botId: string;
-  baseUrl?: string;     // 默认 https://api.coze.cn
+  baseUrl?: string;     // 默认见 ../coze-api.ts
   conversationId?: string;
 }
 

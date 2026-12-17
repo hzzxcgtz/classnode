@@ -109,3 +109,12 @@
 本次“栏目读完”不表示 docs.coze.cn 同域的低代码、扣子、罗盘、全部教程、全部计费与协议等其他栏目已全部读完，亦不包含每个页面的所有外链内容。
 
 后续每次核实追加日期、来源、结论和项目适用范围；发现旧结论变化时直接更新并说明差异。涉及扣子的开发先读本文件，再打开对应官方来源核对。
+
+## 2026-12-17 更新：品牌迁移与低代码 API 域名
+
+来源：[扣子品牌升级为 TRAE 轻量版](https://docs.coze.cn/coze-brand-upgrade-for-personal)、[扣子更名为 TRAE 轻量版及访问地址变更公告（企业版）](https://docs.coze.cn/coze-brand-upgrade-for-team-and-enterprise)、[API 介绍](https://docs.coze.cn/developer_guides_coze_api_overview)、[发起对话](https://docs.coze.cn/developer_guides_chat_v3)。
+
+- 2026-12-11 起，扣子升级为 **TRAE 轻量版**；官方 API 文档给出的基础地址是 `https://api-lite.trae.cn`，个人免费版也有 API 额度。
+- 旧的 `https://api.coze.cn` 对部分账号会返回 4026：`You should use a Coze Pro account to access this endpoint.`；这不是 ClassNode 的提示词或批次逻辑错误。
+- ClassNode 的 Coze 低代码接口已默认改用 `https://api-lite.trae.cn`。个别仍要使用旧地址的部署可用 `CLASSNODE_COZE_API_BASE_URL` 覆盖；智能体自己的 `apiUrl` 仍优先。
+- 2026-12-17 用现有 Pro 令牌实测：新地址的 `/v3/chat`（文本、流式、图片、音频）、`/v1/files/upload`、`/v1/bot/get_online_info`、`/v1/workspaces`、`/v1/audio/voices` 均可调用。

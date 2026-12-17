@@ -237,7 +237,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
     onDataChange({
       ...reconcileFillCombinations(node.data.fillAnswerCombinations, slots.map(slot => slot.id)),
       fillBlankSettings: writeFillSettings(node, runs, next),
-      ...(next.some(setting => setting.mode === 'audio' && setting.evaluationVersion !== 1) ? { studentAiReviewEnabled: node.data.studentAiReviewEnabled ?? true, aiReviewLimit: node.data.aiReviewLimit ?? 1 } : {}),
+      ...(next.some(setting => setting.mode === 'audio' && setting.evaluationVersion !== 1) ? { studentAiReviewEnabled: node.data.studentAiReviewEnabled ?? true } : {}),
       ...patch,
     });
   };
@@ -408,7 +408,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
               {canUseAI && <EvaluationSettings singleSwitch exampleMode={setting.mode === 'audio' ? 'audio' : 'keyboard'}
                 rewardStyle={rewardStyle} onImagesUploaded={urls => onAppendEvaluationImages?.(urls, slot.id)}
                 unit={pointsUnit} data={setting as unknown as Record<string, unknown>} legacyMode={mode}
-                legacyScored={mode === 'ai'} maxScore={setting.maxScore ?? inheritScore} limit={Number(node.data.aiReviewLimit) || 1}
+                legacyScored={mode === 'ai'} maxScore={setting.maxScore ?? inheritScore}
                 onTriggerChange={onDataChange} onChange={(patch, trigger) => updateSettings(updateFillEvaluation(explicitSettings(), index, {
                   ...patch, gradingMode: patch.evaluationMode === 'ai' ? 'ai' : 'none',
                 }), { ...trigger, ...(patch.evaluationMode === 'ai' && patch.evaluationScored === true

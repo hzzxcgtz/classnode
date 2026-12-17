@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import agentRoutes from '../routes/agents.js';
 import { encrypt } from '../services/crypto.js';
+import { COZE_API_BASE_URL } from '../services/coze-api.js';
 
 test('info-preview 可用共享令牌 ID 获取 Coze 资料，且明文只在服务端解密', async (t) => {
   const sharedToken = 'pat_shared_for_preview';
@@ -20,7 +21,7 @@ test('info-preview 可用共享令牌 ID 获取 Coze 资料，且明文只在服
   let authorization = '';
   globalThis.fetch = async (input, init) => {
     const url = String(input);
-    if (url.startsWith('https://api.coze.cn/')) {
+    if (url.startsWith(`${COZE_API_BASE_URL}/`)) {
       authorization = new Headers(init?.headers).get('authorization') ?? '';
       return new Response(JSON.stringify({
         data: { name: '课堂分析助手', onboarding_info: { prologue: '你好' } },

@@ -7,6 +7,7 @@
 //   await coze.chat('你好', { userName: 'student_123' });
 // ============================================================
 import { CozeHttpClient, ClientOptions } from './client.js';
+import { COZE_API_BASE_URL } from '../coze-api.js';
 import { ConversationAPI } from './conversation.js';
 import { MessageAPI } from './message.js';
 import { ChatAPI, StreamCallbacks } from './chat.js';
@@ -67,7 +68,7 @@ export class CozeBot {
 
   constructor(config: CozeAgentConfig) {
     this.botId = config.botId;
-    this.baseUrl = config.baseUrl || 'https://api.coze.cn';
+    this.baseUrl = config.baseUrl || COZE_API_BASE_URL;
 
     const opts: ClientOptions = {
       baseUrl: this.baseUrl,

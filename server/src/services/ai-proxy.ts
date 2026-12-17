@@ -1,6 +1,7 @@
 import { runCozeFileRequest, runFileRequest, trackCozeRequest } from './ai-file-queue.js';
 import { anonymizer } from './anonymizer.js';
 import { CozeBot } from './coze-bot/index.js';
+import { COZE_API_BASE_URL, cozePermissionErrorHint } from './coze-api.js';
 import { CozeStreamError } from './coze-bot/chat.js';
 import { CozeClientError } from './coze-bot/client.js';
 import type { EnterMessage, StreamCallbacks } from './coze-bot/index.js';
@@ -308,7 +309,7 @@ export async function discoverCozeBotWithPat(pat: string, matchName?: string): P
   iconUrl?: string;
 } | null> {
   try {
-    const baseUrl = 'https://api.coze.cn';
+    const baseUrl = COZE_API_BASE_URL;
 
     // 获取工作区列表
     const wsRes = await fetchWithTimeout(`${baseUrl}/v1/workspaces`, {
@@ -355,7 +356,7 @@ export async function fetchAgentGreeting(agent: AgentConfig): Promise<string | n
   try {
     switch (agent.platform) {
       case 'coze': {
-        const baseUrl = agent.apiUrl || 'https://api.coze.cn';
+        const baseUrl = agent.apiUrl || COZE_API_BASE_URL;
         // GET /v1/bot/get_online_info 返回 OnboardingInfoV2 含 prologue
         const url = `${baseUrl}/v1/bot/get_online_info?bot_id=${agent.botId}`;
         const response = await fetchWithTimeout(url, {
@@ -374,7 +375,7 @@ export async function fetchAgentGreeting(agent: AgentConfig): Promise<string | n
       }
       case 'coze-agent': {
         if (!agent.botId) return null;
-        const baseUrl = 'https://api.coze.cn';
+        const baseUrl = COZE_API_BASE_URL;
         const res = await fetchWithTimeout(`${baseUrl}/v1/bot/get_online_info?bot_id=${agent.botId}`, {
           method: 'GET',
           headers: { 'Authorization': `Bearer ${agent.apiKey}` },
@@ -408,7 +409,7 @@ export async function fetchAgentInfo(agent: AgentConfig): Promise<{
   try {
     switch (agent.platform) {
       case 'coze': {
-        const baseUrl = agent.apiUrl || 'https://api.coze.cn';
+        const baseUrl = agent.apiUrl || COZE_API_BASE_URL;
         const url = `${baseUrl}/v1/bot/get_online_info?bot_id=${agent.botId}`;
         const response = await fetchWithTimeout(url, {
           method: 'GET',
@@ -428,7 +429,7 @@ export async function fetchAgentInfo(agent: AgentConfig): Promise<{
       }
       case 'coze-agent': {
         if (!agent.botId) return null;
-        const baseUrl = 'https://api.coze.cn';
+        const baseUrl = COZE_API_BASE_URL;
         const result: { name?: string; iconUrl?: string; greeting?: string } = {};
 
         const infoRes = await fetchWithTimeout(`${baseUrl}/v1/bot/get_online_info?bot_id=${agent.botId}`, {
@@ -462,9 +463,9 @@ export async function testAgentAvailability(agent: AgentConfig): Promise<{ succe
   try {
     const result = await proxyAIRequest(agent, '你好，请回复"连接成功"', '测试用户');
     if (result.success) return { success: true };
-    return { success: false, error: result.error || '可用性测试失败' };
+    return { success: false, error: cozePermissionErrorHint(result.error || '可用性测试失败') };
   } catch (error: unknown) {
-    return { success: false, error: getErrorMessage(error, '测试请求异常') };
+    return { success: false, error: cozePermissionErrorHint(getErrorMessage(error, '测试请求异常')) };
   }
 }
 
@@ -1287,7 +1288,7 @@ export async function proxyAnalysisRequest(
     });
     return { success: true, content: result.content };
   } catch (error: unknown) {
-    return { success: false, error: getErrorMessage(error, '分析请求失败') };
+    return { success: false, error: cozePermissionErrorHint(getErrorMessage(error, '分析请求失败')) };
   }
 }
 

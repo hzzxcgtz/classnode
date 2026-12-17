@@ -4,8 +4,9 @@ import { submitLimitFor } from '../../../../server/src/services/worksheet-submit
 import { ThemePart, ThemePartsContext, themeInk, themePosition, type ThemeLayoutControls } from '@/components/worksheet-theme-parts';
 import { WorksheetDirectory } from './worksheet-directory';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
+import { AnswerViewBody } from '@/app/teacher/classroom/answer-view';
 
-import { ReviewFailure, ReviewHistory, type AnswerReview } from './review-history';
+import { ReviewFailure, SubmissionHistory, type AnswerReview } from './review-history';
 
 import { AiReviewFeedback } from './ai-review-feedback';
 import { ReviewThinking } from './review-thinking';
@@ -25,7 +26,8 @@ import type { WorksheetAnswerMode, WorksheetGradeState, WorksheetQuestionNode } 
 import { answerModeView, normalizeAnswerMode, normalizeOpenQuestions } from '@/lib/worksheet-answer-mode';
 // 奖励的取值域、默认档与取值函数只有一份（规格 §9）—— 教师端那个设置面板引的也是它。
 import { resolveFullPoints, resolveRewardScale, resolveWorksheetFullStep, rewardAmount, type RewardScale } from '@/lib/worksheet-reward';
-import { correctKeysFromPayload, isMultipleChoice, questionCanEarnReward, questionTypeLabel, studentVisibleGroups, type AnswerableGroup } from '@/lib/worksheet-questions';
+import { aiScoredFor, correctKeysFromPayload, isMultipleChoice, questionCanEarnReward, questionTypeLabel, questionTypeNickname, studentVisibleGroups, type AnswerableGroup } from '@/lib/worksheet-questions';
+import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { readBlankCount } from '@/lib/worksheet-answer-value';
 import { fillWholeScore, fillSettingsFor, hasExplicitFillGrading } from '@/lib/worksheet-fill-modes';
@@ -45,7 +47,7 @@ import type { WorksheetBackgroundTheme, WorksheetSurfaceOpacity } from '@/lib/ty
 // ★ M4a/D1：作答态的形状与那两个转换函数住在 `lib/worksheet-answer-value.ts`
 //（`worksheet-questions.ts` 只是转出它们）。这里直接引那个文件，是为了让
 // 「面板读/写的是哪个形状」在这份 import 清单里就看得见。
-import { emptyDraftFor, isDraftEmpty, type AnswerDraft } from '@/lib/worksheet-answer-value';
+import { draftFromValue, emptyDraftFor, isDraftEmpty, type AnswerDraft } from '@/lib/worksheet-answer-value';
 import type { ModulePanelProps } from '../classroom-types';
 import { ClassroomToast, useOverlayPortal } from '../layer-overlays';
 import { MODULE_META } from '../module-meta';
@@ -324,8 +326,9 @@ export interface WorksheetQuestionListProps {
    * 🔴 不是「题目树里所有节点」：任务不是一道题（它没有作答控件），把它算进来会让
    * 屏幕上多出一张只有标题、没东西可答的卡（spec §十一）。
    *
-   * ★ 2026-09-25（教师裁定）：学生看到的那一页**按任务分块** —— 任务名自己占一行，
-   * 小题上不再挂编号、也不再写题型文字（题型退化成一个象形图标）。
+   * ★ 2026-09-25（教师裁定）：学生看到的那一页**按任务分块** —— 任务名自己占一行。
+   * ★ 2026-12-17：普通主题的小题在分隔线上重新显示题型索引签（图标 + 学生别名）；
+   * 它不占题干那一行。图文主题仍按自己的定位显示。
    * 空任务已经由 `studentVisibleGroups` 滤掉，所以这里每一段至少有一道小题。
    */
   groups: AnswerableGroup[];
@@ -341,10 +344,8 @@ export interface WorksheetQuestionListProps {
   /** Icon style for rating inputs, independent of earned rewards in previews. */
   ratingIconStyle?: RewardScale['style'];
   /**
-   * 「提交之后还能不能改」（规格 §8.4 的第二层，第一层在服务端的 409）。
-   *
-   * `false` ⇒ **已提交**的题收起输入控件、不渲染「重新提交」。只读态（预览）不受影响 ——
-   * 那里 `statuses` 是空的，没有「已提交」可言。
+   * 学习单级「提交后可以修改」的旧开关。现在由逐题 `submitLimit` 决定能否修改；
+   * 只有题目没有逐题设置时，才用它换算默认提交次数（`true` ⇒ 5，`false` ⇒ 1）。
    */
   allowResubmit: boolean;
   /** 每道题已成功提交过几次（服务端答案行的 submitCount）。 */
@@ -461,6 +462,7 @@ export function WorksheetQuestionList({
     <div className={styles.questions} data-theme-editor={themeEditor ? '1' : undefined} data-interactive={interactive ? '1' : '0'} data-review-only={reviewOnly || undefined}>
       {visibleGroups.map((group, groupIndex) => {
         const layout = group.themeLayout;
+        const ordinaryTheme = !group.themeLayout;
         const placements = new Map(layout?.placements.map(placement => [placement.questionId, placement]));
         const placedItems = group.items.filter(({ node }) => placements.has(node.id));
         const renderQuestion = ({ node, heading, label }: AnswerableGroup['items'][number]) => {
@@ -482,25 +484,28 @@ export function WorksheetQuestionList({
         const questionRewardEnabled = questionCanEarnReward(node);
         const personalReview = canvasTask
           ? node.data.studentAiReviewEnabled === true || canvasAutoReviewIds(node).length > 0
-          : aiEvaluationEnabled(node);
+          : aiEvaluationEnabled(node) || aiScoredFor(node);
         const questionReviews = reviews.filter(r => r.questionId === node.id);
         const latestReview = questionReviews.filter(r => r.status === 'succeeded' && r.evaluatedAt).sort((a, b) => Date.parse(b.evaluatedAt!) - Date.parse(a.evaluatedAt!))[0];
         const pendingReview = questionReviews.find(r => r.status === 'pending');
         const reviewPending = Boolean(pendingReview);
         const reviewQueued = pendingReview?.phase === 'queued';
-        const reviewLimit = canvasTask ? Infinity : typeof node.data.aiReviewLimit === 'number' ? node.data.aiReviewLimit : 1;
-        const reviewUsed = questionReviews.filter(r => r.status === 'succeeded' && r.source === 'student').length;
-        const reviewRemaining = Math.max(0, reviewLimit - reviewUsed);
         const studentHistoryReviews = questionReviews.filter(r => r.source === 'student');
-        const showReviewHistory = studentHistoryReviews.length > 0 && ((!canvasTask && reviewLimit > 1)
+        // 「允许提交次数」是唯一的修改闸门；每次有效提交都会自动评价。
+        const submitLimit = submitLimitFor(node, allowResubmit);
+        const multiAttempt = submitLimit > 1;
+        const showReviewHistory = studentHistoryReviews.length > 0 && (multiAttempt
           || studentHistoryReviews.some(r => r.status === 'superseded'));
         const latestFailedReview = questionReviews[0]?.status === 'failed' ? questionReviews[0] : null;
-        const canRetryLatest = Boolean(personalReview && latestFailedReview?.source === 'student' && latestFailedReview.canRetry !== false && reviewRemaining > 0 && !reviewPending && onRetryReview);
+        const canRetryLatest = Boolean(personalReview && latestFailedReview?.source === 'student' && latestFailedReview.canRetry !== false && !reviewPending && onRetryReview);
         const currentFeedbackAvailable = !questionReviews.length || questionReviews[0].status === 'succeeded';
-        // 「允许提交次数」是唯一的修改闸门；AI 评价次数/评价中不再锁作答。
-        const submitLimit = submitLimitFor(node, allowResubmit);
         const submitCount = submitCounts?.[node.id] ?? (submitted ? 1 : 0);
         const locked = submitted && submitCount >= submitLimit;
+        // 多次提交时，每次交完都换一个 key，把拍照/录音等控件里的临时状态一并清掉。
+        const attemptKey = multiAttempt ? `${node.id}:${submitCount}` : node.id;
+        // 已经有多稿且到达提交上限时，下方时间线已经完整展示每一稿，不再在题目顶部重复一份。
+        const hideAnswerPreview = interactive && multiAttempt && locked && studentHistoryReviews.length > 1
+          && node.type !== 'fill-blank' && node.type !== 'choice-blank';
         const untouched = raw === undefined || isDraftEmpty(raw);
         const deskReview = deskReviewSettings(node);
         const widgets = canvasAnswerWidgets(node);
@@ -517,13 +522,13 @@ export function WorksheetQuestionList({
           return part && (recordedInPreview || !isDraftEmpty(part)) && (!review || (part.kind === 'audio' && part.deskRating?.maxStars === review.maxStars));
         }).length : 0;
         const awaitingDeskRating = Boolean(!composite && deskReview && (!raw || raw.kind !== 'audio' || raw.deskRating?.maxStars !== deskReview.maxStars));
-        // 没内容可提交、又还没交过 ⇒ 按钮按不动（点下去必然被服务端 400 拒）。
+        // 没内容可提交 ⇒ 按钮按不动（点下去必然被服务端 400 拒）。
         const ratingError = node.type === 'rating' ? ratingSubmissionError(node.data, raw?.kind === 'rating' ? { ...raw, format: 'rating/v1' } : null) : null;
         const ratingIncomplete = ratingError !== null;
-        const submitDisabled = ratingIncomplete || Boolean(submitting[node.id]) || pendingCanvas[node.id] || awaitingDeskRating || (composite && completeRegions < widgets.length) || (raw?.kind === 'fill' && Boolean(raw.pendingAudio?.length)) || (!submitted && untouched);
+        const submitDisabled = ratingIncomplete || Boolean(submitting[node.id]) || pendingCanvas[node.id] || awaitingDeskRating || (composite && completeRegions < widgets.length) || (raw?.kind === 'fill' && Boolean(raw.pendingAudio?.length)) || untouched;
         // ★ M5a：课堂级锁定也禁用控件（停笔），但它**不**收起提交按钮 ——
         // 裁定 ③ 是「停笔，但还能交卷」。见下面渲染那一段。
-        // 教师预览（previewOnly）是试填：不受已提交/AI 评价次数锁影响，否则输入框会被禁用。
+        // 教师预览（previewOnly）是试填：不受已提交锁影响，否则输入框会被禁用。
         const controlsDisabled = !interactive || (!previewOnly && locked) || classroomLocked || (canvasTask && Boolean(submitting[node.id]));
         const promptRuns = readPromptRunsFor(node);
         // 填空题的空 ↔ 作答草稿的绑定（见 `PromptText` 的 `blanks`）。
@@ -651,6 +656,7 @@ export function WorksheetQuestionList({
             ⚠️ `draft` 而不是 `raw`：渲染用的起点必须是有形状的那一份。 */
         const input = (inputNode: WorksheetQuestionNode, inputDraft: AnswerDraft | undefined, change: (draft: AnswerDraft) => void,
           onMediaBusyChange?: (busy: boolean) => void, renderCanvasPhotoTrigger?: RenderCanvasPhotoTrigger) => <QuestionInput
+          key={attemptKey}
           onMediaBusyChange={onMediaBusyChange}
           renderCanvasPhotoTrigger={renderCanvasPhotoTrigger}
           worksheetId={worksheetId}
@@ -681,12 +687,46 @@ export function WorksheetQuestionList({
           // 这条接线由 `panel-props-parity.test.ts` 看着（它查「每一个可选 prop 都传了」）。
           correctBlanks={correctBlanks?.[node.id]}
         />;
-        // ★ 2026-09-25（第二轮终审 F5）：`section` 的 `aria-label` 是**可访问名**，
-        // 🔴 **视觉上仍然没有编号与题型文字**（教师裁定）—— 它不进视觉、不影响那条裁定。
-        // 加它的理由：去掉那个题号徽章时，顺带把这一题在页面里唯一的身份一起删了 ——
-        // 读屏用户听到的只有「题干 + 控件」，说不出自己在做哪一题。
+        // 提交记录里的作品要和单次提交时长得一样、功能也一样：走同一套作答控件，
+        // 只是全部 disabled。填空/选择填空的答案与题干绑在一起，保留 AnswerViewBody 呈现。
+        const renderRecordValue = (review: AnswerReview) => {
+          const recordDraft = draftFromValue(node, review.value);
+          const recordInput = (recordNode: WorksheetQuestionNode, recordDraftValue: AnswerDraft | undefined) => <QuestionInput
+            key={recordNode.id}
+            node={recordNode}
+            draft={recordDraftValue}
+            disabled
+            localOnly={false}
+            worksheetId={worksheetId}
+            rewardStyle={ratingIconStyle ?? reward?.style}
+          />;
+          if (node.type === 'fill-blank' || node.type === 'choice-blank') {
+            return <AnswerViewBody node={node} value={review.value} neutral transcription={false} transcriptionActions={false} />;
+          }
+          if (canvas && !canvasUnavailable) {
+            return <ImageCanvasTask
+              key={review.id}
+              canvas={canvas}
+              node={node}
+              draft={recordDraft}
+              disabled
+              worksheetId={worksheetId}
+              previewOnly={false}
+              onChange={() => {}}
+            >
+              {(regionNode, regionDraft) => recordInput(regionNode, regionDraft)}
+            </ImageCanvasTask>;
+          }
+          if (usesCanvasAnswers(node)) {
+            return <AnswerViewBody node={node} value={review.value} neutral transcription={false} transcriptionActions={false} />;
+          }
+          return recordInput(node, recordDraft);
+        };
+        // ★ 2026-09-25（第二轮终审 F5）：`section` 的 `aria-label` 是**可访问名**。
+        // 2026-12-17 起普通主题的题型签只是装饰/索引（aria-hidden），这一段仍是
+        // 读屏用户识别题目的依据；图文主题没有题型签，也靠它。
         const actions = (<>
-            {(interactive || reviewOnly) && !canvasTask && <AiReviewFeedback reason={aiReferenceScore?.comment || (feedbackReady ? latestReview?.reason : null)} advice={studentAdvice || (feedbackReady ? latestReview?.advice : null)} review={latestReview} />}
+            {(interactive || reviewOnly) && !canvasTask && !(interactive && showReviewHistory) && <AiReviewFeedback reason={aiReferenceScore?.comment || (feedbackReady ? latestReview?.reason : null)} advice={studentAdvice || (feedbackReady ? latestReview?.advice : null)} review={latestReview} />}
 
             {/* 「提交本题」内联在每题下方，**不做固定底栏**（规格 §3-AC）。
                 ⚠️ 锁住时不渲染按钮，而是说清楚为什么 —— 一个按不动的「重新提交」比
@@ -694,8 +734,15 @@ export function WorksheetQuestionList({
             {/* ⊘ 2026-09-28（教师）：「这个字不要了」—— 原来 `locked` 那一支只有一句话
                 （「这道题已经完成，老师设置为不能再修改」），删掉之后那一支空了。
                 ⇒ 直接改成「非锁定才渲染提交区」：锁定时这里什么都不画（按钮本来就不渲染）。 */}
-            {interactive && showReviewHistory && <ReviewHistory node={node} reviews={studentHistoryReviews} onRetry={personalReview && reviewRemaining > 0 && !reviewPending ? onRetryReview : undefined} />}
+            {interactive && showReviewHistory && <SubmissionHistory reviews={studentHistoryReviews} onRetry={personalReview && !reviewPending ? onRetryReview : undefined}
+              renderReviewValue={renderRecordValue} />}
             {interactive && !showReviewHistory && latestFailedReview && !reviewPending && <ReviewFailure review={latestFailedReview} onRetry={canRetryLatest && onRetryReview ? () => onRetryReview(latestFailedReview.id) : undefined} />}
+            {/* 到达提交上限不等于评价已经结束：提交后 locked 也会立刻出现，所以这张卡必须在锁定判断之外。 */}
+            {interactive && !previewOnly && !canvasUnavailable && personalReview && reviewPending && (
+              <div className={`${styles.reviewStatus}${styles.reviewThinkingCard}`} role="status">
+                <ReviewThinking key={`${pendingReview!.id}-${pendingReview!.phase}`} queued={reviewQueued} />
+              </div>
+            )}
             {interactive && !previewOnly && !canvasUnavailable && !locked && (
                 <>
                   {/* ★ M5a：锁定期间**保留提交**（停笔但可交卷），这句话是它的说明。
@@ -704,11 +751,7 @@ export function WorksheetQuestionList({
                   {classroomLocked && (
                     <p className={styles.lockedNote}>老师已锁定作答 —— 只能提交已保存的内容</p>
                   )}
-                  {personalReview && (reviewPending || (!canvasTask && reviewLimit > 1)) && <div className={`${styles.reviewStatus}${reviewPending ? ` ${styles.reviewThinkingCard}` : ''}`} role="status">
-                    {reviewPending ? <ReviewThinking key={`${pendingReview!.id}-${pendingReview!.phase}`} queued={reviewQueued} /> : <span>还可评价 <strong>{reviewRemaining}</strong> 次</span>}
-                  </div>}
-
-                  {(!personalReview || reviewRemaining > 0 || reviewPending) && !(submitted && (canvasTask || canRetryLatest)) && <div className={`${styles.submitRow}${node.type === 'rating' ? ` ${styles.ratingSubmitRow}` : ''}`}>
+                  {!(submitted && canvasTask) && <div className={`${styles.submitRow}${node.type === 'rating' ? ` ${styles.ratingSubmitRow}` : ''}`}>
                     <button
                       type="button"
                       className={`${styles.submitButton}${submitted ? ` ${styles.submitButtonResubmit}` : ''}`}
@@ -726,14 +769,13 @@ export function WorksheetQuestionList({
                           <span className={styles.spinner} aria-hidden="true" />
                           正在保存…
                         </>
-                      ) : reviewPending ? (reviewQueued ? '等待 AI 评价…' : 'AI 思考中…')
-                        : canvasTask ? '提交整题'
-                          : personalReview && reviewRemaining > 0 ? '完成作答并提交' : submitted ? '保存修改' : '完成作答并提交'}
+                      ) : canvasTask ? '提交整题'
+                        : submitted ? `提交第 ${submitCount + 1} 次作答` : '完成作答并提交'}
                     </button>
                   </div>}
                 </>
             )}
-            {canvasTask && submitted && (interactive || reviewOnly) && (() => {
+            {canvasTask && submitted && (interactive || reviewOnly) && !(interactive && showReviewHistory) && (() => {
               const partial = pendingReview ?? (!showReviewHistory ? latestFailedReview : null);
               if (partial?.reason) return <div>
                 <p className={styles.cardNote}>{reviewPending ? '以下作答区已完成评价，其余还在处理中。' : '以下作答区已完成评价，可重新获取整题评价。'}</p>
@@ -753,6 +795,12 @@ export function WorksheetQuestionList({
             key={node.id}
             aria-label={`${heading} ${canvas ? '图文题' : questionTypeLabel(node.type)}`}
           >
+            {ordinaryTheme && (
+              <span className={styles.questionTypeTab} aria-hidden="true">
+                {questionTypeIcon(canvas ? 'image-canvas' : node.type)}
+                {canvas ? '图文题' : questionTypeNickname(node.type)}
+              </span>
+            )}
             {group.themeLayout && !placement && <span className={styles.themeQuestionNumber}>第 {label} 题</span>}
             {!placement && interactive && questionRewardEnabled && reward && gradeStates?.[node.id] === 'correct' && (rewardBursts?.[node.id] ?? 0) > 0 ? (
               <RewardBurst
@@ -767,6 +815,7 @@ export function WorksheetQuestionList({
                 🔴 所以这里要**跳过**下面那两块 —— 否则题干会画两遍。 */}
             {(node.type === 'choice-blank' || node.type === 'fill-blank') ? (
               <ChoiceBlankAnswer
+                key={attemptKey}
                 worksheetId={worksheetId}
                 localOnly={previewOnly}
                 node={node}
@@ -783,7 +832,8 @@ export function WorksheetQuestionList({
                 在此之前这里画一次、教师编辑页折叠时另画一次，两份都不会因为另一份改了
                 而报错。样式（粗细 / 斜 / 下划线 / 着重号 / 颜色）由 `promptRunStyle` 给，
                 本组件的 `.prompt` 只管基线（字号 / 行高 / 换行 / 默认色）。 */}
-            {/* 2026-12-16（教师）：题型图标/别名不要了；题干直接和结果条并排，题干从卡片左上角开始。 */}
+            {/* 2026-12-17：普通主题的题型图标/别名移到分隔线上的索引签里；题干仍从
+                卡片左上角开始，结果条仍与题干并排。图文主题保持原来的结构。 */}
             <div className={styles.questionHead}>
             {!canvas && <ThemePart part="prompt" label="题干"><div className={`${styles.prompt}${node.type === 'rating' ? ` ${styles.ratingPrompt}` : ''}`}>
               {/* ★ 2026-09-27（教师）：「学生页面中，如果是多选题的话，要在题干前面自动加上
@@ -817,7 +867,8 @@ export function WorksheetQuestionList({
             </ThemePart>}
 
             {canvasUnavailable ? <p className={styles.cardNote}>这道图文题暂时无法加载，请告诉老师检查学习单。</p>
-              : canvas ? <ThemePart part="answer" label="作答区"><ImageCanvasTask key={getGeneration?.(node.id)} canvas={canvas} node={node} onChange={part => onChange?.(node, part)}
+              : hideAnswerPreview ? null
+              : canvas ? <ThemePart part="answer" label="作答区"><ImageCanvasTask key={`${getGeneration?.(node.id) ?? ''}:${multiAttempt ? submitCount : 0}`} canvas={canvas} node={node} onChange={part => onChange?.(node, part)}
               worksheetId={worksheetId} previewOnly={previewOnly} getGeneration={getGeneration ? () => getGeneration(node.id) : undefined}
               onBusyChange={busy => setPendingCanvas(current => ({ ...current, [node.id]: busy }))}
               draft={draft} disabled={controlsDisabled || Boolean(submitting[node.id])}>{input}</ImageCanvasTask></ThemePart>
@@ -860,17 +911,50 @@ export function WorksheetQuestionList({
         <div
           className={styles.group}
           data-container={group.title || group.titleHidden || group.themeLayout ? '1' : '0'}
+          data-ordinary-theme={ordinaryTheme ? '1' : undefined}
           key={`${groupIndex}:${group.title ?? ''}`}
           data-worksheet-group={group.items[0]?.node.id}
         >
-          {group.title && <h3 className={styles.groupTitle}>{themeNumbers[groupIndex] > 0 && <span className={styles.themeTitleNumber}>{themeNumbers[groupIndex]}</span>}{group.title}</h3>}
-          {/* ★ 2026-09-25（教师裁定）：任务的**描述** —— 例如「读下面的材料，回答 1–3 题」。
-              它挂在任务上（`data.description`），不是题目的一部分。 */}
-          {group.description && <div className={styles.groupDescription}>
-            {group.description.split(/\r?\n/).filter(paragraph => paragraph.trim()).map((paragraph, index) => (
-              <p key={index}>{paragraph.trim()}</p>
-            ))}
-          </div>}
+          {ordinaryTheme ? (
+            (group.title || group.description) && (
+              <header className={styles.ordinaryThemeHead}>
+                {group.title && (
+                  <div className={styles.ordinaryThemeTitleRow}>
+                    {themeNumbers[groupIndex] > 0 && (
+                      <span className={styles.ordinaryThemeSeal} aria-hidden="true">
+                        <span>主题</span>
+                        <strong>{String(themeNumbers[groupIndex]).padStart(2, '0')}</strong>
+                      </span>
+                    )}
+                    <div className={styles.ordinaryThemeHeading}>
+                      {themeNumbers[groupIndex] > 0 && (
+                        <span className={styles.ordinaryThemeKicker}>第 {themeNumbers[groupIndex]} 站</span>
+                      )}
+                      <h3 className={styles.ordinaryThemeTitle}>{group.title}</h3>
+                    </div>
+                  </div>
+                )}
+                {group.description && (
+                  <div className={styles.ordinaryThemeDescription}>
+                    {group.description.split(/\r?\n/).filter(paragraph => paragraph.trim()).map((paragraph, index) => (
+                      <p key={index}>{paragraph.trim()}</p>
+                    ))}
+                  </div>
+                )}
+              </header>
+            )
+          ) : (
+            <>
+              {group.title && <h3 className={styles.groupTitle}>{themeNumbers[groupIndex] > 0 && <span className={styles.themeTitleNumber}>{themeNumbers[groupIndex]}</span>}{group.title}</h3>}
+              {/* ★ 2026-09-25（教师裁定）：任务的**描述** —— 例如「读下面的材料，回答 1–3 题」。
+                  它挂在任务上（`data.description`），不是题目的一部分。 */}
+              {group.description && <div className={styles.groupDescription}>
+                {group.description.split(/\r?\n/).filter(paragraph => paragraph.trim()).map((paragraph, index) => (
+                  <p key={index}>{paragraph.trim()}</p>
+                ))}
+              </div>}
+            </>
+          )}
           {layout && <WorksheetThemeImage layout={layout} stageRef={themeEditor?.stageRef} editorZoom={themeEditor?.zoom}
             editorToolbar={themeEditor?.toolbar} onEditorZoom={themeEditor?.onZoom}>
             {overlays.map(item => item.question)}
@@ -986,23 +1070,25 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
       const auth = { ...getStudentSessionAuthorization() };
       const base = `${getApiBaseUrl()}/api/worksheets/${encodeURIComponent(worksheetId)}`;
       try {
-        // 🔴 **两次读取并行、一起失败**（`Promise.all`，不是一个接一个）：
-        //   · 并行的理由是延迟 —— 学生端那台老 iPad 上，两次串行就是两个来回；
+        // 🔴 **三次读取并行、一起失败**（`Promise.all`，不是一个接一个）：
+        //   · 并行的理由是延迟 —— 学生端那台老 iPad 上，多次串行就是多个来回；
         //   · 「一起失败」是**本修复要害**的一条：作答读不回来而题目照常显示的话，
         //     学生看到的是一份**空白**的卷子，而他的作答其实好好地躺在服务端 ——
         //     那正是这次要修的那个症状，只是换了个成因。宁可整块报错 + 给一个重试按钮
         //     （下面那个 `error` 卡片），也不要让他看着空白以为自己白写了。
-        const [viewRes, rowsRes] = await Promise.all([
+        //   · 提交记录现在也是多次提交题目的作答展示本身，所以和题目、作答一起读。
+        const [viewRes, rowsRes, reviewsRes] = await Promise.all([
           fetch(`${base}/student-view`, { credentials: 'include', headers: auth, signal: controller.signal }),
           // ⚠️ 与 `student-view` **分两条路**（不是把那五列塞进 `student-view` 的响应体）：
           // 理由写在服务端 `GET /:id/answers` 的注释里 —— 一句话是「那条响应体被一条
           // 对整串做 `!includes('answers')` 的红线用例守着，红线不该为新功能让路」。
           fetch(`${base}/answers`, { credentials: 'include', headers: auth, signal: controller.signal }),
+          fetch(`${base}/answers/reviews`, { credentials: 'include', headers: auth, signal: controller.signal }),
         ]);
         if (cancelled) return;
-        if (!viewRes.ok || !rowsRes.ok) {
+        if (!viewRes.ok || !rowsRes.ok || !reviewsRes.ok) {
           // 拿**失败那一个**的 `error`（服务端给的是中文、且比客户端更清楚为什么）。
-          const failed = !viewRes.ok ? viewRes : rowsRes;
+          const failed = !viewRes.ok ? viewRes : !rowsRes.ok ? rowsRes : reviewsRes;
           const payload = await failed.json().catch(() => null);
           const message = payload && typeof payload.error === 'string' && payload.error ? payload.error : null;
           setLoad({ kind: 'error', message: message || `读取学习单失败（错误 ${failed.status}）` });
@@ -1032,8 +1118,12 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
           /** ★ 2026-09-30：这间课堂已开放的题 id（`manual` 档用；更老的服务端不发这一格）。 */
           openQuestions?: unknown;
         };
-        const rowsData = await rowsRes.json().catch(() => null);
+        const [rowsData, reviewsData] = await Promise.all([
+          rowsRes.json().catch(() => null),
+          reviewsRes.json().catch(() => null),
+        ]);
         if (cancelled) return;
+        setReviews(Array.isArray(reviewsData?.reviews) ? reviewsData.reviews : []);
         const rawNodes = data.content && Array.isArray(data.content.nodes) ? data.content.nodes : [];
         const groups = studentVisibleGroups(rawNodes as WorksheetQuestionNode[]);
         const questions = groups.flatMap((group) => group.items.map((item) => item.node));
@@ -1080,13 +1170,6 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
             aiAdvice: parseAiAdvice(rowsData),
           },
         });
-        // 历史记录不是打开学习单的前置条件，也不必为了它重读题目与作答。
-        void fetch(`${base}/answers/reviews`, { credentials: 'include', headers: auth })
-          .then(async response => {
-            if (!response.ok) return;
-            const history = await response.json();
-            if (!cancelled) setReviews(history.reviews ?? []);
-          }).catch(() => { /* 后续反馈轮询会再次读取。 */ });
       } catch {
         if (!cancelled) setLoad({ kind: 'error', message: '网络不太好，学习单没能读出来' });
       }
@@ -1156,6 +1239,7 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
     // ⚠️ 不要改成读 `classroom?.answersLocked`：那个对象 15 秒才刷新一次，
     // 而锁定要**立刻**生效 —— 学生多写 15 秒就不是「停笔」了。
     answersLocked,
+    allowResubmit: load.kind === 'ready' ? load.worksheet.allowResubmit : false,
     // ★ 2026-09-28：收到清除指令后重拉一次服务端那一份 —— 重水合走**本面板既有**的
     // 那条 `[worksheetId, reloadToken]` 取数 + `[queueKey, savedAnswers]` 水合，
     // 不在别处手写第二份（手写那份曾经把学生端搞成假死）。

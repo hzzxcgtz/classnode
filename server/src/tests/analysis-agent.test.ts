@@ -110,6 +110,77 @@ test('消息文本：纯绘图题给的是「N 张联系表」的说明，而不
   assert.match(msg, /姓名/, '还要说清标签是「姓名 + # + 学号」，模型才知道该逐字照抄什么');
 });
 
+test('同一任务的后续提交：个人评价提示词带上一轮 AI 评价，班级分析不带上', () => {
+  const payload = buildAnalysisPayload({
+    question: { questionId: 'q1', typeLabel: '问答题', prompt: '说说你的看法', heading: '任务一 · 3' },
+    entries: textEntries,
+    total: 40,
+    knobs: DEFAULT_ANALYSIS_KNOBS,
+    participants: [],
+    previousReview: {
+      reason: '上次内容不够具体。',
+      advice: '补充一个具体事例。',
+      score: 6,
+      maxScore: 10,
+      unit: '分',
+    },
+  });
+  const individual = buildAnalysisMessage(payload, true, 'individual');
+  assert.match(individual, /同一任务的上一轮提交/);
+  assert.match(individual, /上次内容不够具体。/);
+  assert.match(individual, /补充一个具体事例。/);
+  assert.match(individual, /6\/10 分/);
+  assert.match(individual, /哪些方面已经改进/);
+  assert.match(individual, /不因上一轮评价或分数改变当前评分标准|以当前要求为准/);
+  assert.doesNotMatch(buildAnalysisMessage(payload, true, 'class'), /同一任务的上一轮提交/);
+  assert.doesNotMatch(buildAnalysisMessage(payload, true, 'supplement'), /同一任务的上一轮提交/);
+  assert.doesNotMatch(buildAnalysisMessage(payloadOf('text'), true, 'individual'), /同一任务的上一轮提交/);
+});
+
+test('跨任务参考：个人评价提示词带关联任务的要求、作答方式与历史评价，班级分析和补评不带上', () => {
+  const payload = buildAnalysisPayload({
+    question: { questionId: 'q2', typeLabel: '问答题', prompt: '写修改稿', heading: '任务一 · 3' },
+    entries: textEntries,
+    total: 40,
+    knobs: DEFAULT_ANALYSIS_KNOBS,
+    participants: [],
+    referenceReviews: [
+      { taskId: 'A', label: '任务一 · 1', prompt: '第一次拍照描述长方形', answerMode: '拍照上传', reason: '上次建议补充细节。', advice: '写出长和宽。' },
+      { taskId: 'B', label: '任务一 · 2', prompt: '用语音说说变化', answerMode: '语音作答', reason: '语音很清楚。', advice: '补充变化的原因。' },
+    ],
+  });
+  const individual = buildAnalysisMessage(payload, true, 'individual');
+  assert.match(individual, /教师为本任务关联的其他任务/);
+  assert.match(individual, /任务一 · 1/);
+  assert.match(individual, /第一次拍照描述长方形/);
+  assert.match(individual, /作答方式：拍照上传/);
+  assert.match(individual, /上次建议补充细节。/);
+  assert.match(individual, /写出长和宽。/);
+  assert.match(individual, /任务一 · 2/);
+  assert.match(individual, /用语音说说变化/);
+  assert.match(individual, /作答方式：语音作答/);
+  assert.match(individual, /语音很清楚。/);
+  assert.match(individual, /补充变化的原因。/);
+  assert.match(individual, /不要重复或混淆不同任务的评价/);
+  assert.match(individual, /只比较能跨方式迁移的表现/);
+  assert.doesNotMatch(buildAnalysisMessage(payload, true, 'class'), /教师为本任务关联的其他任务/);
+  assert.doesNotMatch(buildAnalysisMessage(payload, true, 'supplement'), /教师为本任务关联的其他任务/);
+
+  const withBoth = buildAnalysisPayload({
+    question: { questionId: 'q2', typeLabel: '问答题', prompt: '写修改稿', heading: '任务一 · 3' },
+    entries: textEntries,
+    total: 40,
+    knobs: DEFAULT_ANALYSIS_KNOBS,
+    participants: [],
+    previousReview: { reason: '本任务上一稿评价。', advice: '本任务上一稿建议。', score: null, maxScore: 0, unit: '分' },
+    referenceReviews: payload.referenceReviews,
+  });
+  const both = buildAnalysisMessage(withBoth, true, 'individual');
+  assert.match(both, /同一任务的上一轮提交/);
+  assert.match(both, /教师为本任务关联的其他任务/);
+  assert.match(both, /先比较本任务上一稿，再把关联任务作为更早背景/);
+});
+
 test('🔴 探针说标签没画出来时，必须把编号对照**以文本形式附上**（否则那句话就是假的）', () => {
   // M7a 的运行期探针：打包环境缺 fontconfig 时 sharp 画不出 `<text>`，而图本身仍是好的。
   // 那时若还写「每格上方标着代号」，模型会照着它去猜 ⇒ **分析结果整体错位**。

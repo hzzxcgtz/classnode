@@ -11,6 +11,7 @@ import { RatingEditor } from './bodies/rating-editor';
 import { ImageCanvasEditor } from './image-canvas-editor';
 import { deskReviewSettings, isExpressionTask, readImageCanvas, usesCanvasAnswers } from '@/lib/worksheet-image-canvas';
 import { AnswerVisibilitySwitch, EvaluationSettings } from './evaluation-settings';
+import { ContinuitySettings, type ContinuityCandidate } from './continuity-settings';
 import { hasEvaluation, aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 import { EditorRewardAmount, EditorRewardUnit } from './editor-reward-unit';
 import type { RewardStyle } from '@/lib/worksheet-reward';
@@ -178,7 +179,7 @@ function HeadSwitch({ checked, onChange, label, title, text }: {
  * 保存失败时会把逐题的原因原样带回来。这里重复一遍是为了**不必先保存一次才知道**，
  * 但它们可能与服务端漂移 —— 漂移的后果只是提示早晚，不是放行。
  */
-export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, themePlacement, taskId, onDragStart, node, worksheetAllowResubmit = false, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
+export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, themePlacement, taskId, onDragStart, node, continuityCandidates, worksheetAllowResubmit = false, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
   /**
    * ★ 2026-09-25（第二轮终审 F3）：卡片上显示的**两级题号**（`任务一 · 2`）——
    * 与看板列头 / 抽屉 / 导出 / **保存失败的报错**同一份，由 `editorRenderRows` 给出。
@@ -211,6 +212,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   /** ★ 2026-09-26：指针落在把手上 ⇒ 开始拖（拖动中不该顺手把卡片展开）。 */
   onDragStart: (event: ReactPointerEvent<HTMLElement>) => void;
   node: WorksheetQuestionNode;
+  /** 这份学习单里所有可作答项，供“跨任务参考”选择。包含当前题，便于读取当前题是否开启 AI 评价。 */
+  continuityCandidates: ContinuityCandidate[];
   /**
    * 学习单级的**两档**（`settings.rewardStep` / `settings.halfStep`）—— 逐题留空时继承的就是它们。
    * ⚠️ 它的用法**只有两种**：画「继承中」的占位符、以及判断「部分给分 0 分」那条提示。
@@ -742,7 +745,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           {!structuredQuestionForm && (
             <h3 className="drawing-zone-heading"><EditorIcon kind="grading" />{canvasType ? '任务用途' : '作答评价'}</h3>
           )}
-          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} exampleMode={node.type === 'drawing' ? 'drawing' : node.inputMode === 'audio' || node.inputMode === 'photo' || node.inputMode === 'handwriting' ? node.inputMode : 'keyboard'} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} limit={Number(node.data.aiReviewLimit)||1} onTriggerChange={onDataChange} onNotice={onNotice} submitLimitDefault={worksheetAllowResubmit ? 5 : 1} onChange={(patch, trigger) => {
+          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} exampleMode={node.type === 'drawing' ? 'drawing' : node.inputMode === 'audio' || node.inputMode === 'photo' || node.inputMode === 'handwriting' ? node.inputMode : 'keyboard'} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} onTriggerChange={onDataChange} onNotice={onNotice} submitLimitDefault={worksheetAllowResubmit ? 5 : 1} onChange={(patch, trigger) => {
             onDataChange({ ...patch, ...trigger, aiScoringEnabled: patch.evaluationMode === 'ai' && patch.evaluationScored === true,
               ...(!canvasType && patch.evaluationMode === 'collect' ? { studentAiReviewEnabled: false } : {}) });
             if (canvasType) onAutoGradeChange(patch.evaluationMode === 'answer');
@@ -764,6 +767,13 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           </EvaluationSettings>}
           {canvasType && (composite || !isExpression) && <p>选中作答区设置评价标准。学生提交整题后，AI 会评价已设标准的作答区。在课堂看板可另行生成全班分析。</p>}
         </div>}
+
+      <div className="worksheet-editor-block worksheet-continuity-settings">
+        <div className="worksheet-editor-block-head">
+          <h4><EditorIcon kind="content" />跨任务参考</h4>
+        </div>
+        <ContinuitySettings node={node} candidates={continuityCandidates} onDataChange={onDataChange} />
+      </div>
 
       {/*
         ⊘ ★ 2026-10-05（教师）：「这部分是不是多余了？」—— 是，已整块删除。

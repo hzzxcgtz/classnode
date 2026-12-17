@@ -16,7 +16,7 @@ test('图片上传与文字要求同时显示，可以多张上传与单张移�
  assert.match(editor,/evaluationImages:\s*images\.filter/);assert.match(editor,/文字、图片可单独使用，也可共同作为依据/);
 });
 test('表达评价提交后自动进行，无需分数也能得到建议',()=>{
- assert.match(editor,/计入评分/);assert.match(editor,/提交后自动评价/);
+ assert.match(editor,/计入评分/);assert.ok(!editor.includes('提交后自动评价'),'自动评价是固定行为，不再作为单独设置项展示');
  assert.match(editor,/只给评价与建议，不产生分数/);assert.match(editor,/onTriggerChange/);
 });
 test('流程图结构模板仍按正确分支标注追加到统一要求中',()=>{

@@ -4,6 +4,8 @@ import { hasEvaluation, countsEvaluation } from '../../../../lib/worksheet-evalu
 import { createTable, TABLE_MARK_TEXT } from '../../../../lib/worksheet-table.ts';
 import type { FillLayout } from '../../../../lib/worksheet-fill-layout.ts';
 import { normalizeWorksheetCurriculum } from '../../../../lib/worksheet-curriculum.ts';
+import { SUBMIT_LIMIT_MAX, isValidSubmitLimit } from '../../../../../server/src/services/worksheet-submit-limit.ts';
+import { REFERENCE_TASK_FIELD, readReferenceTaskIds } from '../../../../../server/src/services/worksheet-continuity.ts';
 /**
  * 学习单编辑器的**纯函数内核**：不碰 React、不碰 DOM、不碰网络，只依赖类型。
  *
@@ -459,7 +461,7 @@ export function newQuestion(type: QuestionType, fillLayout: FillLayout = 'text')
     data: type === 'rating'
       ? { rating: { maxStars: 3, dimensions: [{ id: 'dimension_1', text: '' }], commentEnabled: true, commentPrompt: '', minCommentLength: 1 }, evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false }
       : type === 'drawing' || type === 'short-answer'
-        ? { ...(type === 'drawing' ? {drawingTool:'free'} : {}), evaluationVersion:1,evaluationMode:'collect',evaluationScored:false,studentAiReviewEnabled:false,aiReviewLimit:1 }
+        ? { ...(type === 'drawing' ? {drawingTool:'free'} : {}), evaluationVersion:1,evaluationMode:'collect',evaluationScored:false,studentAiReviewEnabled:false }
         : {},
     children: [],
   };
@@ -2693,6 +2695,23 @@ function removeFromTree(nodes: WorksheetQuestionNode[], id: string): WorksheetQu
 }
 
 /**
+ * 删除一道题或整个任务时，把其他题里指向被删任务的引用一并清掉。
+ * 不清的话，下一次保存会被服务端的关联校验拒绝，而教师只会看到一句保存失败。
+ */
+function stripReferenceTaskIds(nodes: WorksheetQuestionNode[], removed: Set<string>): WorksheetQuestionNode[] {
+  if (!removed.size) return nodes;
+  return mapAll(nodes, node => {
+    const references = readReferenceTaskIds(node);
+    if (!references.some(id => removed.has(id))) return node;
+    const next = references.filter(id => !removed.has(id));
+    const data = { ...node.data };
+    if (next.length > 0) data[REFERENCE_TASK_FIELD] = next;
+    else delete data[REFERENCE_TASK_FIELD];
+    return { ...node, data };
+  });
+}
+
+/**
  * ★ 2026-09-25（第二轮终审 F2/F3）：编辑页**要渲染的行** —— 一个纯函数给出。
  *
  * 🔴 它存在的理由有两条，都是终审抓出来的：
@@ -2959,8 +2978,12 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
     }
 
     case 'remove': {
+      const before = new Set(flattenAnswerable(content.nodes).map(item => item.node.id));
       const nodes = removeFromTree(content.nodes, action.id);
-      return nodes === content.nodes ? content : { ...content, nodes };
+      if (nodes === content.nodes) return content;
+      const after = new Set(flattenAnswerable(nodes).map(item => item.node.id));
+      const removed = new Set([...before].filter(id => !after.has(id)));
+      return { ...content, nodes: stripReferenceTaskIds(nodes, removed) };
     }
 
     default:
@@ -3229,16 +3252,23 @@ function normalizeLoadedTree(value: unknown): WorksheetQuestionNode | null {
   const unchanged = Array.isArray(raw)
     && children.length === raw.length
     && children.every((child, index) => child === raw[index]);
+  const rawLimit = value.data.submitLimit;
+  let data = value.data;
+  if (rawLimit !== undefined && !isValidSubmitLimit(rawLimit)) {
+    data = { ...value.data };
+    if (typeof rawLimit === 'number' && Number.isInteger(rawLimit) && rawLimit > SUBMIT_LIMIT_MAX) data.submitLimit = SUBMIT_LIMIT_MAX;
+    else delete data.submitLimit;
+  }
+  const dataChanged = data !== value.data;
   if (value.type === 'open-ended') {
-    return { ...value, type: 'short-answer', data: { ...value.data, aiScoringEnabled: false, studentAiReviewEnabled: false }, children };
+    return { ...value, type: 'short-answer', data: { ...data, aiScoringEnabled: false, studentAiReviewEnabled: false }, children };
   }
   // Older sheets/drafts may have AI grading but no student-review preference.
   // Supply the same default as enabling grading in the editor; explicit false is intentional.
-  if (aiScoredFor(value) && value.data.studentAiReviewEnabled === undefined) {
-    const limit = value.data.aiReviewLimit;
-    return { ...value, children, data: { ...value.data, studentAiReviewEnabled: true,
-      aiReviewLimit: Number.isInteger(limit) && Number(limit) >= 1 && Number(limit) <= 20 ? limit : 1 } };
+  if (aiScoredFor(value) && data.studentAiReviewEnabled === undefined) {
+    return { ...value, children, data: { ...data, studentAiReviewEnabled: true } };
   }
+  if (dataChanged) return { ...value, children, data };
   return unchanged ? value : { ...value, children };
 }
 

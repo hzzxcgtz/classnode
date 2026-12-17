@@ -143,7 +143,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
                 <span>{blank.label}</span>
                 {/* 🔴 `accepted` 为空 ⇒ **不画**这一栏。画一个空的会读成「标准答案是空的」，
                     而事实是老师**没填**标准答案（关掉自动评分时这是合法的）。 */}
-                {blank.accepted.length > 0 && (
+                {!neutral && blank.accepted.length > 0 && (
                   <span style={{ marginLeft: 'auto', color: ANSWER }}>
                     {/* ★ 2026-09-30：`accepted` 是**教师写的**标准答案 ⇒ 认公式。
                         ⚠️ 别与下面 `blank.text`（学生填的）搞混 —— 那个是纯文本。 */}
@@ -190,7 +190,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
           </ol>
           {/* 🔴 正确的顺序**另列一栏**，不逐位标对错：排序的判分带容差（服务端
               `judgeOrder(…, tolerance)`），在客户端复刻一份就是第二份判分实现。 */}
-          {view.correct.length > 0 && (
+          {!neutral && view.correct.length > 0 && (
             <div style={{ fontSize: "0.75rem", color: ANSWER }}>
               {/* ★ 2026-09-30：正确顺序里是**教师的条目原文** ⇒ 认公式。
                   （⚠️ 上面那个 `<ol>` 里的 `{text}` 是**学生的顺序**，不是这里。） */}
@@ -235,7 +235,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
               而它由 `matchLineGeometry` 同一个函数给出，不是这里另算一份。 */}
           <div style={{ flex: `0 0 ${MATCH_ROW.gutter}px`, position: 'relative', height }}>
             <svg width={MATCH_ROW.gutter} height={height} style={{ position: 'absolute', top: 0, left: 0 }}>
-              {missing.lines.map((line, index) => (
+              {!neutral && missing.lines.map((line, index) => (
                 <line key={`m${index}`} x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2}
                   stroke={FAINT} strokeWidth={2} strokeDasharray="4 4" />
               ))}

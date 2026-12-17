@@ -3273,9 +3273,36 @@
 .reviewRevisionChevron { display: inline-flex; flex-shrink: 0; color: #7a8da1; transition: transform .18s ease; }
 .reviewRevision[open] .reviewRevisionChevron { transform: rotate(90deg); }
 .reviewRevisionBody { padding: 14px; border-top: 1px solid #e0e7ef; }
+.reviewRevisionValue { margin-bottom: 12px; }
 .reviewRevision p { white-space: pre-wrap; line-height: 1.7; }
 @media (max-width: 480px) { .reviewRevisionSummary { gap: 8px; flex-wrap: wrap; } .reviewRevisionResult { max-width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .reviewRevisionChevron { transition: none; } }
+
+.submissionHistory { margin: 16px 0; padding: 16px; border: 1px solid #d7e1ed; border-radius: 14px; background: rgba(255,255,255,.78); box-shadow: 0 2px 8px #3454770a; color: #435b76; }
+.submissionHistoryHead { display: flex; align-items: flex-start; justify-content: flex-end; gap: 12px; margin-bottom: 12px; }
+.submissionHistoryCount { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: #eef5fb; color: #43617d; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.submissionTimeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.submissionItem { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+.submissionItem:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: 28px; bottom: -14px; width: 2px; border-radius: 2px; background: #dbe7f2; }
+.submissionStep { position: relative; z-index: 1; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #3f7eab; color: #fff; font-size: .8125rem; font-weight: 700; box-shadow: 0 3px 8px #2f6d9c3d; }
+.submissionItem[data-status='succeeded'] .submissionStep { background: #3f8a64; box-shadow: 0 3px 8px #3f8a643d; }
+.submissionItem[data-status='pending'] .submissionStep { background: #6b91b8; }
+.submissionItem[data-status='failed'] .submissionStep { background: #b06963; }
+.submissionItem[data-status='superseded'] .submissionStep { background: #8a9aaa; }
+.submissionCard { min-width: 0; padding: 14px; border: 1px solid #dbe6f2; border-radius: 12px; background: #fff; box-shadow: 0 2px 8px #3454770a; }
+.submissionHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.submissionTitleGroup { display: grid; gap: 2px; min-width: 0; }
+.submissionTitle { font-size: .9375rem; font-weight: 600; color: #27465f; }
+.submissionTime { font-size: .8125rem; color: #7f93a8; }
+.submissionReward { flex: 0 1 auto; display: flex; justify-content: flex-end; min-width: 0; max-width: 100%; }
+.submissionStatus { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: 999px; background: #eef5fb; color: #43617d; font-size: .75rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.submissionStatus[data-status='pending'] { background: #eef5fb; color: #52779a; }
+.submissionStatus[data-status='failed'] { background: #fbeeee; color: #9a4d43; }
+.submissionStatus[data-status='superseded'] { background: #f3f5f8; color: #6f7f90; }
+.submissionWork { margin: 12px 0 0; min-width: 0; }
+.submissionNote { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: #f5f7fa; color: #657b95; font-size: .8125rem; line-height: 1.6; }
+.submissionCard .aiScoreComment { margin-top: 12px; }
+@media (max-width: 480px) { .submissionHistory { padding: 12px; } .submissionCard { padding: 12px; } .submissionHeader { flex-direction: column; gap: 8px; } .submissionReward { justify-content: flex-start; } }
 
 .reviewFailure { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-top: 16px; }
 .reviewFailure p { flex: 1 1 220px; margin: 0; overflow-wrap: anywhere; }
@@ -4621,4 +4648,669 @@
 .questions [data-theme-stage] [data-theme-text-size] :is(.prompt, .option, .optionKey, .optionText,
   .orderItem, .matchItem, .poolHead, .zoneHead, .dragChip, .choiceWord) {
   font-size: var(--theme-part-text-size);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   普通主题：探索手账视觉（2026-12-17）
+
+   只作用于普通主题（group 上的 data-ordinary-theme）。图文主题的定位、
+   对比度、部件编辑仍走上面那整整一套规则；这一块不碰 [data-theme-stage]。
+   纸面透明度继续读 --ws-surface-alpha，老师设置的背景和表面透度仍然生效。
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.questions .group[data-ordinary-theme='1'] {
+  --ordinary-stitch: #d8c9b0;
+  padding: 28px clamp(16px, 4vw, 34px) 30px;
+  border-color: #dfd2bc;
+  border-radius: 20px;
+  background: rgba(255, 252, 244, var(--ws-surface-alpha, .9));
+  box-shadow: 0 12px 32px rgb(51 85 136 / 5.5%);
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeHead {
+  /* 主题章头和第一道题的分隔线之间留一段呼吸，长标题换行后也不会贴到题型签。 */
+  padding: 2px 2px 16px;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeSeal {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: #2f6d57;
+  color: #f8fbf2;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%), 0 4px 0 rgb(35 82 64 / 18%);
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeSeal::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 1px dashed rgb(248 251 242 / 52%);
+  border-radius: 50%;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeSeal > span {
+  font-size: .56rem;
+  font-weight: 600;
+  letter-spacing: .16em;
+  opacity: .92;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeSeal > strong {
+  margin-top: 1px;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: .02em;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeHeading {
+  min-width: 0;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeKicker {
+  display: block;
+  margin-bottom: 4px;
+  color: #2f6d57;
+  font-size: .66rem;
+  font-weight: 750;
+  letter-spacing: .14em;
+  line-height: 1.2;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeTitle {
+  margin: 0;
+  color: #273b31;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1.28;
+  text-decoration: underline;
+  text-decoration-color: #d0b489;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeDescription {
+  margin-top: 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgb(216 181 110 / 12%);
+  color: #647168;
+  font-size: .86rem;
+  line-height: 1.7;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeDescription > p {
+  margin: 0;
+}
+
+.questions .group[data-ordinary-theme='1'] .ordinaryThemeDescription > p + p {
+  margin-top: 4px;
+}
+
+/* 题型索引签：落在分隔线下方、紧挨题干上方；不占题干正文行。 */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] {
+  --question-accent: #3e648f;
+  --question-tint: #edf3fa;
+  --question-line: #c9d9ea;
+  --answer-rule: #e4dac8;
+  --answer-focus: #3e648f;
+  --selection-ink: #3e648f;
+  --selection-fill: #edf3fa;
+  padding: 46px 0 24px;
+  border-top: 1px dashed var(--ordinary-stitch);
+}
+
+.questions .group[data-ordinary-theme='1'] > .question[data-question-type]:first-of-type {
+  border-top: 1px dashed var(--ordinary-stitch);
+}
+
+.questions .group[data-ordinary-theme='1'] .questionTypeTab {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid var(--question-line);
+  border-radius: 9px 9px 4px 4px;
+  background: var(--question-tint);
+  color: var(--question-accent);
+  font-size: .7rem;
+  font-weight: 750;
+  letter-spacing: .03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.questions .group[data-ordinary-theme='1'] .questionTypeTab svg {
+  width: 14px;
+  height: 14px;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type]:is([data-question-type='single-choice'], [data-question-type='multi-choice'], [data-question-type='true-false']) {
+  --question-accent: #3e648f;
+  --question-tint: #edf3fa;
+  --question-line: #c9d9ea;
+  --selection-ink: #3e648f;
+  --selection-fill: #edf3fa;
+  --answer-focus: #3e648f;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type]:is([data-question-type='fill-blank'], [data-question-type='choice-blank']) {
+  --question-accent: #a46120;
+  --question-tint: #fbf1df;
+  --question-line: #ead7b8;
+  --selection-ink: #a46120;
+  --selection-fill: #fbf1df;
+  --answer-focus: #a46120;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type]:is([data-question-type='match'], [data-question-type='categorize'], [data-question-type='order']) {
+  --question-accent: #2d705c;
+  --question-tint: #eaf3ee;
+  --question-line: #c9dfd2;
+  --selection-ink: #2d705c;
+  --selection-fill: #eaf3ee;
+  --answer-focus: #2d705c;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type]:is([data-question-type='short-answer'], [data-question-type='open-ended'], [data-question-type='rating']) {
+  --question-accent: #6c5784;
+  --question-tint: #f1ebf6;
+  --question-line: #dbcee5;
+  --selection-ink: #6c5784;
+  --selection-fill: #f1ebf6;
+  --answer-focus: #6c5784;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type]:is([data-question-type='drawing'], [data-question-type='image-canvas']) {
+  --question-accent: #a35062;
+  --question-tint: #fbebef;
+  --question-line: #edd2d8;
+  --selection-ink: #a35062;
+  --selection-fill: #fbebef;
+  --answer-focus: #a35062;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .prompt:not(.ratingPrompt) {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+  color: #26352e;
+  font-weight: 550;
+}
+
+/* 让提交按钮也属于当前题型家族；回执条仍是中性的，避免结果也变成装饰。 */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .submitButton {
+  border-color: var(--question-accent);
+  background: var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .submitButton:not(:disabled):hover {
+  border-color: var(--question-accent);
+  background: var(--question-accent);
+  box-shadow: inset 0 0 0 999px rgb(0 0 0 / 10%);
+  color: #fff;
+  transform: none;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .submitButtonResubmit {
+  border-color: var(--question-line);
+  background: #fff;
+  color: var(--question-accent);
+  box-shadow: none;
+}
+
+/* ── 选择题 / 判断题：选项票根 ─────────────────────────────────────────── */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .options {
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .option {
+  min-width: 0;
+  min-height: 58px;
+  gap: 10px;
+  padding: 9px 14px;
+  border: 1px solid #e0d5c2;
+  border-bottom: 1px solid #e0d5c2;
+  border-radius: 12px;
+  background: rgb(255 253 247 / 92%);
+  box-shadow: 0 2px 0 rgb(119 95 60 / 5%);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .optionIndicator {
+  display: none;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .optionKey {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1.4px solid #cdbfa8;
+  border-radius: 50%;
+  background: #fffdf8;
+  color: #8c7658;
+  font-size: .78rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .options[data-multiple] .optionKey {
+  border-radius: 8px;
+}
+
+/* 有配图的选项：单选/多选的原生圆点被隐藏后，把剩下的「字母 + 文字」重新排成两列，
+   否则原来的三列网格会留下一个空列，题干文字被挤进 auto 列。 */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .options[data-illustrated] .option {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .options[data-illustrated] .optionKey {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .options[data-illustrated] .optionText {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .optionSelected {
+  border-color: var(--question-accent);
+  background: var(--question-tint);
+  box-shadow: inset 0 0 0 1px var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .optionSelected .optionKey {
+  border-color: var(--question-accent);
+  background: var(--question-accent);
+  color: #fff;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .optionSelected .optionText {
+  color: #22372e;
+  font-weight: 600;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .options[data-multiple] .optionSelected .optionKey::after {
+  content: "✓";
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--question-accent);
+  border-radius: 50%;
+  background: #fffdf8;
+  color: var(--question-accent);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .option[data-wrong] {
+  border-color: #c98d89;
+  background: #fff4f2;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .option[data-wrong] .optionKey {
+  border-color: #a34640;
+  background: #fffdf8;
+  color: #a34640;
+}
+
+@media (hover: hover) {
+  .questions .group[data-ordinary-theme='1'] .question[data-question-type] .option:hover:not(.optionSelected) {
+    border-color: #d4c3a8;
+    background: #fff9ee;
+  }
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  margin: 6px 0 0;
+  gap: 12px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option {
+  justify-content: center;
+  min-height: 86px;
+  gap: 13px;
+  padding: 8px 14px;
+  border: 1.5px solid #e0d5c2;
+  border-radius: 15px;
+  background: rgb(255 253 247 / 92%);
+  color: #6d756c;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .optionKey {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 1rem;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:first-child .optionKey {
+  border-color: #9cc7ad;
+  color: #3f8768;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:last-child .optionKey {
+  border-color: #e0b2ac;
+  color: #b76a62;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .optionText {
+  flex: 0 1 auto;
+  color: #6d756c;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:first-child.optionSelected {
+  border-color: #5a9a7e;
+  background: #edf7f1;
+  color: #28674f;
+  box-shadow: inset 0 0 0 1px #5a9a7e;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:last-child.optionSelected {
+  border-color: #cb7b71;
+  background: #fcf0ed;
+  color: #994b43;
+  box-shadow: inset 0 0 0 1px #cb7b71;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:first-child.optionSelected .optionKey {
+  border-color: #4b8d71;
+  background: #4b8d71;
+  color: #fff;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:last-child.optionSelected .optionKey {
+  border-color: #c5746c;
+  background: #c5746c;
+  color: #fff;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:first-child.optionSelected .optionText {
+  color: #28674f;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option:last-child.optionSelected .optionText {
+  color: #994b43;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option.optionSelected::after {
+  content: "已选择";
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  color: currentColor;
+  font-size: .625rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  opacity: .65;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option[data-wrong].optionSelected {
+  border-color: #cb7b71;
+  background: #fcf0ed;
+  color: #994b43;
+  box-shadow: inset 0 0 0 1px #cb7b71;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option[data-wrong].optionSelected .optionKey {
+  border-color: #c5746c;
+  background: #c5746c;
+  color: #fff;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option[data-wrong].optionSelected .optionText {
+  color: #994b43;
+}
+
+/* ── 填空 / 选择填空：句内纸签与待选词纸片 ─────────────────────────────── */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .fillPrompt :global(.worksheet-blank-input:not(:disabled)) {
+  border-bottom: 2px solid var(--question-accent);
+  border-radius: 7px 7px 3px 3px;
+  background: var(--question-tint);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .fillPrompt :global(.worksheet-blank-input:focus) {
+  border-bottom-color: var(--question-accent);
+  background: var(--question-tint);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .choiceWord > span {
+  border-radius: 5px 6px 5px 4px;
+  background: #f4ebdb;
+  color: #6a5537;
+  box-shadow: 0 2px #dfcfb8;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] :is(.choiceWordPicked, .choiceWord.dragActive) > span {
+  background: #ecd9b8;
+  color: #5e4728;
+  box-shadow: 0 2px #c5a97c;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='choice-blank'] .choicePoolArea {
+  border-top-color: var(--question-line);
+}
+
+/* ── 连线：浅纸卡片 + 每一条连线一种墨色 ────────────────────────────────── */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchItem {
+  border: 1px solid #e0d5c2;
+  border-bottom: 1px solid #e0d5c2;
+  border-radius: 10px;
+  background: rgb(255 253 247 / 92%);
+  box-shadow: 0 2px 0 rgb(119 95 60 / 4%);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchItemSelected {
+  border-color: var(--question-accent);
+  background: var(--question-tint);
+  box-shadow: inset 0 0 0 1px var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchItem.dropActive {
+  border-color: var(--question-accent);
+  background: #fff6e5;
+  box-shadow: inset 0 0 0 2px var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchItemLinked .matchHandle::after,
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchItemSelected .matchHandle::after {
+  background: var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchLine {
+  stroke: var(--match-ink, var(--question-accent));
+  stroke-width: 2.6;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchGhostLine {
+  stroke: var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchLineGroup:nth-of-type(5n + 1) { --match-ink: #2d705c; }
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchLineGroup:nth-of-type(5n + 2) { --match-ink: #3e648f; }
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchLineGroup:nth-of-type(5n + 3) { --match-ink: #a46120; }
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchLineGroup:nth-of-type(5n + 4) { --match-ink: #6c5784; }
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='match'] .matchLineGroup:nth-of-type(5n) { --match-ink: #a35062; }
+
+/* ── 归类：收纳盒；顶部色签保留每个框自己的颜色 ─────────────────────────── */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone {
+  position: relative;
+  border: 1px dashed #d4c5ae;
+  border-top: 4px solid var(--zone-tint, var(--question-line));
+  border-radius: 8px 8px 16px 16px;
+  background: rgb(255 253 247 / 92%);
+  box-shadow: inset 0 -3px var(--zone-tint, var(--question-line));
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone.dropActive {
+  border-color: var(--question-accent);
+  border-top-color: var(--question-accent);
+  background: var(--question-tint);
+  box-shadow: inset 0 0 0 2px var(--question-accent);
+}
+
+/* 拖动悬停：容器本身不位移，只让外围光圈呼吸，避免落点边界跟着跳动。 */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone.dropActive::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--question-accent);
+  border-radius: 12px 12px 20px 20px;
+  pointer-events: none;
+  animation: categorizeDropReady 1000ms ease-in-out infinite;
+}
+
+@keyframes categorizeDropReady {
+  0%,
+  100% {
+    opacity: .25;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: .95;
+    transform: scale(1.018);
+  }
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zoneHead {
+  border-radius: 6px 6px 3px 3px;
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .poolItem {
+  box-shadow: 0 2px 0 rgb(119 95 60 / 5%);
+}
+
+/* ── 表达：稿纸保留横线，题目色只落在边线与工具栏 ─────────────────────── */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type] .textarea {
+  border-left-color: var(--question-line);
+}
+
+/* ── 评价：表格头也回到当前题型的颜色家族 ─────────────────────────────── */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='rating'] thead {
+  background: var(--question-tint);
+  color: var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='rating'] table tbody tr + tr {
+  border-top-color: var(--question-line);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='rating'] table tbody tr th[colspan] {
+  background: var(--question-tint);
+  color: var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='rating'] button[aria-pressed] [data-kind] {
+  width: 30px;
+  height: 30px;
+}
+
+/* ── 绘图：画布边线与工具条染成创作色，画架仍交给画布自己的工具 ───────── */
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='drawing'] .inkModeBar,
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='drawing'] .inkToolbar {
+  border-color: var(--question-line);
+  background: var(--question-tint);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='drawing'] .inkModeButton[aria-selected='true'] {
+  border-color: var(--question-line);
+  color: var(--question-accent);
+}
+
+.questions .group[data-ordinary-theme='1'] .question[data-question-type='drawing'] .inkCanvas {
+  border-color: var(--question-line);
+}
+
+/* 窄屏：章头缩小、题型签不挤占题干。 */
+@media (max-width: 620px) {
+  .questions .group[data-ordinary-theme='1'] {
+    padding: 20px 12px 24px;
+    border-radius: 16px;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .ordinaryThemeTitleRow {
+    gap: 12px;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .ordinaryThemeSeal {
+    width: 58px;
+    height: 58px;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .ordinaryThemeSeal > strong {
+    font-size: 1.15rem;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .ordinaryThemeTitle {
+    font-size: 1.35rem;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .ordinaryThemeDescription {
+    margin-top: 10px;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .ordinaryThemeHead {
+    padding-bottom: 14px;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .question[data-question-type] {
+    padding-top: 46px;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .question[data-question-type] .option {
+    padding: 8px 11px;
+  }
+
+  .questions .group[data-ordinary-theme='1'] .question[data-question-type='true-false'] .option {
+    min-height: 76px;
+    gap: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .questions .group[data-ordinary-theme='1'] .question[data-question-type='categorize'] .zone.dropActive::after {
+    animation: none;
+    opacity: .65;
+    transform: none;
+  }
 }

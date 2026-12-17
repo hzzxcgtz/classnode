@@ -18,6 +18,7 @@ import { answerGradeWithFillAudio } from '../services/analysis-scoring.js';
 import { findAudioValueError, readAudioAnswer } from '../services/worksheet-audio.js';
 import { canvasAnswerFormatMatches, canvasAnswerMode, canvasAnswerWidgets, canvasAutoReviewIds, canvasDeskReviewSettings, canvasResponseKey, checkCanvasMatch, checkCanvasMatchAttempt, deskReviewSettings, isExpressionTask, readCanvasAnswers, readCanvasStarRating, readDeskRating, readImageCanvas, usesCanvasAnswers } from '../services/worksheet-image-canvas.js';
 import { normalizeWorksheetCurriculum, worksheetCurriculumError, worksheetCurriculumContext } from '../services/worksheet-curriculum.js';
+import { referenceTaskErrors, readReferenceTaskIds, answerModeLabel } from '../services/worksheet-continuity.js';
 import { ANALYSIS_PROMPT_VERSION } from '../services/analysis-teaching-policy.js';
 import { individualReviewSettings, reviewConfigurationKey, classAnalysisConfigurationKey, worksheetReviewAgentIds } from '../services/individual-review.js';
 import { extractAnalysisProtocol } from '../services/analysis-protocol.js';
@@ -83,7 +84,7 @@ import {
 import {
   KNOBS_SETTING_KEY, analysisLabelNo, buildAnalysisPayload, entriesFromAggregate, entriesToAggregate,
   isAnalysisStale, lastSubmittedAt, normalizeAnalysisKnobs, selectAnalyzeEntries,
-  type AnalyzeEntry, type Participant, type RawAnswer, type SheetKnobs,
+  type AnalyzeEntry, type LinkedReviewContext, type Participant, type PreviousReviewContext, type RawAnswer, type SheetKnobs,
 } from '../services/analysis-payload.js';
 import { labelsRenderOk, renderSheets } from '../services/analysis-render.js';
 // ★ M7b：编排层的三个纯函数（平台闸门 / 消息构造 / 解读归一化）
@@ -493,7 +494,6 @@ function normalizeNode(
   if (data.wordCloudRequirements !== undefined && (typeof data.wordCloudRequirements !== 'string' || data.wordCloudRequirements.length > 1200)) errors.push(`${label}：观点提炼要求须为 1200 字以内的文字`);
   if (!hasEvaluation(data) && (type === 'short-answer' || type === 'drawing') && data.aiScoringEnabled === true && !String(data.rubricText || data.aiScoringCriteria || '').trim() && !data.rubricImageUrl) errors.push(`${label}：开启 AI 评分时，请填写评价标准或上传评价标准图片，并说明给分条件`);
 
-  if (data.aiReviewLimit !== undefined && (!Number.isInteger(data.aiReviewLimit) || Number(data.aiReviewLimit) < 1 || Number(data.aiReviewLimit) > 20)) errors.push(`${label}：个人评价次数须为 1–20 次`);
   if (data.studentAiReviewEnabled !== undefined && typeof data.studentAiReviewEnabled !== 'boolean') errors.push(`${label}：学生 AI 评价开关无效`);
 
   const children = Array.isArray(node.children)
@@ -607,6 +607,12 @@ function parseContent(raw: unknown, draft = false): { ok: true; content: Workshe
 
   // ⚠️ 校验跑在**归一化之后的树**上（`flattenQuestions` 递归展开），不是在原始 JSON 上：
   // 原始树里的 `children` 可能是任何东西，只有归一化过的节点形状才与判分/下发路径同构。
+  errors.push(...referenceTaskErrors(flattenAnswerable(nodes).map(item => ({
+    id: item.node.id,
+    prompt: item.node.prompt,
+    heading: item.heading,
+    data: item.node.data,
+  }))));
   if (!draft) {
     for (const node of flattenQuestions({ schemaVersion: 1, nodes })) {
       for (const message of validateQuestion(node)) {
@@ -2388,7 +2394,8 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
           const message = error instanceof Error ? error.message : '分析失败';
           update('failed', message);
           const label = batch.index ? `${batch.title}第 ${batch.index} 批` : `${batch.title}汇总`;
-          throw new Error(`${label}失败：${message}`);
+          const agentLabel = assigned ? `${assigned.name}${assigned.accountLabel ? `（${assigned.accountLabel}）` : ''}` : '';
+          throw new Error(`${label}失败${agentLabel ? `（${agentLabel}）` : ''}：${message}`);
         }
       };
     };
@@ -3361,7 +3368,79 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
     const participants = (await loadAnalysisParticipants(prisma, classroomId, worksheetId)).filter(p => p.participantId === participantId);
     const entries = selectAnalyzeEntries([{ participantId, questionId, status: 'submitted', value: review.value }], participants, questionId, node);
     const knobs = await loadAnalysisKnobs(prisma);
-    const payload = buildAnalysisPayload({ question: analysisQuestionMeta(node, snapshot.heading, review.unit, snapshot.context), entries, participants, knobs, total: 1, textLimit: 12000 });
+    // 个人连续性评价只参考“上一轮已成功生成的 AI 评价/建议”：
+    // 同一答案、同一 generation、上一轮 source=student 且 succeeded，并且题目/评价配置未变。
+    // 等待中、失败、已作废的上一轮不引用；这里只传文字评价，不重发上一轮作品图片/音频。
+    const previousReview = review.source === 'student'
+      ? await prisma.worksheetAnswerReview.findFirst({
+        where: {
+          answerId: review.answerId,
+          source: 'student',
+          generation: review.generation,
+          id: { not: review.id },
+          createdAt: { lt: review.createdAt },
+        },
+        orderBy: { createdAt: 'desc' },
+      })
+      : null;
+    const previousNode = (previousReview?.question as unknown as { node?: QuestionNode } | null)?.node;
+    const previousReviewContext: PreviousReviewContext | undefined = previousReview?.status === 'succeeded'
+      && previousNode && reviewConfigurationKey(previousNode) === reviewConfigurationKey(node)
+      && (previousReview.reason || previousReview.advice)
+      ? {
+        reason: previousReview.reason,
+        advice: previousReview.advice,
+        score: previousReview.score,
+        maxScore: previousReview.maxScore,
+        unit: previousReview.unit,
+      }
+      : undefined;
+    // 跨任务参考：只取当前学生、当前学习单里、被本题显式关联的任务的最近一次成功 AI 评价。
+    // 不自动沿引用链传递（C 只选了 B 时，不会自动把 B 的参考 A 也带进来）；这里也只传文字评价。
+    const referenceIds = review.source === 'student'
+      ? readReferenceTaskIds(node).filter(id => id !== questionId)
+      : [];
+    const referenceReviews: LinkedReviewContext[] = [];
+    if (referenceIds.length) {
+      const sheet = await prisma.worksheet.findUnique({ where: { id: worksheetId }, select: { content: true } });
+      const content = sheet?.content as unknown as WorksheetContent | null;
+      const answerable = new Map(flattenAnswerable((content?.nodes ?? [])).map(item => [item.node.id, item]));
+      const targets = referenceIds.filter(id => answerable.has(id));
+      if (targets.length) {
+        const rows = await prisma.worksheetAnswerReview.findMany({
+          where: {
+            source: 'student',
+            status: 'succeeded',
+            answer: {
+              questionId: { in: targets },
+              response: { classroomId, worksheetId, participantId },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          include: { answer: { select: { questionId: true } } },
+        });
+        const latest = new Map<string, (typeof rows)[number]>();
+        for (const row of rows) {
+          const targetId = row.answer.questionId;
+          if (!latest.has(targetId)) latest.set(targetId, row);
+        }
+        for (const targetId of targets) {
+          const row = latest.get(targetId);
+          if (!row || (!row.reason && !row.advice)) continue;
+          const target = row.question as unknown as { node?: QuestionNode; heading?: string } | null;
+          if (!target?.node) continue;
+          referenceReviews.push({
+            taskId: targetId,
+            label: answerable.get(targetId)?.heading || target.heading?.trim() || target.node.prompt.trim().slice(0, 20) || targetId,
+            prompt: target.node.prompt,
+            answerMode: answerModeLabel(target.node),
+            reason: row.reason,
+            advice: row.advice,
+          });
+        }
+      }
+    }
+    const payload = buildAnalysisPayload({ question: analysisQuestionMeta(node, snapshot.heading, review.unit, snapshot.context), entries, participants, knobs, total: 1, textLimit: 12000, previousReview: previousReviewContext, referenceReviews });
     const gate = analysisGateOf(payload, candidates[0].platform);
     if (!gate.ok) throw new Error(gate.reason);
     if (payload.scorableLabels.length !== 1) throw new Error('这份作品暂时无法读取，请重新上传或联系老师');
@@ -3402,7 +3481,7 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
         const { reports } = await analyzeAnswerSections({
           node, sections: analysisSections(node).filter(section => canvasIds.has(section.id)), entries,
           labels: new Map(payload.entries.map(entry => [entry.studentId, entry.anonLabel])),
-          context: snapshot.context ?? '', prompt: payload.prompt, knobs,
+          context: snapshot.context ?? '', prompt: payload.prompt, knobs, previousReview: payload.previousReview, referenceReviews: payload.referenceReviews,
           onSectionComplete: async (section, index) => {
             completed[index] = section;
             const { reason, advice } = feedbackFor(completed.filter(Boolean));
@@ -3470,7 +3549,7 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
         && settings?.analysisAgentId === snapshot.agentId
         && aiScoringUnitForRewardStyle(readStudentSettings(settings).rewardStyle) === review.unit
         && latestSubmission?.id === reviewId;
-      await tx.worksheetAnswerReview.update({ where: { id: reviewId }, data: { status: valid ? 'succeeded' : 'superseded', question: { ...snapshot, ...(evidence ? { evaluationEvidence: evidence } : {}), evaluationUsage: { chars: usageChars } } as unknown as Prisma.InputJsonValue, score: scored.score, reason: scored.reason, advice: scored.advice, evaluatedAt: new Date(), evaluationDurationMs: Math.max(0, Date.now() - evaluationStartedAt), error: valid ? null : '作品或评分规则已更新，本结果仅保留为历史，不计入当前成绩和评价次数' } });
+      await tx.worksheetAnswerReview.update({ where: { id: reviewId }, data: { status: valid ? 'succeeded' : 'superseded', question: { ...snapshot, ...(evidence ? { evaluationEvidence: evidence } : {}), evaluationUsage: { chars: usageChars } } as unknown as Prisma.InputJsonValue, score: scored.score, reason: scored.reason, advice: scored.advice, evaluatedAt: new Date(), evaluationDurationMs: Math.max(0, Date.now() - evaluationStartedAt), error: valid ? null : '作品或评分规则已更新，本结果仅保留为历史，不计入当前成绩' } });
       if (!valid || canvasIds.size) return;
       const classRow = await tx.worksheetQuestionAnalysis.findUnique({ where: { classroomId_worksheetId_questionId: { classroomId, worksheetId, questionId } } });
       if (classRow) {
@@ -3561,9 +3640,9 @@ router.get('/:id/answers/reviews', async (req, res) => {
     const ctx = await requireOwnWorksheet(req, res);
     if (!ctx) return;
     const reviews = await ctx.prisma.worksheetAnswerReview.findMany({ where: { answer: { response: { classroomId: ctx.classroomId, worksheetId: ctx.worksheet.id, participantId: ctx.participantId } } }, orderBy: { createdAt: 'desc' }, include: { answer: { select: { questionId: true } } } });
-    // A restart loses the in-memory job, not the submitted work or quota. Mark it retryable.
+    // A restart loses the in-memory job, not the submitted work. Mark it retryable.
     const interrupted = reviews.filter(r => r.status === 'pending' && !activeReviews.has(r.id));
-    if (interrupted.length) await ctx.prisma.worksheetAnswerReview.updateMany({ where: { id: { in: interrupted.map(r => r.id) }, status: 'pending' }, data: { status: 'failed', error: '评价被中断，可重新尝试，不扣次数' } });
+    if (interrupted.length) await ctx.prisma.worksheetAnswerReview.updateMany({ where: { id: { in: interrupted.map(r => r.id) }, status: 'pending' }, data: { status: 'failed', error: '评价被中断，可重新尝试' } });
     const interruptedIds = new Set(interrupted.map(r => r.id));
     res.json({ reviews: reviews.map(r => {
       const status = interruptedIds.has(r.id) ? 'failed' : r.status;
@@ -3576,8 +3655,7 @@ router.get('/:id/answers/reviews', async (req, res) => {
         && aiScoringUnitForRewardStyle(readStudentSettings(ctx.worksheet.settings).rewardStyle) === r.unit;
       const latest = sameQuestion[0];
       const canRetry = status === 'failed' && Boolean(compatible) && latest?.id === r.id
-        && !sameQuestion.some(item => item.status === 'pending' && !interruptedIds.has(item.id))
-        && sameQuestion.filter(item => item.source === 'student' && item.status === 'succeeded').length < individualReviewSettings(node!).limit;
+        && !sameQuestion.some(item => item.status === 'pending' && !interruptedIds.has(item.id));
       const canReadFeedback = (status !== 'pending' && status !== 'failed') || (compatible && latest?.id === r.id);
       return { id: r.id, questionId: r.answer.questionId, value: r.value, status,
         phase: status === 'pending' ? (runningReviews.has(r.id) ? 'running' : 'queued') : null,
@@ -3605,8 +3683,7 @@ router.post('/:id/answers/reviews', worksheetMutation(async (req, res, db) => {
   const generation = await readAnswerGeneration(db, ctx.classroomId, ctx.worksheet.id, ctx.participantId);
   if (review.generation !== answerGenerationFor(generation, review.answer.questionId)) return res.status(409).json({ error: '老师已清除旧作答' });
   const pending = await db.worksheetAnswerReview.count({ where: { answerId: review.answerId, status: 'pending' } });
-  const used = await db.worksheetAnswerReview.count({ where: { answerId: review.answerId, status: 'succeeded', source: 'student' } });
-  if (pending || used >= individualReviewSettings(node).limit) return res.status(409).json({ error: pending ? '评价正在进行中' : '评价次数已用完' });
+  if (pending) return res.status(409).json({ error: '评价正在进行中' });
   await db.worksheetAnswerReview.update({ where: { id }, data: { status: 'pending', error: null, reason: null, advice: null } });
   mutationEvents.get(req)!.push(() => {
     req.app.get('io')?.to(`teacher:${ctx.classroomId}`).emit('worksheet-analysis-updated', { worksheetId: ctx.worksheet.id });
@@ -3927,7 +4004,7 @@ router.put('/:id/answers', worksheetMutation(async (req, res, database) => {
     // ⚠️ 这一步排在 `ensureResponse` **之前**：被拒的保存不留任何痕迹
     // （建会话/把整卷从 submitted 拨回 in-progress 都算痕迹）。
     const { allowResubmit } = readStudentSettings(ctx.worksheet.settings);
-    // 只由「允许提交次数」决定能不能修改；AI 评价次数是独立的，不再锁保存。
+    // 只由「允许提交次数」决定能不能修改。
     const submitLimit = submitLimitFor(node, allowResubmit);
     {
       const current = await ctx.prisma.worksheetAnswer.findFirst({
@@ -4110,20 +4187,17 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
     const duplicate = await ctx.prisma.worksheetAnswerReview.findUnique({ where: { requestId } });
     if (duplicate) {
       if (duplicate.answerId !== answer.id) return res.status(409).json({ error: '提交编号无效' });
-      return res.json({ isCorrect: answer.isCorrect, gradeState: answer.gradeState, score: answer.score, reviewId: duplicate.id, reviewStatus: duplicate.status });
+      return res.json({ isCorrect: answer.isCorrect, gradeState: answer.gradeState, score: answer.score, submitCount: answer.submitCount, reviewId: duplicate.id, reviewStatus: duplicate.status });
     }
     const { allowResubmit, autoGrade } = readStudentSettings(ctx.worksheet.settings);
-    // 「允许提交次数」取代原来的 allowResubmit：提交次数到了才拒绝。
+    // 「允许提交次数」是唯一闸门：提交次数到了才拒绝。
     const submitLimit = submitLimitFor(node, allowResubmit);
     const submitCount = answer.submitCount ?? (answer.status === 'submitted' ? 1 : 0);
     if (submitCount >= submitLimit) {
       return res.status(409).json({ error: `已达到允许提交次数（${submitLimit} 次）`, code: 'submit-limit-reached' });
     }
-    // AI 评价次数是独立的：用完只是不再评价，仍然允许提交并留原始快照。
-    const aiUsed = reviewSettings.enabled
-      ? await ctx.prisma.worksheetAnswerReview.count({ where: { answerId: answer.id, source: 'student', status: { in: ['succeeded', 'pending'] } } })
-      : 0;
-    const evaluate = reviewSettings.enabled && aiUsed < reviewSettings.limit;
+    // 每次有效提交都自动评价一次；失败重试与教师操作不占用额外次数。
+    const evaluate = reviewSettings.enabled;
     // 整图任务保留旧契约：已提交后要先改作答（保存会把 status 拨回 draft）才能再次提交。
     // 允许提交次数只负责最终上限；不改内容反复提交不算一次有效修改。
     if (node.type === 'image-canvas' && answer.status === 'submitted') {

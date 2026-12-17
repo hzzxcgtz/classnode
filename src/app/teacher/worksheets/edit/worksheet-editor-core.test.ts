@@ -2271,6 +2271,26 @@ test('🔴 删得掉任务里的**一道小题**，也删得掉**整个任务**�
   assert.deepEqual(whole.present.nodes, [], '删任务 = 删掉它和它的全部小题');
 });
 
+test('🔴 删除被参考的任务时，其他任务里的参考列表同步清理，撤销能恢复', () => {
+  const state = twoLevel(taskNode('t_1', '任务一', [
+    node('q_a', '初稿'),
+    node('q_b', '修改稿', { referenceTaskIds: ['q_a'] }),
+  ]));
+  const removed = contentReducer(state, { kind: 'remove', id: 'q_a' });
+  assert.equal(removed.present.nodes[0].children[0].data.referenceTaskIds, undefined);
+  assert.deepEqual(contentReducer(removed, { kind: 'undo' }).present, state.present, '撤销要能把关联一起找回来');
+
+  const withTaskGroup = twoLevel(
+    taskNode('t_1', '任务一', [node('q_a')]),
+    taskNode('t_2', '任务二', [
+      node('q_b', '修改稿'),
+      node('q_c', '终稿', { referenceTaskIds: ['q_a', 'q_b'] }),
+    ]),
+  );
+  const removedTask = contentReducer(withTaskGroup, { kind: 'remove', id: 't_1' });
+  assert.deepEqual(removedTask.present.nodes[0].children[1].data.referenceTaskIds, ['q_b'], '只清掉被删任务，其他关联保留');
+});
+
 test('🔴 新建的任务追加在**末尾**，标题预填一句提醒（★ 2026-10-05）', () => {
   const state = twoLevel(taskNode('t_1', '任务一', [node('q_a')]));
   const next = contentReducer(state, { kind: 'addTask' });
@@ -3729,13 +3749,26 @@ test('AI-scored subjective questions default missing student review preference o
   ] }] };
   const loaded = normalizeLoadedContent(source);
   const [text,drawing,off,manual,choice] = loaded.nodes[0].children;
-  assert.equal(text.data.studentAiReviewEnabled,true);assert.equal(text.data.aiReviewLimit,1);
-  assert.equal(drawing.data.studentAiReviewEnabled,true);assert.equal(drawing.data.aiReviewLimit,3);
+  assert.equal(text.data.studentAiReviewEnabled,true);
+  assert.equal(text.data.aiReviewLimit,undefined,'编辑器不再为旧题补写被移除的评价次数');
+  assert.equal(drawing.data.studentAiReviewEnabled,true);
+  assert.equal(drawing.data.aiReviewLimit,3,'旧数据里的历史字段原样保留，但不再参与评价');
   assert.equal(off.data.studentAiReviewEnabled,false);
   assert.equal(manual.data.studentAiReviewEnabled,undefined);
   assert.equal(choice.data.studentAiReviewEnabled,undefined);
   assert.equal(source.nodes[0].children[0].data.studentAiReviewEnabled,undefined,'loading must not mutate source data');
   assert.deepEqual(normalizeLoadedContent(loaded),loaded,'normalizing twice must keep the saved preference');
+});
+
+test('载入旧提交次数：超过新上限截断为 5，非法值移除，合法值原样保留', () => {
+  const loaded = normalizeLoadedContent({ schemaVersion: 1, nodes: [
+    { id: 'old-high', type: 'short-answer', prompt: '题', data: { submitLimit: 10 }, children: [] },
+    { id: 'old-invalid', type: 'short-answer', prompt: '题', data: { submitLimit: 0 }, children: [] },
+    { id: 'valid', type: 'short-answer', prompt: '题', data: { submitLimit: 3 }, children: [] },
+  ] });
+  assert.equal(loaded.nodes[0].data.submitLimit, 5, '旧值 10 次按新上限 5 次截断');
+  assert.equal(loaded.nodes[1].data.submitLimit, undefined, '非法旧值被移除，按默认次数处理');
+  assert.equal(loaded.nodes[2].data.submitLimit, 3, '合法值不被动');
 });
 
 

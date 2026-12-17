@@ -108,6 +108,7 @@ test('阳性对照：扫描器认得出那个被删掉的地址，也放得过�
     'http://172.16.3.9',
     'https://gitee.com/api',
     'https://api.coze.cn/v3/chat',
+    'https://api-lite.trae.cn/v3/chat',
   ]) {
     assert.deepEqual(publicIpUrls(allowed), [], `这条不该被拦：${allowed}`);
   }

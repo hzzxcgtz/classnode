@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import type { WorksheetBoard, WorksheetQuestionNode } from '@/lib/types';
 // ★ 2026-09-30：矩阵表头是**连线右项 / 归类框名**（教师原文）⇒ 认公式。
 import { PromptText } from '@/lib/worksheet-prompt-text';
+import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { indexQuestions } from './worksheet-drawer-state';
 import { CHART, HeatLegend, VerdictDonut } from './question-stats-charts';
 import { StackedBar } from './question-stacked-bar';
@@ -48,8 +49,8 @@ const FAINT = '#94a3b8';
 function Matrix({ rowLabel, colLabel, rows, cols, cells }: {
   rowLabel: string;
   colLabel: string;
-  rows: Array<{ id: string; text: string }>;
-  cols: Array<{ id: string; text: string }>;
+  rows: Array<{ id: string; text: string; imageUrl?: string }>;
+  cols: Array<{ id: string; text: string; imageUrl?: string }>;
   cells: MatrixCell[];
 }) {
   if (rows.length === 0 || cols.length === 0) {
@@ -62,6 +63,8 @@ function Matrix({ rowLabel, colLabel, rows, cols, cells }: {
   // 而不是逐个格子去加 —— 那是这张图最重要的一栏，而裸表里没有。
   const rowTotal = (rowId: string) => cells.filter((cell) => cell.rowId === rowId).reduce((sum, cell) => sum + cell.count, 0);
   const colTotal = (colId: string) => cells.filter((cell) => cell.colId === colId).reduce((sum, cell) => sum + cell.count, 0);
+  const nameOf = (entry: { id: string; text: string; imageUrl?: string }, index: number, fallback: string) =>
+    entry.text || (entry.imageUrl ? `${fallback} ${index + 1}` : entry.id);
   const th: React.CSSProperties = { padding: '10px 12px', fontSize: '0.75rem', fontWeight: 600, color: CHART.muted };
   const totalStyle: React.CSSProperties = { ...th, fontWeight: 700, color: CHART.ink, textAlign: 'center' };
   return (
@@ -71,27 +74,31 @@ function Matrix({ rowLabel, colLabel, rows, cols, cells }: {
         <thead>
           <tr>
             <th style={{ ...th, textAlign: 'left' }}>{rowLabel} ＼ {colLabel}</th>
-            {cols.map((col) => (
-              <th key={col.id} title={col.text} style={{ ...th, maxWidth: 150, minWidth: 75, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+            {cols.map((col, colIndex) => (
+              <th key={col.id} title={nameOf(col, colIndex, colLabel)} style={{ ...th, maxWidth: 150, minWidth: 75, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                 {/* ★ 2026-09-30：`col.text` 是**教师原文**（`col.id` 那条回落路是机器的）。 */}
-                {col.text ? <PromptText text={col.text} placeholder="" /> : col.id}
+                {col.imageUrl
+                  ? <img src={worksheetAssetUrl(col.imageUrl)} alt={nameOf(col, colIndex, colLabel)} title={nameOf(col, colIndex, colLabel)} style={{ display: 'block', width: 24, height: 24, margin: '0 auto', objectFit: 'contain', borderRadius: 4, background: '#fff' }} />
+                  : col.text ? <PromptText text={col.text} placeholder="" /> : col.id}
               </th>
             ))}
             <th style={{ ...th, color: CHART.faint }}>合计</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {rows.map((row, rowIndex) => (
             <tr key={row.id}>
-              <th title={row.text} style={{ ...th, textAlign: 'left', maxWidth: 160, minWidth: 100, whiteSpace: 'normal', overflowWrap: 'anywhere', color: CHART.ink }}>
+              <th title={nameOf(row, rowIndex, rowLabel)} style={{ ...th, textAlign: 'left', maxWidth: 160, minWidth: 100, whiteSpace: 'normal', overflowWrap: 'anywhere', color: CHART.ink }}>
                 {/* ★ 2026-09-30：同列头（`row.text` 是教师原文）。 */}
-                {row.text ? <PromptText text={row.text} placeholder="" /> : row.id}
+                {row.imageUrl
+                  ? <img src={worksheetAssetUrl(row.imageUrl)} alt={nameOf(row, rowIndex, rowLabel)} title={nameOf(row, rowIndex, rowLabel)} style={{ display: 'block', width: 24, height: 24, objectFit: 'contain', borderRadius: 4, background: '#fff' }} />
+                  : row.text ? <PromptText text={row.text} placeholder="" /> : row.id}
               </th>
-              {cols.map((col) => {
+              {cols.map((col, colIndex) => {
                 const cell = at(row.id, col.id);
                 const count = cell?.count ?? 0;
                 return (
-                  <td key={col.id} title={`${row.text || row.id} → ${col.text || col.id}：${count} 人`}
+                  <td key={col.id} title={`${nameOf(row, rowIndex, rowLabel)} → ${nameOf(col, colIndex, colLabel)}：${count} 人`}
                     style={{
                       padding: '10px 12px', textAlign: 'center', borderRadius: 7, background: shade(count),
                       color: count > 0 ? CHART.ink : CHART.faint, fontWeight: count > 0 ? 700 : 400,

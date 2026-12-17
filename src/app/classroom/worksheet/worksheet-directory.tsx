@@ -16,11 +16,7 @@ export function WorksheetDirectory({ groups, statuses, answerMode, openQuestions
   scrollerRef: RefObject<HTMLDivElement | null>;
 }) {
   const [current, setCurrent] = useState('');
-  const [collapsed, setCollapsed] = useState(false);
-  // Set the initial device default once; resizing must not override a user's choice.
-  useEffect(() => {
-    setCollapsed(window.matchMedia('(max-width: 600px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse)').matches);
-  }, []);
+  const [collapsed, setCollapsed] = useState(true);
   const listId = useId();
   const [notice, setNotice] = useState('');
   const listRef = useRef<HTMLDivElement | null>(null);

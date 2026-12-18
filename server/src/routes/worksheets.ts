@@ -31,6 +31,7 @@ import {
   opinionCloudCategoriesForAnalysis,
   opinionCloudCategoryErrors,
   readOpinionCloudClassification,
+  readOpinionCloudEnabled,
   readOpinionCloudMode,
   summarizeOpinionCloud,
 } from '../services/opinion-cloud.js';
@@ -2392,7 +2393,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
       && entries.every(entry => entry.kind === 'audio');
     const cloudQuestion = !scoped && hasOpinionCloudQuestion(target.node);
     const opinionCloudMode = readOpinionCloudMode(target.node);
-    const includeWordCloud = cloudQuestion && opinionCloudMode !== 'categories';
+    const includeWordCloud = cloudQuestion && readOpinionCloudEnabled(target.node) && opinionCloudMode !== 'categories';
     const classReportOnly = !scoped && req.query.analysisOnly === 'true';
     const mediaReport = photoReport || audioReport || (classReportOnly && usesRawClassAnalysis(target.node));
     const readableIds = new Set(entries.filter(entry => entry.kind !== 'unknown').map(entry => entry.studentId));

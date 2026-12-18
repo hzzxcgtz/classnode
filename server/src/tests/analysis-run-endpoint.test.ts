@@ -206,7 +206,7 @@ test('表达题从手写和照片作答生成观点云，切换输入方式后�
     fs.rmSync(dir, { recursive: true, force: true });
   });
   const agent = await makeAgent(prisma, 'coze', null);
-  const node = { id: 'q3', type: 'short-answer', prompt: '说说发现', inputMode: 'handwriting', data: {}, children: [] };
+  const node = { id: 'q3', type: 'short-answer', prompt: '说说发现', inputMode: 'handwriting', data: { opinionCloudEnabled: true }, children: [] };
   const cloudRequirements = '提炼 5～7 个关键词或短语，关注颜色变深';
   const reportPreference = '全班分析先用表格列典型观察';
   const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node, roster: TWO_STUDENTS });
@@ -246,7 +246,7 @@ test('表达题从手写和照片作答生成观点云，切换输入方式后�
   const file = resolveLocalPath(photo);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await sharp({ create: { width: 32, height: 32, channels: 3, background: '#233344' } }).png().toFile(file);
-  await prisma.worksheet.update({ where: { id: worksheet.id }, data: { content: { schemaVersion: 1, nodes: [{ ...node, inputMode: 'photo', data: { wordCloudRequirements: cloudRequirements, rubricText: reportPreference } }] } } });
+  await prisma.worksheet.update({ where: { id: worksheet.id }, data: { content: { schemaVersion: 1, nodes: [{ ...node, inputMode: 'photo', data: { opinionCloudEnabled: true, wordCloudRequirements: cloudRequirements, rubricText: reportPreference } }] } } });
   await prisma.worksheetAnswer.updateMany({ where: { response: { participantId: participants[0] } }, data: { value: { format: 'photo/v1', url: photo } } });
   await prisma.worksheetAnswer.updateMany({ where: { response: { participantId: participants[1] } }, data: { value: { format: 'text/v1', text: '原有文字观察：颜色变深' } } });
   await assertCloud();

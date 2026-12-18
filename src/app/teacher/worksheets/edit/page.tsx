@@ -1291,7 +1291,7 @@ function SettingsModal({ settings, onSettingsChange, onClose }: {
                 开关紧跟在「开放方式」后面，因为「自动评分」与「提交后可以修改」
                 都是**提交之后**才起作用的两条规则。 */}
             <div className="worksheet-settings-switches">
-            <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「AI 评价与评分」。教师也可发起全班整体分析。</p>
+            <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「作答评价」的「启用」开关。教师也可发起全班整体分析。</p>
 
             </div>
           </section>

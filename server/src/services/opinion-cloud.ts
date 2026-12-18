@@ -1,11 +1,13 @@
 /**
  * 观点云的「按老师分类」模式。
  *
- * 关闭时仍走原来的 AI 自由提炼（`analysis-feedback.ts` 的 wordCloud）；打开后，
- * 分类名称、顺序与条件全部来自老师，AI 只返回「分类 id → 学生名单」，不能新增或改名。
+ * 是否启用由 `opinionCloudEnabled` 单独控制（缺省为关闭）；启用后，
+ * `auto` 走 AI 自由提炼，`categories` 的分类名称、顺序与条件全部来自老师，
+ * AI 只返回「分类 id → 学生名单」，不能新增或改名。
  * 这里只放前后端共用的纯规则：读取、保存校验、给 AI 的说明词和结果核对，不碰数据库。
  */
 export const OPINION_CLOUD_MODE_FIELD = 'opinionCloudMode';
+export const OPINION_CLOUD_ENABLED_FIELD = 'opinionCloudEnabled';
 export const OPINION_CLOUD_CATEGORIES_FIELD = 'opinionCloudCategories';
 export const OPINION_CATEGORY_MIN = 2;
 export const OPINION_CATEGORY_MAX = 6;
@@ -75,6 +77,14 @@ export function readOpinionCloudMode(node: OpinionCloudNode): OpinionCloudMode {
   return node.data?.[OPINION_CLOUD_MODE_FIELD] === 'categories' ? 'categories' : 'auto';
 }
 
+/** 新默认是不启用；旧数据里已有明确模式（auto / categories）的，继续按原意视为启用。 */
+export function readOpinionCloudEnabled(node: OpinionCloudNode): boolean {
+  const raw = node.data?.[OPINION_CLOUD_ENABLED_FIELD];
+  if (typeof raw === 'boolean') return raw;
+  const mode = node.data?.[OPINION_CLOUD_MODE_FIELD];
+  return mode === 'auto' || mode === 'categories';
+}
+
 /**
  * 读分类。这个函数服务编辑页，坏掉 / 空的字段也按行返回，老师才能把没填完的分类补齐；
  * 真正的保存校验在 `opinionCloudCategoryErrors` 里。
@@ -102,6 +112,7 @@ export function opinionCloudCategoryErrors(
   node: OpinionCloudNode,
   options: { requireComplete?: boolean } = {},
 ): string[] {
+  if (!readOpinionCloudEnabled(node)) return [];
   const requireComplete = options.requireComplete !== false;
   const data = node.data ?? {};
   const rawMode = data[OPINION_CLOUD_MODE_FIELD];
@@ -147,6 +158,7 @@ export function opinionCloudCategoryErrors(
 
 /** 只有开启且内容完整时，才把分类交给 AI；不完整时绝不静默退回自由提炼。 */
 export function opinionCloudCategoriesForAnalysis(node: OpinionCloudNode): OpinionCloudCategory[] {
+  if (!readOpinionCloudEnabled(node)) return [];
   if (readOpinionCloudMode(node) !== 'categories') return [];
   if (opinionCloudCategoryErrors(node).length > 0) return [];
   return readOpinionCloudCategories(node).map(category => ({
@@ -157,12 +169,12 @@ export function opinionCloudCategoriesForAnalysis(node: OpinionCloudNode): Opini
 }
 
 /**
- * 全班解读只关心模式（分类模式不再产出自动 wordCloud）；分类条件怎么改，
- * 不应该让已经写好的全班文字报告失效。返回 undefined 时不给旧自动模式的分析依据加字段。
+ * 全班解读只关心是否启用与呈现方式（分类模式不产出自动 wordCloud）；分类条件怎么改，
+ * 不应该让已经写好的全班文字报告失效。关闭时不加分析依据字段。
  */
 export function opinionCloudAnalysisBasis(node: OpinionCloudNode): unknown | undefined {
-  if (readOpinionCloudMode(node) !== 'categories') return undefined;
-  return { mode: 'categories' };
+  if (!readOpinionCloudEnabled(node)) return undefined;
+  return { mode: readOpinionCloudMode(node) === 'categories' ? 'categories' : 'auto' };
 }
 
 /**
@@ -170,6 +182,7 @@ export function opinionCloudAnalysisBasis(node: OpinionCloudNode): unknown | und
  * 都必须让旧归类过期。模式关闭或配置不完整时返回 null。
  */
 export function opinionCloudClassificationVersion(node: OpinionCloudNode): string | null {
+  if (!readOpinionCloudEnabled(node)) return null;
   if (readOpinionCloudMode(node) !== 'categories') return null;
   if (opinionCloudCategoryErrors(node).length > 0) return null;
   return JSON.stringify({

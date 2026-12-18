@@ -1,10 +1,10 @@
 'use client';
 
+import { IconChevronDown } from '@tabler/icons-react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import {
   MAX_REFERENCE_TASKS,
   readReferenceTaskIds,
-  wouldCreateReferenceCycle,
 } from '../../../../../server/src/services/worksheet-continuity';
 import styles from './continuity-settings.module.css';
 
@@ -29,9 +29,10 @@ export function ContinuitySettings({ node, candidates, onDataChange }: {
 }) {
   const selected = readReferenceTaskIds(node);
   const byId = new Map(candidates.map(candidate => [candidate.id, candidate]));
-  const referencesById: Record<string, string[]> = {};
-  for (const candidate of candidates) referencesById[candidate.id] = candidate.referenceTaskIds;
-  const others = candidates.filter(candidate => candidate.id !== node.id);
+  const currentIndex = candidates.findIndex(candidate => candidate.id === node.id);
+  const others = currentIndex >= 0 ? candidates.slice(0, currentIndex) : [];
+  const previousIds = new Set(others.map(candidate => candidate.id));
+  const unavailableSelected = selected.filter(id => !previousIds.has(id));
   const current = byId.get(node.id);
   const selectedCandidates = selected.flatMap(id => {
     const candidate = byId.get(id);
@@ -40,6 +41,7 @@ export function ContinuitySettings({ node, candidates, onDataChange }: {
   const withoutAi = selectedCandidates.filter(candidate => !candidate.hasAiEvaluation);
   const overLimit = selected.length > MAX_REFERENCE_TASKS;
   const atLimit = selected.length >= MAX_REFERENCE_TASKS;
+  const selectedTitleText = selected.map(id => byId.get(id)?.heading || '关联任务已失效').join('、');
   const notices: string[] = [];
   if (!current?.hasAiEvaluation) notices.push('当前任务未开启 AI 评价，关联暂不生效。');
   if (overLimit) notices.push(`超过 ${MAX_REFERENCE_TASKS} 个上限，请移除多余关联。`);
@@ -55,60 +57,61 @@ export function ContinuitySettings({ node, candidates, onDataChange }: {
       return;
     }
     if (selected.includes(id) || atLimit) return;
-    if (wouldCreateReferenceCycle(referencesById, node.id, id)) return;
     changeSelection([...selected, id]);
   };
 
   return <div className={styles.root}>
-    <p className={styles.help}>只取所选任务最近一次成功的 AI 评价；不比较分数，不改变本任务评分标准。</p>
     {notices.length > 0 && <div className={styles.notices}>
       {notices.map(notice => <p key={notice} className={styles.notice}>{notice}</p>)}
     </div>}
-    {selected.length > 0 && (
-      <ul className={styles.chips} aria-label="已关联的参考任务">
-        {selected.map(id => {
-          const candidate = byId.get(id);
-          return <li key={id} className={`${styles.chip}${candidate ? '' : ` ${styles.chipMissing}`}`}>
-            <strong title={candidate?.prompt}>{candidate?.heading || '关联任务已失效'}</strong>
-            <button type="button" className={styles.chipRemove} onClick={() => toggle(id, false)}
-              aria-label={`移除关联任务${candidate?.heading ? ` ${candidate.heading}` : ''}`} title="移除关联任务">×</button>
-          </li>;
-        })}
-      </ul>
-    )}
     <details className={styles.picker}>
-      <summary>
-        选择参考任务
+      <summary className={styles.trigger}>
+        <span className={selected.length ? styles.triggerValue : styles.triggerPlaceholder} title={selectedTitleText || undefined}>
+          {selected.length ? selectedTitleText : '选择参考任务'}
+        </span>
         <span className={`${styles.count}${overLimit ? ` ${styles.countOver}` : ''}`}>{selected.length}/{MAX_REFERENCE_TASKS}</span>
+        <IconChevronDown className={styles.chevron} size={16} aria-hidden="true" />
       </summary>
-      {others.length === 0 ? (
-        <p className={styles.empty}>暂无可关联的其他任务。</p>
-      ) : (
-        <div className={styles.list}>
-          {others.map(candidate => {
-            const checked = selected.includes(candidate.id);
-            const cycle = !checked && wouldCreateReferenceCycle(referencesById, node.id, candidate.id);
-            const limitBlocked = !checked && atLimit;
-            const disabled = cycle || limitBlocked;
-            return <label key={candidate.id} className={`${styles.option}${disabled ? ` ${styles.optionDisabled}` : ''}`}>
-              <input type="checkbox" checked={checked} disabled={disabled}
-                onChange={event => toggle(candidate.id, event.target.checked)} />
+      <div className={styles.menu}>
+        {others.length === 0 && unavailableSelected.length === 0 ? (
+          <p className={styles.empty}>前面还没有可参考的任务。</p>
+        ) : (
+          <div className={styles.list} role="group" aria-label="选择参考任务">
+            {others.map(candidate => {
+              const checked = selected.includes(candidate.id);
+              const limitBlocked = !checked && atLimit;
+              const disabled = limitBlocked;
+              return <label key={candidate.id} className={`${styles.option}${checked ? ` ${styles.optionChecked}` : ''}${disabled ? ` ${styles.optionDisabled}` : ''}`}>
+                <input type="checkbox" checked={checked} disabled={disabled}
+                  onChange={event => toggle(candidate.id, event.target.checked)} />
+                <span className={styles.optionMain}>
+                  <span className={styles.optionLine}>
+                    <strong>{candidate.heading || '未编号任务'}</strong>
+                    <span className={styles.optionPrompt} title={candidate.prompt}>{promptPreview(candidate.prompt)}</span>
+                  </span>
+                  <span className={styles.optionMeta}>
+                    <em>{candidate.answerMode}</em>
+                    {!candidate.hasAiEvaluation && <span className={`${styles.tag} ${styles.tagWarn}`}>未开启 AI 评价</span>}
+                    {limitBlocked && <span className={styles.tag}>已达上限</span>}
+                  </span>
+                </span>
+              </label>;
+            })}
+            {unavailableSelected.map(id => {
+              const candidate = byId.get(id);
+              return <label key={id} className={`${styles.option} ${styles.optionMissing}`}>
+              <input type="checkbox" checked onChange={() => toggle(id, false)} />
               <span className={styles.optionMain}>
                 <span className={styles.optionLine}>
-                  <strong>{candidate.heading || '未编号任务'}</strong>
-                  <span className={styles.optionPrompt} title={candidate.prompt}>{promptPreview(candidate.prompt)}</span>
-                </span>
-                <span className={styles.optionMeta}>
-                  <em>{candidate.answerMode}</em>
-                  {!candidate.hasAiEvaluation && <span className={`${styles.tag} ${styles.tagWarn}`}>未开启 AI 评价</span>}
-                  {cycle && <span className={`${styles.tag} ${styles.tagWarn}`}>会形成循环</span>}
-                  {limitBlocked && <span className={styles.tag}>已达上限</span>}
+                  <strong>{candidate?.heading || '关联任务已失效'}</strong>
+                  <span className={styles.optionPrompt}>{candidate ? '排在本任务之后，不能作为参考' : '原任务已从学习单中移除，取消勾选可移除关联'}</span>
                 </span>
               </span>
             </label>;
-          })}
-        </div>
-      )}
+            })}
+          </div>
+        )}
+      </div>
     </details>
   </div>;
 }

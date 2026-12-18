@@ -8,49 +8,76 @@
 .head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
 }
 
-.head > div {
-  display: grid;
-  gap: 4px;
-  min-width: min(100%, 260px);
-  flex: 1;
-}
-
 .head strong {
-  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1rem;
   color: #304b65;
 }
 
-.head > div > span {
-  font-size: 13px;
-  line-height: 1.6;
-  color: #6b8098;
+.titleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  min-width: 0;
 }
 
-.switch {
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.modeSwitch {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 4px 9px;
+  gap: 2px;
+  padding: 3px;
   border: 1px solid #d5dfe9;
-  border-radius: 8px;
-  background: #f8fbfe;
-  color: #3d5d7b;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
+  border-radius: 999px;
+  background: #eef3f8;
 }
 
-.switch input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: #376b9c;
+.modeSwitch button {
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #5d748b;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s ease-out, color .15s ease-out, box-shadow .15s ease-out;
+}
+
+.modeSwitch button:hover:not([aria-pressed='true']) {
+  background: #e2eaf2;
+  color: #2f4f6c;
+}
+
+.modeSwitch button:focus-visible {
+  outline: 2px solid #779ec0;
+  outline-offset: 1px;
+}
+
+.modeSelected {
+  background: #376b9c !important;
+  color: #fff !important;
+  box-shadow: 0 1px 2px rgb(37 76 113 / 18%);
 }
 
 .categories {
@@ -189,7 +216,7 @@
 .requirements {
   display: grid;
   gap: 8px;
-  font-size: 15px;
+  font-size: .875rem;
   font-weight: 600;
   color: #304b65;
 }

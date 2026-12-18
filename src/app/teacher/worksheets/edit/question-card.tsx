@@ -80,7 +80,7 @@ import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 // ★ 2026-10-06：判断「这一题的作图工具是不是流程图」只有这一份判据 —— 教师端那个
 // 作图工具选择器（`bodies/drawing-settings.tsx`）与学生端画布读的是同一个函数。
 import { readDrawingTool } from '@/lib/worksheet-drawing';
-import { IconChevronDown, IconChevronUp, IconMicrophone, IconPhotoDown, IconPhotoUp } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconChevronDown, IconChevronUp, IconMicrophone, IconPhotoDown, IconPhotoUp, IconSettings } from '@tabler/icons-react';
 import { EditorIcon, TrashIcon } from './editor-icons';
 
 /**
@@ -454,9 +454,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
         */}
         {focusedMode ? <>
           <div className="worksheet-editor-question-summary">
-            <span className="worksheet-editor-question-index">{badgeLabel}</span>
             <span className="worksheet-editor-question-heading-copy">
-              <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(node.type)}</span>{typeLabel}</strong>
+              <strong title={typeLabel}><IconSettings className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />基本设置</strong>
             </span>
           </div>
           <div className="worksheet-editor-question-actions">
@@ -691,6 +690,12 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
         )}
 
       </section>
+      </div>
+
+      <div className={`worksheet-editor-question-form worksheet-editor-detail-settings${structuredQuestionForm ? ' worksheet-editor-question-sheet' : ''}`}>
+        <div className="worksheet-editor-detail-settings-head">
+          <h3><IconAdjustmentsHorizontal className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />详细设置</h3>
+        </div>
 
       {isBlankType && (fillTotals.auto > 0 || !explicitFillScoring && gradedOn) && !scoredExpression && (
         <section className="worksheet-editor-question-section is-grading">
@@ -745,7 +750,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           {!structuredQuestionForm && (
             <h3 className="drawing-zone-heading"><EditorIcon kind="grading" />{canvasType ? '任务用途' : '作答评价'}</h3>
           )}
-          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} exampleMode={node.type === 'drawing' ? 'drawing' : node.inputMode === 'audio' || node.inputMode === 'photo' || node.inputMode === 'handwriting' ? node.inputMode : 'keyboard'} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} onTriggerChange={onDataChange} onNotice={onNotice} submitLimitDefault={worksheetAllowResubmit ? 5 : 1} onChange={(patch, trigger) => {
+          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} onTriggerChange={onDataChange} onNotice={onNotice} submitLimitDefault={worksheetAllowResubmit ? 5 : 1} onChange={(patch, trigger) => {
             onDataChange({ ...patch, ...trigger, aiScoringEnabled: patch.evaluationMode === 'ai' && patch.evaluationScored === true,
               ...(!canvasType && patch.evaluationMode === 'collect' ? { studentAiReviewEnabled: false } : {}) });
             if (canvasType) onAutoGradeChange(patch.evaluationMode === 'answer');
@@ -756,6 +761,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           </EvaluationSettings>}
           {canvasType && (composite || !isExpression) && <p>选中作答区设置评价标准。学生提交整题后，AI 会评价已设标准的作答区。在课堂看板可另行生成全班分析。</p>}
         </div>}
+      </div>
 
       <div className="worksheet-editor-block worksheet-continuity-settings">
         <div className="worksheet-editor-block-head">
@@ -777,7 +783,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
         ⚠️ 于是 `isGradedQuestionType` 这两支现在**各只有一张卡**：
           客观题 = 「自动评分」，主观题 = 「AI 评分」。
       */}
-      </div></>)}
+      </>)}
 
       {/*
         ★ 2026-09-26（教师修正）：「折叠只是指折叠所有**设置项**，题干和选项还是要保留的，

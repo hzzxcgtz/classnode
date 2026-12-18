@@ -17,7 +17,7 @@ import { InkPreview } from './ink-preview';
 import { canvasRegionStats, type Bar, type QuestionDistribution, type QuestionStats, type StatsRow } from './worksheet-question-stats';
 import { api, type PreparedOpinions } from '@/lib/api';
 import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
-import { opinionCloudCategoryErrors, readOpinionCloudMode } from '@/lib/opinion-cloud';
+import { opinionCloudCategoryErrors, readOpinionCloudEnabled, readOpinionCloudMode } from '@/lib/opinion-cloud';
 import { RatingDistributionTable } from './rating-distribution';
 import { RatingTileResult } from './rating-tile-result';
 import { BlankDistribution, OrderDistribution } from './question-type-distributions';
@@ -80,6 +80,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   cloudOnly?: boolean;
 }) {
   const submitted = useMemo(() => rows.filter((row): row is StatsRow => row?.status === 'submitted'), [rows]);
+  const cloudEnabled = readOpinionCloudEnabled(node);
   const hasClassAnalysis = Boolean(analysisState.payload?.narrative);
   const phrases = hasClassAnalysis ? analysisState.payload?.feedback?.wordCloud : undefined;
   const reportRevision = hasClassAnalysis ? analysisState.payload?.analyzedAt ?? analysisState.payload?.narrative ?? null : null;
@@ -89,7 +90,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   }
   const reportPhrases = cloudReport.revision === reportRevision ? cloudReport.phrases : phrases;
   const [prepared, setPrepared] = useState<PreparedOpinions | null | undefined>(undefined);
-  const supportsPrepared = (node.type === 'short-answer' || node.type === 'open-ended') && (!node.inputMode || node.inputMode === 'keyboard');
+  const supportsPrepared = cloudEnabled && (node.type === 'short-answer' || node.type === 'open-ended') && (!node.inputMode || node.inputMode === 'keyboard');
   useEffect(() => {
     if (!supportsPrepared) return;
     let active = true;
@@ -106,7 +107,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const [classificationError, setClassificationError] = useState('');
   const loadingPreference = supportsPrepared && prepared === undefined;
   const usingPrepared = supportsPrepared && prepared?.enabled === true;
-  const categoryMode = readOpinionCloudMode(node) === 'categories';
+  const categoryMode = cloudEnabled && readOpinionCloudMode(node) === 'categories';
   // 课前观点云优先：它一启用，分类结果不参与展示，等首选项读取完再决定显示什么。
   const categoryDisplay = categoryMode && !usingPrepared && !loadingPreference;
   const cloudTitle = categoryDisplay ? '分类云' : '观点云';
@@ -136,7 +137,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const regions = useMemo(() => canvasRegionStats(node, rows), [node, rows]);
   const views: View[] = [];
   if (canvas || (!cloudOnly && distribution && !['text', 'ink'].includes(distribution.kind))) views.push('distribution');
-  if (isExpressionQuestion(node)) views.push('cloud');
+  if (cloudEnabled && isExpressionQuestion(node)) views.push('cloud');
   const unclassifiedSelection = '\u0000opinion-cloud-unclassified';
   const [selectedPhrase, setSelectedPhrase] = useState<string | null>(null);
   const phraseEvidence = !usingPrepared
@@ -158,6 +159,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
     ...node,
     data: { ...node.data, correctKeys: [], answers: [], correctOrder: [], pairs: [], placement: {} },
   }), [node]);
+  if (views.length === 0) return null;
   const opinionCloudName = (studentId: string) =>
     rows.find(row => row?.participantId === studentId)?.participantName?.trim() || '一位学生';
 

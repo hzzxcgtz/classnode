@@ -346,7 +346,7 @@ export const ANSWER_KEYS = [
   'correctKeys', 'answers', 'explanation', 'correctOrder', 'pairs', 'placement', 'conditionalAnswer', 'fillAnswerCombinations',
   // 评价与分析要求只供教师与 AI 使用，不能随学生版学习单下发。
   'evaluationText', 'evaluationImages', 'rubricText', 'rubricImageUrl', 'analysisFocus', '__analysisContext', 'audioCriteria', 'audioReference',
-  'wordCloudRequirements', 'opinionCloudMode', 'opinionCloudCategories', 'canvasEvaluation', 'matchConfig',
+  'wordCloudRequirements', 'opinionCloudMode', 'opinionCloudEnabled', 'opinionCloudCategories', 'canvasEvaluation', 'matchConfig',
 ] as const;
 
 /**

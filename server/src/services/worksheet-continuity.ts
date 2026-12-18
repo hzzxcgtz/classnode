@@ -85,6 +85,7 @@ function findReferenceCycles(edges: Record<string, string[]>): string[][] {
  */
 export function referenceTaskErrors(nodes: ReferenceTaskDescriptor[]): string[] {
   const ids = new Set(nodes.map(item => item.id));
+  const positionOf = new Map(nodes.map((item, index) => [item.id, index]));
   const labelOf = new Map(nodes.map(item => [
     item.id,
     item.prompt?.trim() ? `「${item.prompt.trim().slice(0, 20)}」` : `「${item.heading || item.id}」`,
@@ -122,6 +123,9 @@ export function referenceTaskErrors(nodes: ReferenceTaskDescriptor[]): string[] 
       if (!ids.has(id)) {
         errors.push(`${label}：关联任务不存在或不是可作答任务`);
         continue;
+      }
+      if ((positionOf.get(id) ?? -1) >= (positionOf.get(item.id) ?? 0)) {
+        errors.push(`${label}：关联任务只能选择排在本任务之前的任务`);
       }
       targets.push(id);
     }

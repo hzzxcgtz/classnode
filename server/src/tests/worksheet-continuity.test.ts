@@ -56,6 +56,12 @@ test('关联校验：循环链路拒绝', () => {
   assert.ok(errors.some(message => message.includes('不能形成循环')));
 });
 
+test('关联校验：只能参考排在本任务之前的任务，后面的任务可以引用前面的任务', () => {
+  const errors = referenceTaskErrors([task('A', ['B']), task('B')]);
+  assert.ok(errors.some(message => message.includes('只能选择排在本任务之前的任务')));
+  assert.deepEqual(referenceTaskErrors([task('A'), task('B', ['A'])]), []);
+});
+
 test('作答方式标签覆盖照片、语音、手写、绘图与普通文字', () => {
   assert.equal(answerModeLabel({ type: 'short-answer', inputMode: 'photo' }), '拍照上传');
   assert.equal(answerModeLabel({ type: 'short-answer', inputMode: 'audio' }), '语音作答');

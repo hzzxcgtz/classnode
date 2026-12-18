@@ -405,7 +405,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
                     evaluationImages: settings[index - 1].evaluationImages ?? [],
                   }))}>复制上一空的评价标准</button>}
               </div>}
-              {canUseAI && <EvaluationSettings singleSwitch exampleMode={setting.mode === 'audio' ? 'audio' : 'keyboard'}
+              {canUseAI && <EvaluationSettings singleSwitch
                 rewardStyle={rewardStyle} onImagesUploaded={urls => onAppendEvaluationImages?.(urls, slot.id)}
                 unit={pointsUnit} data={setting as unknown as Record<string, unknown>} legacyMode={mode}
                 legacyScored={mode === 'ai'} maxScore={setting.maxScore ?? inheritScore}

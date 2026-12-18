@@ -492,8 +492,7 @@ export function ImageCanvasEditor({ node, onChange, onModeChange }: {
                   value={selected.detail} onChange={event => replace({ ...selected, detail: event.target.value })} /></label>}
               </>}
               {panel === 'evaluation' && <>
-                <EvaluationRequirementsField key={selected.id} label="本区 AI 评价要求"
-                  exampleMode={selectedMode === 'photo' || selectedMode === 'audio' || selectedMode === 'handwriting' ? selectedMode : 'keyboard'}
+                <EvaluationRequirementsField key={selected.id} label="本区 AI 评价标准"
                   images={selected.canvasEvaluation?.evaluationImages ?? []}
                   onImagesUploaded={urls => changeEvaluationImages(selected.id, images => [...new Set([...images, ...urls])].slice(0, 6))}
                   onRemove={url => changeEvaluationImages(selected.id, images => images.filter(image => image !== url))}>

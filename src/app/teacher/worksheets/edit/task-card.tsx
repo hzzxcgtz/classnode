@@ -132,6 +132,7 @@ export function TaskCard({
               <span aria-hidden="true" />
             </span>
           </label>
+          {!isImageTheme && layoutEditor && <div className="worksheet-editor-theme-upload">{layoutEditor}</div>}
         </div>
       </header>
 
@@ -163,7 +164,7 @@ export function TaskCard({
       </div>
 
       <div className="worksheet-editor-task-body">
-        {layoutEditor}
+        {isImageTheme && layoutEditor}
         {/*
           ⚠️ 空任务是**合法**的（教师 2026-09-25 裁定：点「+ 添加任务」之后还没放小题时
           保存不该撞 400）。所以这里给一句**看得见**的说明，而不是让容器空着 ——

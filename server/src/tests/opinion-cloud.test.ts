@@ -7,6 +7,7 @@ import {
   opinionCloudCategoriesForAnalysis,
   opinionCloudCategoryErrors,
   readOpinionCloudClassification,
+  readOpinionCloudEnabled,
   summarizeOpinionCloud,
   type OpinionCloudCategory,
 } from '../services/opinion-cloud.js';
@@ -57,9 +58,18 @@ test('分类模式保存规则：至少两类、名称/条件必填；草稿可�
 
   assert.deepEqual(opinionCloudCategoryErrors({ type: 'short-answer', data: {} }), []);
   assert.equal(opinionCloudAnalysisBasis({ type: 'short-answer', data: {} }), undefined);
-  assert.ok(opinionCloudAnalysisBasis({ ...node, data: { ...node.data, opinionCloudMode: 'auto' } }) === undefined);
+  assert.deepEqual(opinionCloudAnalysisBasis({ ...node, data: { ...node.data, opinionCloudMode: 'auto' } }), { mode: 'auto' });
   assert.equal(opinionCloudClassificationVersion({ ...node, data: { ...node.data, opinionCloudMode: 'auto' } }), null);
   assert.equal(opinionCloudClassificationVersion(incomplete), null);
+});
+
+test('观点云默认关闭；显式关闭后，即使还保留分类配置也不产出观点云和分类任务', () => {
+  assert.equal(readOpinionCloudEnabled({ type: 'short-answer', data: {} }), false);
+  assert.equal(readOpinionCloudEnabled({ type: 'short-answer', data: { opinionCloudEnabled: false, opinionCloudMode: 'categories' } }), false);
+  assert.equal(opinionCloudAnalysisBasis({ type: 'short-answer', data: {} }), undefined);
+  assert.equal(opinionCloudClassificationVersion({ type: 'short-answer', data: {} }), null);
+  assert.deepEqual(opinionCloudCategoriesForAnalysis({ type: 'short-answer', data: {} }), []);
+  assert.deepEqual(opinionCloudCategoryErrors({ type: 'short-answer', data: {} }), []);
 });
 
 test('分类结果只收录教师分类 id 的学生，跨分类重复则宁可不归入', () => {

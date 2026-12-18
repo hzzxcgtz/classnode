@@ -18,7 +18,8 @@ export function individualReviewSettings(node: QuestionNode) {
 export function reviewConfigurationKey(node: QuestionNode): string {
   const {
     aiReviewLimit: _limit, submitLimit: _submitLimit, studentAiReviewEnabled: _automatic,
-    wordCloudRequirements: _cloud, opinionCloudMode: _opinionCloudMode, opinionCloudCategories: _opinionCloudCategories, ...data
+    wordCloudRequirements: _cloud, opinionCloudMode: _opinionCloudMode, opinionCloudEnabled: _opinionCloudEnabled,
+    opinionCloudCategories: _opinionCloudCategories, ...data
   } = node.data;
 
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)

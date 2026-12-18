@@ -1,13 +1,13 @@
 'use client';
-import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowUp, IconCategory, IconCloud, IconPlus, IconTrash } from '@tabler/icons-react';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import {
   OPINION_CATEGORY_CRITERIA_MAX, OPINION_CATEGORY_MAX, OPINION_CATEGORY_MIN, OPINION_CATEGORY_NAME_MAX,
-  opinionCloudCategoryErrors, readOpinionCloudCategories, readOpinionCloudMode, type OpinionCloudCategory,
+  opinionCloudCategoryErrors, readOpinionCloudCategories, readOpinionCloudEnabled, readOpinionCloudMode, type OpinionCloudCategory,
 } from '@/lib/opinion-cloud';
 import { newItemId } from './worksheet-editor-core';
-import { EDITOR_CLOUD_HELP, EDITOR_CLOUD_PLACEHOLDER } from './worksheet-editor-copy';
+import { EDITOR_CLOUD_PLACEHOLDER } from './worksheet-editor-copy';
 import styles from './opinion-cloud-settings.module.css';
 
 /** 题目编辑页的观点云设置：第一版只控制表达题 / 文字感想，不改变题型自己的评价设置。 */
@@ -15,12 +15,15 @@ export function OpinionCloudSettings({ node, onDataChange }: {
   node: WorksheetQuestionNode;
   onDataChange: (patch: Record<string, unknown>) => void;
 }) {
-  const enabled = readOpinionCloudMode(node) === 'categories';
+  const enabled = readOpinionCloudEnabled(node);
+  const categoriesMode = readOpinionCloudMode(node) === 'categories';
+  const title = categoriesMode ? '分类云' : '观点云';
+  const TitleIcon = categoriesMode ? IconCategory : IconCloud;
   const categories = readOpinionCloudCategories(node);
-  const issues = enabled ? opinionCloudCategoryErrors(node) : [];
+  const issues = enabled && categoriesMode ? opinionCloudCategoryErrors(node) : [];
   const empty = (): OpinionCloudCategory => ({ id: newItemId(), name: '', criteria: '' });
 
-  function toggle(nextEnabled: boolean) {
+  function toggleCategories(nextEnabled: boolean) {
     if (!nextEnabled) {
       onDataChange({ opinionCloudMode: 'auto' });
       return;
@@ -44,20 +47,28 @@ export function OpinionCloudSettings({ node, onDataChange }: {
 
   return <div className={styles.root}>
     <div className={styles.head}>
-      <div>
-        <strong>观点云</strong>
-        <span>{enabled
-          ? '学生提交后，AI 会把每份作答立即归入你设定的一个分类；无法归入的放入“未归入”。'
-          : EDITOR_CLOUD_HELP}</span>
+      <div className={styles.titleGroup}>
+        <strong><TitleIcon className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />{title}</strong>
+        <label className="worksheet-editor-head-switch">
+          <span className="worksheet-editor-autograde-control">
+            <input type="checkbox" role="switch" aria-label="启用观点云或分类云" checked={enabled}
+              onChange={event => onDataChange({ opinionCloudEnabled: event.target.checked })} />
+            <span aria-hidden="true" />
+          </span>
+        </label>
       </div>
-      <label className={styles.switch}>
-        <input type="checkbox" role="switch" aria-label="按我的分类整理观点云" checked={enabled}
-          onChange={event => toggle(event.target.checked)} />
-        <span>按我的分类整理</span>
-      </label>
+      {enabled && <div className={styles.headActions}>
+        <div className={styles.modeSwitch} role="group" aria-label="选择观点云或分类云">
+          <button type="button" aria-pressed={!categoriesMode} className={!categoriesMode ? styles.modeSelected : ''}
+            onClick={() => toggleCategories(false)}>观点云</button>
+          <button type="button" aria-pressed={categoriesMode} className={categoriesMode ? styles.modeSelected : ''}
+            onClick={() => toggleCategories(true)}>分类云</button>
+        </div>
+      </div>}
     </div>
 
-    {enabled ? <>
+    {enabled && <>
+      {categoriesMode ? <>
       <div className={styles.categories}>
         {categories.map((category, index) => <div className={styles.category} key={category.id}>
           <span className={styles.number} aria-hidden="true">{index + 1}</span>
@@ -102,13 +113,14 @@ export function OpinionCloudSettings({ node, onDataChange }: {
         <span className={styles.count}>{categories.length} / {OPINION_CATEGORY_MAX} 类</span>
       </div>
       {issues.length > 0 && <p className={styles.error} role="alert">{issues[0]}</p>}
-      <p className={styles.note}>分类名称与顺序会原样显示在观点云。修改后，已提交的作答会自动按新分类重新归类，不需要更新全班分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
-    </> : <label className={styles.requirements}>
-      <span>观点提炼要求<WorksheetFieldTag optional /></span>
-      <textarea className="input" rows={7} maxLength={1200}
-        value={typeof node.data.wordCloudRequirements === 'string' ? node.data.wordCloudRequirements : ''}
-        onChange={event => onDataChange({ wordCloudRequirements: event.target.value })}
-        placeholder={EDITOR_CLOUD_PLACEHOLDER} />
-    </label>}
+      <p className={styles.note}>分类名称与顺序会原样显示在分类云。修改后，已提交的作答会自动按新分类重新归类，不需要更新全班分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
+      </> : <label className={styles.requirements}>
+        <span>观点提炼要求<WorksheetFieldTag optional /></span>
+        <textarea className="input" rows={7} maxLength={1200}
+          value={typeof node.data.wordCloudRequirements === 'string' ? node.data.wordCloudRequirements : ''}
+          onChange={event => onDataChange({ wordCloudRequirements: event.target.value })}
+          placeholder={EDITOR_CLOUD_PLACEHOLDER} />
+      </label>}
+    </>}
   </div>;
 }

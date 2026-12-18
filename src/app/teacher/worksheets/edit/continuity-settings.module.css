@@ -1,24 +1,22 @@
 .root {
   display: grid;
   gap: 8px;
-}
-
-.help {
-  margin: 0;
-  color: #64748b;
-  font-size: 0.8125rem;
-  line-height: 1.6;
+  min-width: 0;
 }
 
 .notices {
   display: grid;
-  gap: 2px;
+  gap: 3px;
+  padding: 7px 10px;
+  border: 1px solid #f0dfbd;
+  border-radius: 8px;
+  background: #fff9ef;
 }
 
 .notice {
   margin: 0;
-  color: #8a5a12;
-  font-size: 0.75rem;
+  color: #855b19;
+  font-size: 0.72rem;
   line-height: 1.5;
 }
 
@@ -27,7 +25,7 @@
   align-items: center;
   justify-content: center;
   min-width: 34px;
-  padding: 1px 7px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: #eaf3fb;
   color: #526d86;
@@ -41,87 +39,98 @@
   color: #8a5a12;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.picker {
+  position: relative;
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.chip {
-  display: inline-flex;
+.trigger {
+  display: flex;
   align-items: center;
-  gap: 3px;
-  max-width: 100%;
-  padding: 3px 4px 3px 9px;
-  border: 1px solid #d4e3f0;
-  border-radius: 999px;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #cdd5e0;
+  border-radius: 10px;
+  background: #fff;
+  color: #3b5875;
+  cursor: pointer;
+  list-style: none;
+  transition: border-color .15s ease-out, background-color .15s ease-out;
+}
+
+.trigger::-webkit-details-marker {
+  display: none;
+}
+
+.trigger::marker {
+  content: "";
+}
+
+.trigger:hover {
+  border-color: #aabfd3;
+  background: #fafcff;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid #779ec0;
+  outline-offset: 2px;
+}
+
+.picker[open] > .trigger {
+  border-color: #aabfd3;
   background: #f8fbff;
 }
 
-.chipMissing {
-  border-color: #efcaca;
-  background: #fff7f7;
-}
-
-.chip > strong {
-  color: #2f4b66;
-  font-size: 0.75rem;
-  font-weight: 600;
+.triggerPlaceholder,
+.triggerValue {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.chipRemove {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: #e8f1fa;
-  color: #4b6a86;
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.chipRemove:hover {
-  background: #d9e8f6;
-}
-
-.picker {
-  margin: 0;
-}
-
-.picker summary {
-  padding: 3px 2px;
-  color: #35516b;
   font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.triggerPlaceholder {
+  color: #7c8fa2;
+  font-weight: 500;
+}
+
+.triggerValue {
+  color: #2f4b66;
   font-weight: 600;
-  cursor: pointer;
 }
 
-.picker summary:hover {
-  color: #1d4e7d;
+.chevron {
+  flex: 0 0 auto;
+  color: #7a94aa;
+  transition: transform .15s ease-out, color .15s ease-out;
 }
 
-.picker[open] summary {
-  margin-bottom: 4px;
-  color: #1d4e7d;
+.picker[open] .chevron {
+  color: #4d7190;
+  transform: rotate(180deg);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 30;
+  padding: 5px;
+  border: 1px solid #cdd5e0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgb(30 59 87 / 14%);
 }
 
 .list {
   display: grid;
-  gap: 1px;
-  max-height: 260px;
-  padding: 4px;
-  border: 1px solid #dce5ef;
-  border-radius: 10px;
-  background: #fff;
+  gap: 2px;
+  max-height: 280px;
   overflow: auto;
 }
 
@@ -132,10 +141,31 @@
   padding: 7px 8px;
   border-radius: 7px;
   cursor: pointer;
+  transition: background-color .15s ease-out;
+}
+
+.option + .option {
+  box-shadow: inset 0 1px 0 #eff4f9;
 }
 
 .option:hover {
   background: #f5f9fd;
+}
+
+.optionChecked {
+  background: #f2f8fd;
+}
+
+.optionChecked:hover {
+  background: #eef6fd;
+}
+
+.optionMissing {
+  background: #fffafa;
+}
+
+.optionMissing:hover {
+  background: #fff4f4;
 }
 
 .optionDisabled {
@@ -180,6 +210,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.optionMissing .optionLine strong {
+  color: #9a4a4a;
 }
 
 .optionPrompt {

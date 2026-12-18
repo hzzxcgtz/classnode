@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { IconCheck, IconSparkles, IconInbox, IconPhotoPlus, IconX } from '@tabler/icons-react';
+import { IconCheck, IconSparkles, IconInbox, IconPhotoPlus, IconRepeat, IconX } from '@tabler/icons-react';
 import { normalizePastedText } from '@/lib/worksheet-text-normalize';
 import type { RewardStyle } from '@/lib/worksheet-reward';
 import { EDITOR_PURPOSE_HELP } from './worksheet-editor-copy';
@@ -11,20 +11,10 @@ import { api } from '@/lib/api';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { evaluationImages, evaluationMode, evaluationRequirements, hasEvaluation, type EvaluationMode } from '@/lib/worksheet-evaluation';
 
-type EvaluationExample = 'keyboard' | 'audio' | 'photo' | 'handwriting' | 'drawing';
-
-const evaluationExamples: Record<EvaluationExample, string> = {
-  keyboard: '关注学生是否说清观点，并结合材料给出具体依据。指出值得肯定的地方，提出一条改进建议。',
-  audio: '关注学生是否表达清楚、理由充分。根据录音内容，提出一条具体的改进建议。',
-  photo: '根据照片中呈现的作答，判断内容是否完整、依据是否充分。指出一处值得肯定或可以改进的地方。',
-  handwriting: '看学生是否写出了关键步骤，并说清每一步怎么得到。指出最需要补充说明的一步。',
-  drawing: '看图中是否呈现关键步骤，箭头是否表示正确的先后关系。指出一处可以调整的连线，并说明原因。',
-};
-
 /** One editor for question-level and per-blank evaluation; input mode is independent. */
-export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, singleSwitch = false, heading, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, exampleMode, template, onChange, onTriggerChange, onNotice, onImagesUploaded, submitLimitDefault = DEFAULT_SUBMIT_LIMIT, children }: {
+export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer = true, allowAi = true, showAnswerHelp = true, singleSwitch = false, heading, reference, maxScore = 1, scoreLimit = 99, unit = '分', rewardStyle, template, onChange, onTriggerChange, onNotice, onImagesUploaded, submitLimitDefault = DEFAULT_SUBMIT_LIMIT, children }: {
   data: Record<string, unknown>; legacyMode: EvaluationMode; legacyScored: boolean; allowAnswer?: boolean; allowAi?: boolean; showAnswerHelp?: boolean; singleSwitch?: boolean;
-  reference?: unknown; maxScore?: number; scoreLimit?: number; unit?: string; rewardStyle?: RewardStyle; exampleMode?: EvaluationExample; template?: string; onChange: (patch: Record<string, unknown>, trigger?: Record<string, unknown>) => void;
+  reference?: unknown; maxScore?: number; scoreLimit?: number; unit?: string; rewardStyle?: RewardStyle; template?: string; onChange: (patch: Record<string, unknown>, trigger?: Record<string, unknown>) => void;
   heading?: ReactNode;
   children?: ReactNode;
   onTriggerChange: (patch: Record<string, unknown>) => void;
@@ -40,47 +30,50 @@ export function EvaluationSettings({ data, legacyMode, legacyScored, allowAnswer
   const change = (patch: Record<string, unknown>, trigger?: Record<string, unknown>) => onChange({evaluationVersion: 1, evaluationMode: mode, evaluationScored: scored, evaluationText: requirements, evaluationImages: images, maxScore, aiScoringMaxScore:maxScore, ...patch}, trigger);
   const showAi = mode === 'ai' && allowAi;
   const evaluationSwitch = singleSwitch && allowAi && <label className="worksheet-editor-head-switch">
-    <span>{showAi && !scored ? 'AI 评价（旧设置，仅评价）' : 'AI 评价与评分'}</span>
-    <span className="worksheet-editor-autograde-control"><input type="checkbox" role="switch" checked={showAi} onChange={event => {
+    <span className="worksheet-editor-autograde-control"><input type="checkbox" role="switch" aria-label="启用作答评价" checked={showAi} onChange={event => {
       const enabled = event.target.checked;
       change({ evaluationMode: enabled ? 'ai' : 'collect', evaluationScored: enabled },
         enabled ? { studentAiReviewEnabled: true } : undefined);
     }} /><span aria-hidden="true" /></span>
   </label>;
   return <div className="worksheet-evaluation">
-    {heading && <div className="worksheet-editor-sheet-section-head">
-      {heading}
-      {evaluationSwitch && <div className="worksheet-editor-answer-switches">{evaluationSwitch}</div>}
-    </div>}
-    {singleSwitch ? !heading && evaluationSwitch : <div className="worksheet-evaluation-modes purpose-segmented-control" role="group" aria-label="任务用途">
-      {([{key:'answer', label:'练习判分', Icon:IconCheck}, {key:'ai', label:'表达评价', Icon:IconSparkles}, {key:'collect', label:'调查收集', Icon:IconInbox}] as const).filter(item => (allowAnswer || item.key !== 'answer') && (allowAi || item.key !== 'ai')).map(({key,label,Icon}) => <button type="button" key={key} aria-pressed={mode===key} className={mode===key?'is-selected':''} onClick={() => {if(key !== mode || !hasEvaluation(data)) { change({evaluationMode:key, evaluationScored:key==='answer' || (key==='ai' && scored), ...(key==='ai' ? {maxScore:1, aiScoringMaxScore:1} : {})}); if(key==='ai') onTriggerChange({studentAiReviewEnabled:true}); }}}><Icon size={18}/>{label}</button>)}
-    </div>}
-    {!singleSwitch && mode === 'collect' && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.collect}</p>}
-    {!singleSwitch && mode === 'answer' && showAnswerHelp && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.answer}</p>}
-    {!singleSwitch && mode === 'ai' && !allowAi && <p className="worksheet-evaluation-help" role="status">客观题不支持表达评价，请选择练习判分或调查收集。</p>}
-    {showAi && <>
-      <EvaluationRequirementsField label="AI 评价要求" images={images} onImagesUploaded={onImagesUploaded}
-        onRemove={url => change({ evaluationImages: images.filter(item => item !== url) })} onNotice={onNotice}
-        exampleMode={exampleMode} scored={scored}>
-        {id => <textarea id={id} className="input" rows={4} maxLength={12000} value={requirements} onPaste={event=>{const raw=event.clipboardData.getData('text/plain');if(!raw)return;event.preventDefault();const input=event.currentTarget;change({evaluationText:input.value.slice(0,input.selectionStart)+normalizePastedText(raw)+input.value.slice(input.selectionEnd)});}} onChange={event => change({evaluationText:event.target.value})} placeholder="写下你希望 AI 看哪些表现、根据什么判断，以及希望给学生怎样的建议。"/>}
-      </EvaluationRequirementsField>
-      {template && <button type="button" className="btn btn-secondary" onClick={()=>change({evaluationText:requirements ? `${requirements}\n${template}` : template})}>插入结构要点模板</button>}
-    </>}
-    {children}
-    {showAi && <>
-      <div className="worksheet-evaluation-options">
-        <div className="worksheet-evaluation-option">{!singleSwitch && <label><input type="checkbox" checked={scored} onChange={event=>change({evaluationScored:event.target.checked})}/>计入评分</label>}<span>{scored?'AI 按给分条件评分，同时给出建议。':'只给评价与建议，不产生分数。'}</span>{scored && <label className="worksheet-evaluation-number">满分<input className="input" type="number" min={1} max={scoreLimit} value={maxScore} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=scoreLimit)change({maxScore:n,aiScoringMaxScore:n});}}/><EditorRewardUnit style={rewardStyle} unit={unit}/></label>}</div>
+    <div className="worksheet-evaluation-card worksheet-evaluation-card-feedback">
+      {heading && <div className="worksheet-editor-sheet-section-head">
+        {heading}
+        {evaluationSwitch && <div className="worksheet-editor-answer-switches worksheet-evaluation-switch-inline">{evaluationSwitch}</div>}
+      </div>}
+      {singleSwitch ? !heading && evaluationSwitch : <div className="worksheet-evaluation-modes purpose-segmented-control" role="group" aria-label="任务用途">
+        {([{key:'answer', label:'练习判分', Icon:IconCheck}, {key:'ai', label:'表达评价', Icon:IconSparkles}, {key:'collect', label:'调查收集', Icon:IconInbox}] as const).filter(item => (allowAnswer || item.key !== 'answer') && (allowAi || item.key !== 'ai')).map(({key,label,Icon}) => <button type="button" key={key} aria-pressed={mode===key} className={mode===key?'is-selected':''} onClick={() => {if(key !== mode || !hasEvaluation(data)) { change({evaluationMode:key, evaluationScored:key==='answer' || (key==='ai' && scored), ...(key==='ai' ? {maxScore:1, aiScoringMaxScore:1} : {})}); if(key==='ai') onTriggerChange({studentAiReviewEnabled:true}); }}}><Icon size={18}/>{label}</button>)}
+      </div>}
+      {!singleSwitch && mode === 'collect' && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.collect}</p>}
+      {!singleSwitch && mode === 'answer' && showAnswerHelp && <p className="worksheet-evaluation-help">{EDITOR_PURPOSE_HELP.answer}</p>}
+      {!singleSwitch && mode === 'ai' && !allowAi && <p className="worksheet-evaluation-help" role="status">客观题不支持表达评价，请选择练习判分或调查收集。</p>}
+      {showAi && <>
+        <EvaluationRequirementsField label="AI 评价标准" images={images} onImagesUploaded={onImagesUploaded}
+          onRemove={url => change({ evaluationImages: images.filter(item => item !== url) })} onNotice={onNotice}>
+          {id => <textarea id={id} className="input" rows={4} maxLength={12000} value={requirements} onPaste={event=>{const raw=event.clipboardData.getData('text/plain');if(!raw)return;event.preventDefault();const input=event.currentTarget;change({evaluationText:input.value.slice(0,input.selectionStart)+normalizePastedText(raw)+input.value.slice(input.selectionEnd)});}} onChange={event => change({evaluationText:event.target.value})} placeholder="写下你希望 AI 看哪些表现、根据什么判断，以及希望给学生怎样的建议。"/>}
+        </EvaluationRequirementsField>
+        {template && <button type="button" className="btn btn-secondary" onClick={()=>change({evaluationText:requirements ? `${requirements}\n${template}` : template})}>插入结构要点模板</button>}
+      </>}
+      {showAi && <>
+        <div className="worksheet-evaluation-options">
+          <div className="worksheet-evaluation-option">{!singleSwitch && <label><input type="checkbox" checked={scored} onChange={event=>change({evaluationScored:event.target.checked})}/>计入评分</label>}{scored && <label className="worksheet-evaluation-number">总计<input className="input" type="number" min={1} max={scoreLimit} value={maxScore} onChange={event=>{const n=Number(event.target.value);if(Number.isInteger(n)&&n>=1&&n<=scoreLimit)change({maxScore:n,aiScoringMaxScore:n});}}/><EditorRewardUnit style={rewardStyle} unit={unit}/></label>}</div>
+        </div>
+      </>}
+    </div>
+    {children && <div className="worksheet-evaluation-card worksheet-evaluation-card-cloud">{children}</div>}
+    <div className="worksheet-evaluation-card worksheet-evaluation-card-submit">
+      <div className="worksheet-editor-sheet-section-head">
+        <h3><IconRepeat className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />允许提交次数</h3>
       </div>
-    </>}
-    <div className="worksheet-evaluation-options">
-      <div className="worksheet-evaluation-option">
-        <label>允许提交次数</label>
-        <span>1 次 = 提交后不可修改；N 次 = 可以修改并最多提交 N 次（最多 5 次）。每次提交都会自动生成一次 AI 评价。</span>
-        <label className="worksheet-evaluation-number">次数
-          <input className="input" type="number" min={1} max={SUBMIT_LIMIT_MAX}
-            value={isValidSubmitLimit(data.submitLimit) ? data.submitLimit : submitLimitDefault}
-            onChange={event => { const n = Number(event.target.value); if (Number.isInteger(n) && n >= 1 && n <= SUBMIT_LIMIT_MAX) onTriggerChange({ submitLimit: n }); }} />
-        </label>
+      <div className="worksheet-evaluation-options">
+        <div className="worksheet-evaluation-option">
+          <label className="worksheet-evaluation-number">次数
+            <input className="input" type="number" min={1} max={SUBMIT_LIMIT_MAX}
+              value={isValidSubmitLimit(data.submitLimit) ? data.submitLimit : submitLimitDefault}
+              onChange={event => { const n = Number(event.target.value); if (Number.isInteger(n) && n >= 1 && n <= SUBMIT_LIMIT_MAX) onTriggerChange({ submitLimit: n }); }} />
+          </label>
+        </div>
       </div>
     </div>
   </div>;
@@ -97,8 +90,8 @@ export function AnswerVisibilitySwitch({ checked, onChange }: { checked: boolean
   </label>;
 }
 
-export function EvaluationRequirementsField({ label, exampleMode = 'keyboard', scored, images, onImagesUploaded, onRemove, onNotice, children }: {
-  label: string; exampleMode?: EvaluationExample; scored?: boolean; images: string[]; onImagesUploaded: (urls: string[]) => void; onRemove: (url: string) => void;
+export function EvaluationRequirementsField({ label, images, onImagesUploaded, onRemove, onNotice, children }: {
+  label: string; images: string[]; onImagesUploaded: (urls: string[]) => void; onRemove: (url: string) => void;
   onNotice?: (message: string, type: 'success' | 'error') => void; children: (id: string) => ReactNode;
 }) {
   const id = useId();
@@ -119,7 +112,7 @@ export function EvaluationRequirementsField({ label, exampleMode = 'keyboard', s
   };
   return <div className="worksheet-evaluation-requirements">
     <div className="worksheet-evaluation-requirements-header">
-      <div><label htmlFor={id}><strong>{label}</strong></label><span>写清要看哪些表现、凭什么判断、给学生什么建议。文字、图片可单独使用，也可共同作为依据。</span></div>
+      <div><label htmlFor={id}><strong>{label}</strong></label></div>
       <button type="button" disabled={uploading || images.length >= 6} className="worksheet-evaluation-upload"
         aria-label="添加评价依据图片" onClick={() => fileRef.current?.click()}>
         <IconPhotoPlus size={17} aria-hidden="true" />{uploading ? '正在上传…' : '添加图片'}<small>{images.length}/6</small>
@@ -127,12 +120,6 @@ export function EvaluationRequirementsField({ label, exampleMode = 'keyboard', s
       <input hidden ref={fileRef} type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={event => void upload(event.target.files)} />
     </div>
     {children(id)}
-    <details className="worksheet-evaluation-example">
-      <summary>查看写法示例</summary>
-      <p>{evaluationExamples[exampleMode]}</p>
-      {scored && <p>计分写法示例：满分 4 分，两个要点各 2 分。每项说清楚得 2 分，提到但未说明得 1 分。</p>}
-    </details>
-    {scored && <span className="worksheet-evaluation-scoring-hint">计入评分时，请写清每项几分，以及给满分或部分分的条件。</span>}
     {images.length > 0 && <div className="worksheet-evaluation-images">{images.map((url, index) =>
       <figure key={url}><img src={worksheetAssetUrl(url)} alt={`评价依据 ${index + 1}`} />
         <button type="button" aria-label={`移除评价依据图片 ${index + 1}`} onClick={() => onRemove(url)}><IconX size={16} /></button>

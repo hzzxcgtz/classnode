@@ -1,5 +1,6 @@
 'use client';
 
+import { fieldExample, useEditorGuidance } from '../guidance/context';
 import { IconPhoto } from '@tabler/icons-react';
 import { useState } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
@@ -47,6 +48,7 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
   /** 关掉「允许自动评分」时为 `false` ⇒ 答案控件不渲染（题面照常）。 */
   showAnswer?: boolean;
 }) {
+  const guide = useEditorGuidance();
   const categorize = readCategorize(node);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   const { items, zones, placement } = categorize;
@@ -112,7 +114,7 @@ export function CategorizeBody({ node, onDataChange, showAnswer = true }: {
                 className="input worksheet-editor-option-input worksheet-editor-category-name"
                 value={zone.text}
                 aria-label={`分类框 ${index + 1} 名称`}
-                placeholder={`框 ${index + 1}`}
+                placeholder={fieldExample(`框 ${index + 1}`, guide?.groups[index])}
                 onChange={event => commit({ ...categorize, zones: renameEntryAt(zones, index, event.target.value) })}
               />
               <small>{showAnswer ? `${items.filter(item => placement[item.id] === zone.id).length} 项正确归属` : '学生归类区域'}</small>
@@ -146,6 +148,7 @@ function CategorizeItemRow({ nodeId, entry, index, zoneId, zones, showAnswer, ca
   onPlacementChange: (zoneId: string) => void;
   onRemove: () => void;
 }) {
+  const guide = useEditorGuidance();
   const image = useImageUpload(`${nodeId}:categorize:${entry.id || index}`, url => onImageChange(url));
   const zoneExists = zones.some(zone => zone.id === zoneId);
   return (
@@ -153,7 +156,7 @@ function CategorizeItemRow({ nodeId, entry, index, zoneId, zones, showAnswer, ca
       <input
         className="input worksheet-editor-option-input"
         value={entry.text}
-        placeholder={`条目 ${index + 1}`}
+        placeholder={fieldExample(`条目 ${index + 1}`, guide?.mixed[index])}
         onChange={event => onTextChange(event.target.value)}
       />
       {entry.imageUrl && (

@@ -1,42 +1,37 @@
+import { FeedbackHeading } from './feedback-heading';
+import { type FeedbackLabel } from '../../../../server/src/services/worksheet-feedback';
 import type { ReactNode } from 'react';
 import { ReviewBuddyHeading } from '@/components/review-buddy-heading';
 import { ReviewRewardText } from '@/components/review-reward-text';
 
-import { feedbackSections, formatReviewText, formatReviewAdvice } from '@/lib/worksheet-review-display';
-import type { AnswerReview } from './review-history';
-import { ReviewTiming } from './review-timing';
+import { reviewGroups, formatReviewText, formatReviewAdvice } from '@/lib/worksheet-review-display';
+import { ReviewTiming, type ReviewTime } from './review-timing';
 import styles from './worksheet.module.css';
 
 /** 所有题型共用评价与建议的呈现，逐空反馈保留原有换行。 */
-export function AiReviewFeedback({ reason, advice, review, actions }: { reason?: string | null; advice?: string | null; review?: AnswerReview; actions?: ReactNode }) {
+export function AiReviewFeedback({ reason, advice, review, actions }: { reason?: string | null; advice?: string | null; review?: ReviewTime & { feedbackLabels?: FeedbackLabel[] }; actions?: ReactNode }) {
   if (!reason && !advice) return null;
-  const assessments = feedbackSections(reason ?? '');
-  const suggestions = feedbackSections(advice ?? '');
-  const sectionKeys = [...new Set([...assessments, ...suggestions].map(section => section.key))];
-  const grouped = sectionKeys.length > 1 && (!reason || assessments.length > 0) && (!advice || suggestions.length > 0);
-  const renderFeedback = (assessment?: string | null, suggestion?: string | null) => <>
-    {assessment && <div className={styles.aiFeedbackSection}>
-      <strong>这次表现</strong>
-      <p className={styles.aiScoreCommentText}><ReviewRewardText text={formatReviewText(assessment)} /></p>
-    </div>}
-    {suggestion && <div className={styles.aiScoreAdvice}>
-      <strong>下一步可以怎么做</strong>
-      <p>{formatReviewAdvice(suggestion)}</p>
-    </div>}
-  </>;
+  const groups = reviewGroups(reason ?? '', advice ?? '', review?.feedbackLabels);
+  const renderFeedback = ({ blocks }: typeof groups[number]) => blocks.map(({ title, icon, advice, text }, i) =>
+    <div key={i} className={styles.aiFeedbackSection} data-advice={advice || undefined}>
+      <FeedbackHeading title={title} icon={icon} advice={advice}/>
+      <p className={styles.aiScoreCommentText}>{advice ? formatReviewAdvice(text) : <ReviewRewardText text={formatReviewText(text)} />}</p>
+    </div>);
   return <aside className={`${styles.aiScoreComment} ${actions ? styles.aiScoreWithActions : ''}`} aria-label="AI 评价反馈">
     {actions && <div className={styles.aiScoreActions}>{actions}</div>}
     <div className={styles.aiScoreCommentBody}>
-      <strong className={styles.aiScoreCommentHeading}><ReviewBuddyHeading /></strong>
-      {review && <ReviewTiming review={review} />}
-      {grouped ? sectionKeys.map(key => {
-        const assessment = assessments.find(section => section.key === key);
-        const suggestion = suggestions.find(section => section.key === key);
-        return <details key={key} className={styles.aiFeedbackPart}>
-          <summary>{assessment?.title ?? suggestion?.title}</summary>
-          {renderFeedback(assessment?.text, suggestion?.text)}
-        </details>;
-      }) : renderFeedback(reason, advice)}
+      <div className={styles.aiScoreCommentHeading}>
+        <strong><ReviewBuddyHeading size={actions ? 24 : 32} /></strong>
+        {review && <ReviewTiming review={review} />}
+      </div>
+      {groups.length > 1 ? groups.map(group =>
+        <details key={group.title} className={styles.aiFeedbackPart}>
+          <summary>{group.title}</summary>
+          {renderFeedback(group)}
+        </details>) : <>
+          {groups[0].title && <strong>{groups[0].title}</strong>}
+          {renderFeedback(groups[0])}
+        </>}
     </div>
   </aside>;
 }

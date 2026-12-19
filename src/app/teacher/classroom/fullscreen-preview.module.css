@@ -152,3 +152,6 @@
 .lectureHeadingWords strong { margin:0 3px; color:#f1d5a8; font-weight:650; }
 .lectureHeading[data-mode='review'] .lectureHeadingIcon { color:#c2dfd5; background:#9ad4ba18; border-color:#b3ddc825; }
 @media(max-width:600px) { .lectureHeading { gap:8px; font-size:15px; } .lectureHeadingIcon { width:30px; height:30px; border-radius:9px; } }
+.review section h3 > strong { display: inline-flex; gap: .45em; align-items: center; }
+.review section h3 > strong svg { width: 1.7em; height: 1.7em; flex: none; }
+.review section > strong { display: block; margin-bottom: .6em; color: #375a80; }

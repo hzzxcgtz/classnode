@@ -12,7 +12,7 @@ export function findAudioValueError(value: unknown): string | null {
   return readAudioAnswer(value) ? null : '语音作答无效，请重新录音并保存（最长 5 分钟）';
 }
 
-/** 一份作答值里所有合法录音地址（短答题、逐空录音、图文题作答区都可能是这种形状）。 */
+/** 一份作答值里所有合法录音地址（短答题、逐空录音都可能是这种形状）。 */
 export function collectAudioAnswerUrls(value: unknown): string[] {
   const found = new Set<string>();
   const seen = new Set<object>();

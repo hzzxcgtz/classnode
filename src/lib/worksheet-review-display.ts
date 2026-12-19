@@ -1,3 +1,5 @@
+import { feedbackBlocks, type FeedbackLabel } from '../../server/src/services/worksheet-feedback.ts';
+
 /** Put consecutive numbered points on separate lines; leave prose, decimals and versions intact. */
 export function formatReviewText(text: string): string {
   let previous = 0, family = '';
@@ -39,25 +41,37 @@ export function reviewSourceLabel(source: string): string {
 }
 /** Split the headings written by the review service before formatting numbered prose. */
 export function feedbackSections(text: string) {
-  const headings = [...text.matchAll(/^(第 (\d+) 空(?:（[^\n]*?）)?)：|^(作答区 (\d+) · [^\n]+)\n/gm)];
+  const headings = [...text.matchAll(/^(第 (\d+) 空(?:（[^\n]*?）)?)：/gm)];
   if (headings[0]?.index !== 0) return [];
   return headings.map((match, index) => ({
-    key: match[2] ? `blank-${match[2]}` : `region-${match[4]}`,
-    title: match[1] ?? match[3],
+    key: `blank-${match[2]}`,
+    title: match[1],
     text: text.slice(match.index + match[0].length, headings[index + 1]?.index).trim(),
   }));
 }
 
-export function canvasReviewSections(reason: string, advice: string, regionIds: readonly string[]) {
+/** 学生反馈和教师讲评使用相同的逐空、分栏顺序。 */
+export function reviewGroups(reason = '', advice = '', labels?: FeedbackLabel[]) {
   const assessments = feedbackSections(reason);
   const suggestions = feedbackSections(advice);
-  if ((reason && !assessments.length) || (advice && !suggestions.length)) return [];
   const keys = [...new Set([...assessments, ...suggestions].map(section => section.key))];
-  if (keys.some(key => !key.startsWith('region-'))) return [];
-  return keys.sort((a, b) => Number(a.slice(7)) - Number(b.slice(7))).map(key => {
-    const assessment = assessments.find(section => section.key === key);
-    const suggestion = suggestions.find(section => section.key === key);
-    return { key, id: regionIds[Number(key.slice(7)) - 1], title: (assessment ?? suggestion)!.title,
-      reason: assessment?.text, advice: suggestion?.text };
+  function blocks(first: string, last: string) {
+    const items = [
+      ...(first ? feedbackBlocks(first, '这次表现', labels).map(b => ({ ...b, advice: false })) : []),
+      ...(last ? feedbackBlocks(last, '下一步可以怎么做', labels).map(b => ({ ...b, advice: true })) : []),
+    ];
+    if (labels?.length === 1 && items.length === 2 && items.every(b => b.title === labels[0].title)) {
+      items[0].text += '\n' + items[1].text;
+      items.pop();
+    }
+    return items.map(item => ({ ...item, icon: labels?.find(l => l.title === item.title)?.icon }));
+  }
+  if (!keys.length || (reason && !assessments.length) || (advice && !suggestions.length)) {
+    return [{ title: '', blocks: blocks(reason, advice) }];
+  }
+  return keys.map(key => {
+    const a = assessments.find(row => row.key === key);
+    const b = suggestions.find(row => row.key === key);
+    return { title: a?.title ?? b?.title ?? '', blocks: blocks(a?.text ?? '', b?.text ?? '') };
   });
 }

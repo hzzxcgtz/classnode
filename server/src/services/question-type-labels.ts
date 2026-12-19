@@ -21,7 +21,6 @@ export const QUESTION_TYPE_LABELS: Readonly<Record<string, string>> = {
   'categorize': '归类题',
   'short-answer': '表达题',
   'rating': '评价题',
-  'image-canvas': '图文题',
   'open-ended': '表达题',
   'drawing': '绘图题',
 };
@@ -47,7 +46,6 @@ export const QUESTION_TYPE_NICKNAMES: Readonly<Record<string, string>> = {
   'categorize': '分类达人',
   'short-answer': '自由表达',
   'rating': '评价反馈',
-  'image-canvas': '图文题',
   'open-ended': '自由表达',
   'drawing': '创意画板',
 };

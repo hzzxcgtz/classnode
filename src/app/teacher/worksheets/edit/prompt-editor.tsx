@@ -1,5 +1,6 @@
 'use client';
 
+import { useEditorGuidance } from './guidance/context';
 import { createPortal } from 'react-dom';
 import { WORKSHEET_LINK_ICONS, normalizeWorksheetLinkIcon, worksheetLinkIconImage, type WorksheetLinkIcon } from '@/lib/worksheet-link-icons';
 import { rememberTextColor, useRecentTextColors } from './use-recent-text-colors';
@@ -205,6 +206,7 @@ function selectedCellRange(root: HTMLElement | null) {
 }
 
 export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRequestPaste, onTableMarkClick, onNotice, onBlankSelect, selectedBlankId, tableEditor, descriptionOnly = false, basicFormatting = false, toolbarTarget, onEditingFocus, fieldLabel = '任务描述' }: PromptEditorProps) {
+  const guide = useEditorGuidance();
   const supportsBlankSlots = !descriptionOnly && hasPromptBlankSlots(node.type);
   /**
    * ★ 2026-09-29（教师）：「增加选择、判断、填空、排序题型的剪贴板粘贴导入功能」。
@@ -213,6 +215,11 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
    * ⚠️ 判据是**题型**而不是「题干里有没有空」：填空题即使是空题干也要能粘
    *（粘进来才有空），拿内容当判据会出现「新建一道填空题 ⇒ 按钮不见了」。
    */
+  const example = basicFormatting ? (fieldLabel === '文字提示' ? guide?.comment : guide?.dimension)
+    : descriptionOnly ? guide?.table : guide?.prompt(node);
+  const placeholder = example ? `例：${example}${supportsBlankSlots ? ' 选中文字或放置光标后，点击“插入填空”。' : ''}`
+    : basicFormatting ? `填写${fieldLabel}` : descriptionOnly ? '说明学生需要在下面的表格中完成什么。'
+      : supportsBlankSlots ? '输入任务描述；选中文字或放置光标后，点击“插入填空”。' : '请填写任务描述，告诉学生要做什么。';
   const canPasteQuestion = isChoiceQuestion(node) || node.type === 'order'
     || node.type === 'true-false' || supportsBlankSlots;
   /** 这个按钮的说明文字按题型给（四种题型认的东西不一样，一句通用的话会说错三种）。 */
@@ -1144,7 +1151,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
           aria-label={fieldLabel}
           data-prompt-fill={supportsBlankSlots || undefined}
           data-empty={node.prompt.length === 0 ? '1' : undefined}
-          data-placeholder={basicFormatting ? `填写${fieldLabel}` : descriptionOnly ? '说明学生需要在下面的表格中完成什么。' : supportsBlankSlots ? '输入任务描述；选中文字或放置光标后，点击“插入填空”。' : '请填写任务描述，告诉学生要做什么。'}
+          data-placeholder={placeholder}
           onFocus={onEditingFocus}
           onKeyDown={handlePromptKeyDown}
           onKeyUp={event => { if (!composingRef.current && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key) && editableRef.current) normalizePromptCaret(editableRef.current); }}
@@ -1262,7 +1269,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
               <label className="worksheet-editor-math-field">
                 <span>链接名称</span>
                 <input className="input" value={linkDraft.name} autoFocus={!linkDraft.name}
-                  placeholder="例如：查看参考资料"
+                  placeholder={guide ? `例如：查看《${guide.topic}》资料` : "例如：查看参考资料"}
                   onChange={event => setLinkDraft({ ...linkDraft, name: event.target.value, error: undefined })} />
               </label>
               <label className="worksheet-editor-math-field">

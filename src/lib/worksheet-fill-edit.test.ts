@@ -157,3 +157,13 @@ test('混排段落空与单元格多空：移动、合并及重新保存后答�
   assert.deepEqual(tableBlankIds(saved.data.table),['inner-b','inner-a','t']);
   assert.deepEqual(blankSlots(saved,saved.data.promptRuns).map(slot=>slot.id),['a','inner-b','inner-a','t','b']);
 });
+
+test('删掉统计目标所在表格行后关闭云，不自动切到其他空', () => {
+  const { node, runs, answers, table } = fixture();
+  node.data.opinionCloudBlankId = 't';
+  node.data.opinionCloudEnabled = true;
+  const next = removeTableRow(table, answers, 1, 1);
+  const patch = fillPromptPatch(node, runs, node.prompt, runs, answers, undefined, next.table);
+  assert.equal(patch.opinionCloudEnabled, false);
+  assert.equal(patch.opinionCloudBlankId, undefined);
+});

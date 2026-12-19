@@ -77,8 +77,7 @@ function isCoordinate(value: unknown): value is number {
 /**
  * 在图上传授布局的题型白名单。
  *
- * 🔴 图文题 / 绘图题 / 评价题**刻意不在里面**：
- *   · 图文题自带底图与控件坐标系（图里套图）；
+ * 🔴 绘图题 / 评价题**刻意不在里面**：
  *   · 绘图题自带画布背景与起始图（双层背景），且尺寸由画布决定；
  *   · 评价题是多维度评星表，没有版面意义，维度一多必然溢出。
  * 它们只能留在图下（普通流式），见 2026-12-08 的裁定。
@@ -272,7 +271,7 @@ export function readThemeLayout(node: ThemeNode): WorksheetThemeLayout | null {
     const { questionId } = entry as Record<string, unknown>;
     if (typeof questionId !== 'string' || !remainingIds.delete(questionId)) return null;
     // 不支持的题型：忽略这条摆放（题目回到图下），而不是让整份布局失效 ——
-    // 这样旧数据里残留的评级/绘图/图文题摆放会被自然清掉。
+    // 这样旧数据里残留的评级/绘图摆放会被自然清掉。
     const childType = childTypes.get(questionId) ?? '';
     if (!isThemePlaceable(childType)) continue;
     const placement = readPlacement(entry, questionId, childType);

@@ -139,7 +139,6 @@ export function referenceTaskErrors(nodes: ReferenceTaskDescriptor[]): string[] 
 
 /** 给提示词和教师端候选列表用的作答方式说明。 */
 export function answerModeLabel(node: { type?: unknown; inputMode?: unknown }): string {
-  if (node.type === 'image-canvas') return '图文作答';
   if (node.inputMode === 'photo') return '拍照上传';
   if (node.inputMode === 'audio') return '语音作答';
   if (node.inputMode === 'handwriting') return '手写作答';

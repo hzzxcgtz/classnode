@@ -14,14 +14,14 @@ import { publishWorksheetRecording } from '../worksheet-socket-bus';
 
 type AudioDraft = Extract<AnswerDraft, { kind: 'audio' }>;
 type Clip = { blob: Blob; durationMs: number; preview: string };
-export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, localOnly, compact = false, inlineCanvas = false, promptLabel, onBusyChange }: { worksheetId?: string; questionId?: string; draft: AudioDraft; onChange: (draft: AudioDraft) => void; disabled: boolean; localOnly: boolean; compact?: boolean; inlineCanvas?: boolean; promptLabel?: string; onBusyChange?: (busy: boolean) => void }) {
+export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, localOnly, compact = false, onBusyChange }: { worksheetId?: string; questionId?: string; draft: AudioDraft; onChange: (draft: AudioDraft) => void; disabled: boolean; localOnly: boolean; compact?: boolean; onBusyChange?: (busy: boolean) => void }) {
   const instance = useId();
   // 教师预览（previewOnly）里也允许录音：只存在内存/blob，不上传、不提交。
   // 之前只在画布内的语音槽上开了预览录音，普通语音题在预览里只剩一句「学生将在这里录音」。
   const previewRecording = localOnly;
   const canRecord = !localOnly || previewRecording;
   // 主题编辑器/静态预览：控件禁用但把录音 UI 画出来，老师才能看到最终效果。
-  const staticPreview = disabled && localOnly && !inlineCanvas;
+  const staticPreview = disabled && localOnly;
   const busyCallback = useRef(onBusyChange); busyCallback.current = onBusyChange;
   const [state, setState] = useState<RecordingState>('idle');
   const [supported, setSupported] = useState(false);
@@ -136,12 +136,11 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
   useEffect(() => { busyCallback.current?.(unsettled); }, [unsettled]);
   useEffect(() => () => busyCallback.current?.(false), []);
   const label = state === 'requesting' ? '正在开启麦克风…' : state === 'stopping' ? '正在整理录音…'
-    : state === 'recording' ? cancelIntent ? '松开取消' : tapMode ? '说完了，点击完成' : '松开完成，上滑取消' : tapMode ? '点击开始录音' : inlineCanvas ? '按住录音' : '按住开始录音';
-  const customLabel = state === 'idle' && promptLabel?.trim();
+    : state === 'recording' ? cancelIntent ? '松开取消' : tapMode ? '说完了，点击完成' : '松开完成，上滑取消' : tapMode ? '点击开始录音' : '按住开始录音';
   // 上传完成后优先播放服务端地址：转文字只能读服务端的录音文件，本机 blob 不行。
   const uploadedSrc = draft.url && !draft.url.startsWith('blob:') ? worksheetAssetUrl(draft.url) : '';
   const playerSrc = uploadedSrc || clip?.preview || worksheetAssetUrl(draft.url);
-  const player = hasAudio && !busy && <VoiceAnswerPlayer compact={compact} stackedTimeline={inlineCanvas} key={playerSrc}
+  const player = hasAudio && !busy && <VoiceAnswerPlayer worksheet={!compact} compact={compact} key={playerSrc}
     src={playerSrc} durationMs={clip?.durationMs || draft.durationMs} />;
   const recordingActions = !disabled && canRecord && hasAudio && !busy && <>
     <button type="button" data-voice-control className={styles.voiceAction} aria-label="重新录音" title="重新录音" disabled={!supported || uploading}
@@ -149,16 +148,12 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
     <button type="button" data-voice-control className={`${styles.voiceAction} ${styles.voiceDelete}`} aria-label="删除录音" title="删除录音" disabled={uploading}
       onClick={() => { setClip(null); setError(''); onChange({ kind: 'audio', url: '', durationMs: 0 }); }}><IconTrash size={18} aria-hidden="true" /></button>
   </>;
-  return <div className={`${styles.voiceAnswer} ${compact ? styles.voiceAnswerCompact : ''}`} data-has-audio={hasAudio && !busy} data-inline-canvas={inlineCanvas}>
-    {inlineCanvas && player ? <div className={styles.canvasVoicePlayback}>
-      {player}
-      {recordingActions && <div className={styles.canvasPlaybackActions}>{recordingActions}</div>}
-    </div> : player}
+  return <div className={`${styles.voiceAnswer} ${compact ? styles.voiceAnswerCompact : ''}`} data-has-audio={hasAudio && !busy}>
+    {player}
     {!disabled && (!supported || !canRecord) && <p className={styles.voiceNote} title={localOnly ? '学生将在这里录音、试听后提交。' : '请通过 HTTPS 打开课堂，并允许麦克风。'}>{compact ? localOnly ? '语音作答' : '需开启 HTTPS 录音' : localOnly ? '学生将在这里录音、试听后提交。' : '语音作答需要通过 HTTPS 打开课堂，并使用支持录音的浏览器。请联系老师。'}</p>}
     {(staticPreview || (!disabled && canRecord && (supported || hasAudio))) && <>
-      <div className={`${styles.voiceRecordRow} ${inlineCanvas ? styles.canvasVoiceButtons : ''}`} data-two-buttons={!hasAudio && !busy}>
-      {(!hasAudio || busy) && <button type="button" data-voice-record className={`${styles.voiceRecordButton} ${inlineCanvas ? styles.canvasVoiceMain : ''} ${state === 'recording' ? styles.voiceRecording : ''} ${cancelIntent ? styles.voiceCancel : ''}`} disabled={!supported || uploading || state === 'stopping' || staticPreview}
-        aria-label={customLabel ? `${customLabel}，${label}` : undefined} title={customLabel ? label : undefined}
+      <div className={styles.voiceRecordRow}>
+      {(!hasAudio || busy) && <button type="button" data-voice-record className={`${styles.voiceRecordButton} ${state === 'recording' ? styles.voiceRecording : ''} ${cancelIntent ? styles.voiceCancel : ''}`} disabled={!supported || uploading || state === 'stopping' || staticPreview}
         onPointerDown={event => { if (tapMode || !event.isPrimary || event.button !== 0) return; event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); begin(event.pointerId, event.clientY); }}
         onPointerMove={event => { if (!tapMode) setCancelIntent(gesture.current?.move(event.pointerId, event.clientY) ?? false); }}
         onPointerUp={event => { if (!tapMode) { gesture.current?.release(event.pointerId); setCancelIntent(false); } }}
@@ -168,12 +163,12 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
         onKeyDown={event => { if (event.key === 'Escape') gesture.current?.cancel(); if (!tapMode && [' ', 'Enter'].includes(event.key)) { event.preventDefault(); if (!event.repeat) begin(-1); } }}
         onKeyUp={event => { if (!tapMode && [' ', 'Enter'].includes(event.key)) { event.preventDefault(); gesture.current?.release(-1); } }}
         onClick={event => { if (tapMode) { if (state === 'recording') gesture.current?.release(null); else if (state === 'requesting') gesture.current?.cancel(); else begin(null); } else if (event.detail === 0 && state === 'idle') setTapMode(true); }}>
-        <IconMicrophone size={24} stroke={1.7} aria-hidden="true" /><strong>{customLabel || label}</strong>{state === 'recording' && <time>{audioTime(seconds)}</time>}
+        <IconMicrophone size={24} stroke={1.7} aria-hidden="true" /><strong>{label}</strong>{state === 'recording' && <time>{audioTime(seconds)}</time>}
       </button>}
-        {!hasAudio && !busy && <button type="button" data-voice-control className={`${styles.voiceModeButton} ${inlineCanvas ? styles.canvasVoiceSwitch : ''}`} aria-label={tapMode ? '改为按住录音' : '改为点按录音'} title={tapMode ? '改为按住录音' : '改为点按录音'} disabled={staticPreview || undefined} onClick={() => setTapMode(value => !value)} aria-pressed={tapMode}><IconHandClick size={18} aria-hidden="true" /></button>}
+        {!hasAudio && !busy && <button type="button" data-voice-control className={styles.voiceModeButton} aria-label={tapMode ? '改为按住录音' : '改为点按录音'} title={tapMode ? '改为按住录音' : '改为点按录音'} disabled={staticPreview || undefined} onClick={() => setTapMode(value => !value)} aria-pressed={tapMode}><IconHandClick size={18} aria-hidden="true" /></button>}
       </div>
       <div className={styles.voiceActions}>
-        {!inlineCanvas && recordingActions}
+        {recordingActions}
         {busy && <button type="button" className={styles.voiceAction} aria-label="取消录音" title="取消录音" onClick={() => { gesture.current?.cancel(); setCancelIntent(false); }}><IconX size={17} aria-hidden="true" />{!compact && '取消录音'}</button>}
         {uploading && <span role="status">正在保存录音…</span>}
         {clip && !draft.url && !uploading && !busy && <button type="button" className={styles.voiceAction} onClick={() => void uploadClip(clip)}>重试保存</button>}

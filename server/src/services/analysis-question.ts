@@ -46,6 +46,14 @@ export function rubricTextOf(node: QuestionNode): string {
   return hasEvaluation(node.data) ? evaluationRequirements(node.data) : textOf(node.data.rubricText) ?? textOf(node.data.aiScoringCriteria) ?? '';
 }
 
+/** 手工填空开启 AI 后，答案只作为当前空的参考，不再按匹配结果计分。 */
+export function fillEvaluationCriteria(node: QuestionNode, setting: Record<string, unknown>, index: number): string {
+  const criteria = evaluationRequirements(setting);
+  const answers = setting.mode === 'text' && setting.evaluationMode === 'ai'
+    ? acceptableAnswersFor(node.data, index) : [];
+  return answers.length ? [criteria, '本空参考答案（按评价要求判断，不要求逐字匹配）：' + answers.join(' / ')].filter(Boolean).join('\n') : criteria;
+}
+
 /** 教师为主观题提供的评分依据。手工填空 = 关闭本地自动判分的普通填空。 */
 export function analysisRubric(node: QuestionNode): { text: string; imageUrl: string | null; imageUrls?: string[] } {
   const supported = node.type === 'short-answer' || node.type === 'drawing'
@@ -55,8 +63,15 @@ export function analysisRubric(node: QuestionNode): { text: string; imageUrl: st
   const slots = node.type === 'fill-blank' || node.type === 'choice-blank' ? Object.values((node.data.fillBlankSettings as Record<string, Record<string, unknown>>) ?? {}) : [];
   const imageUrls = [...new Set([...evaluationImages(node.data), ...slots.flatMap(item=>evaluationImages(item))])];
   const imageUrl = textOf(node.data.rubricImageUrl);
+  const text = versionedSlots ? slots.flatMap((item, index) => {
+    if (!hasEvaluation(item) && !(item.mode === 'audio' && item.gradingMode === 'ai' && node.autoGrade !== false)) return [];
+    const criteria = fillEvaluationCriteria(node, item, index).trim();
+    const attachments = evaluationImages(item).map(url => imageUrls.indexOf(url) + 1);
+    if (!criteria && !attachments.length) return [];
+    return [`第 ${index + 1} 空：${criteria}${attachments.length ? `；本空图片依据：附件 ${attachments.join('、')}` : ''}`];
+  }).join('\n') : rubricTextOf(node);
   return {
-    text: (node.type === 'fill-blank' || node.type === 'choice-blank') && slots.some(hasEvaluation) ? slots.flatMap((item,index)=>(hasEvaluation(item) ? item.evaluationMode==='ai' : item.mode==='audio' && item.gradingMode==='ai' && node.autoGrade !== false) ? [`第 ${index+1} 空：${evaluationRequirements(item)}${evaluationImages(item).length ? `；本空图片依据：附件 ${evaluationImages(item).map(url=>imageUrls.indexOf(url)+1).join('、')}` : ''}`] : []).join('\n') : rubricTextOf(node),
+    text,
     ...(hasEvaluation(node.data) || versionedSlots ? {imageUrls} : {}),
     imageUrl: imageUrls[0] ?? (imageUrl && WORKSHEET_IMAGE_URL.test(imageUrl) ? imageUrl : null),
   };

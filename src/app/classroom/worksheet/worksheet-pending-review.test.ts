@@ -14,7 +14,7 @@ test('提交后到达次数上限时，作答区下方仍显示 AI 评价中的�
   const source = fs.readFileSync(path.join(here, 'worksheet-panel.tsx'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   const pendingCard = source.indexOf('personalReview && reviewPending');
-  const lockedArea = source.indexOf('!previewOnly && !canvasUnavailable && !locked');
+  const lockedArea = source.indexOf('!previewOnly && !locked');
   assert.notEqual(pendingCard, -1, '找不到评价中的动态提示块');
   assert.notEqual(lockedArea, -1, '找不到提交区的锁定判断');
   assert.ok(pendingCard < lockedArea, '评价中的提示必须在锁定判断之外，否则提交后达到上限就会消失');

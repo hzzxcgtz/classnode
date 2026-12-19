@@ -560,38 +560,37 @@ router.delete('/:id', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
 
-    // 检查是否有课堂关联此智能体
-    // ⚠️ 组级那一支查 `ClassroomGroupMaterial`（`ClassroomGroup.agentId` 已删）。
-    const [agent, caCount, cgCount, worksheets] = await Promise.all([
-      prisma.agent.findUnique({ where: { id: req.params.id }, select: { logo: true } }),
-      prisma.classroomAgent.count({ where: { agentId: req.params.id } }),
-      prisma.classroomGroupMaterial.count({ where: { kind: { in: ['agent', 'agent-2', 'agent-3'] }, targetId: req.params.id } }),
-      // ★ M7b（独立审查 M5）：**第三处引用**。`settings.analysisAgentId` 住在学习单的
-      // JSON blob 里，两张关联表都数不到它 ⇒ 删掉一个正在被学习单引用的分析 bot，
-      // 学习单里会留下一个**悬空 id**：矩阵浮层那边是响亮的（会说「不存在或已停用」），
-      // 而学习单编辑器那一侧是**静默**的 —— 那个 id 不在候选项里，`<select>` 渲染不出它，
-      // 教师看到的不是真实存着的值，而再保存一次会把悬空 id 接着存下去。
-      // ⚠️ JSON 列在 SQLite 上没法用 Prisma 的 where 查内部字段 ⇒ 取回来在 JS 里筛
-      //（学习单是几十行的量级，`select` 只取 id/title/settings）。
-      prisma.worksheet.findMany({ select: { id: true, title: true, settings: true } }),
-    ]);
-    if (!agent) return res.status(404).json({ error: '智能体不存在' });
-    const usedByWorksheets = worksheets.filter(
-      (worksheet) => worksheetReviewAgentIds(worksheet.settings).includes(String(req.params.id)));
-    if (caCount > 0 || cgCount > 0 || usedByWorksheets.length > 0) {
-      const titles = usedByWorksheets.map((worksheet) => `《${worksheet.title}》`).join('、');
-      return res.status(400).json({
-        // 文案说「小组」而不是「分组」：`cgCount` 现在数的是**组级材料行**，
-        // 一条行代表「某个小组用了这个智能体」—— 用「分组」会让教师去班级分组页找，
-        // 而真正要解除的是课堂里那个小组的配置。
-        error: `该智能体已关联 ${caCount} 个课堂和 ${cgCount} 个小组`
-          + (usedByWorksheets.length > 0 ? `，还被学习单 ${titles} 指定为分析型智能体` : '')
-          + '，无法删除。请先解除这些关联后再试。',
-      });
-    }
-
-    await prisma.agent.delete({ where: { id: req.params.id } });
-    deleteManagedLogo(agent.logo);
+    const id = String(req.params.id);
+    const confirmed = req.query.detach === 'true';
+    const result = await prisma.$transaction(async tx => {
+      const agent = await tx.agent.findUnique({ where: { id }, select: { logo: true } });
+      if (!agent) return { status: 404, error: '智能体不存在' } as const;
+      const materials = { kind: { in: ['agent', 'agent-2', 'agent-3'] }, targetId: id };
+      const classroomCount = await tx.classroomAgent.count({ where: { agentId: id } });
+      const groupCount = await tx.classroomGroupMaterial.count({ where: materials });
+      const sheets = await tx.worksheet.findMany({ select: { id: true, title: true, settings: true } });
+      const linked = sheets.filter(sheet => worksheetReviewAgentIds(sheet.settings).includes(id));
+      if (!confirmed && (classroomCount || groupCount || linked.length)) {
+        const names = linked.map(sheet => '《' + sheet.title + '》').join('、');
+        return { status: 400, error: `该智能体已关联 ${classroomCount} 个课堂和 ${groupCount} 个小组${names ? '及学习单' + names : ''}，未经确认无法删除。请重新确认关联信息。` } as const;
+      }
+      for (const sheet of linked) {
+        const settings = { ...(sheet.settings as Prisma.JsonObject) };
+        if (settings.analysisAgentId === id) {
+          settings.analysisAgentId = null;
+          delete settings.additionalReviewAgentIds;
+        } else if (Array.isArray(settings.additionalReviewAgentIds)) {
+          settings.additionalReviewAgentIds = settings.additionalReviewAgentIds.filter(value => value !== id);
+        }
+        await tx.worksheet.update({ where: { id: sheet.id }, data: { settings } });
+      }
+      await tx.classroomGroupMaterial.deleteMany({ where: materials });
+      await tx.classroomAgent.deleteMany({ where: { agentId: id } });
+      await tx.agent.delete({ where: { id } });
+      return { status: 200, logo: agent.logo } as const;
+    });
+    if (result.status !== 200) return res.status(result.status).json({ error: result.error });
+    deleteManagedLogo(result.logo);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: '删除智能体失败' });

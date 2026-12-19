@@ -4,6 +4,11 @@ import { devicePermissionsPolicy } from './server/src/services/external-webapp-p
 
 const nextConfig: NextConfig = {
   output: 'export',
+  webpack(config) {
+    // Shared server rules use Node ESM .js imports, resolved from TypeScript before compilation.
+    config.resolve.extensionAlias = { ...config.resolve.extensionAlias, '.js': ['.js', '.ts'] };
+    return config;
+  },
   trailingSlash: true,
   images: { unoptimized: true },
   ...(process.env.NODE_ENV === 'development' ? {

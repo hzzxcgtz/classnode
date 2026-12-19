@@ -38,18 +38,18 @@ function mapAttachment(value: unknown, asset: (url: string) => string): unknown 
   return typeof value === 'string' && ATTACHMENT_URL.test(value) ? asset(value) : value;
 }
 
-function mapDesign(value: unknown, asset: (url: string) => string, depth = 0, field?: string): unknown {
+function mapDesign(value: unknown, asset: (url: string) => string, depth = 0): unknown {
   if (depth > 64) throw new WorksheetPackageError('学习单内容嵌套过深');
   if (Array.isArray(value)) return value.map(item => mapDesign(item, asset, depth + 1));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => {
-      if (ATTACHMENT_FIELDS.has(key) || (field === 'imageCanvas' && key === 'url')) {
+      if (ATTACHMENT_FIELDS.has(key)) {
         return [key, mapAttachment(item, asset)];
       }
       if (ATTACHMENT_LIST_FIELDS.has(key) && Array.isArray(item)) {
         return [key, item.map(url => mapAttachment(url, asset))];
       }
-      return [key, mapDesign(item, asset, depth + 1, key)];
+      return [key, mapDesign(item, asset, depth + 1)];
     }));
   }
   return value;

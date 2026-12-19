@@ -1,5 +1,5 @@
 import { readAudioAnswer } from './worksheet-audio.js';
-import { canvasAnswerEntries, readDeskRating, readImageCanvas } from './worksheet-image-canvas.js';
+import { readDeskRating } from './worksheet-expression.js';
 import { createHash } from 'node:crypto';
 import { ARCHIVE_STYLE } from './classroom-archive-style.js';
 import { ARCHIVE_SCRIPT } from './classroom-archive-interaction.js';
@@ -92,8 +92,6 @@ export class ArchiveView {
   }
   answer(value: unknown, question?: QuestionNode, includeSource = true): string {
     if (value === null || value === undefined) return '<p class="muted">未保存内容或内容已清空</p>';
-    const regions = canvasAnswerEntries(question, value);
-    if (regions) return regions.map(region => `<section><strong>${esc(region.label)}</strong>${this.answer(region.value, undefined, false)}</section>`).join('');
     const row = rec(value); const data = rec(question?.data);
     const entries = (raw: unknown) => new Map(list(raw).map(v => [String(rec(v).id ?? rec(v).key ?? ''), String(rec(v).text ?? '')]));
     const names = (values: unknown, options: unknown, showKey = false) => {
@@ -205,8 +203,7 @@ export function buildArchiveBody(data: ClassroomArchiveData, view: ArchiveView, 
     let paper;
     try { paper = paperQuestion(node, title, { full: 1, half: 0 }); }
     catch { view.assets.addWarning(`${title} 的旧格式无法生成排版，完整内容仍保留在任务设置中。`); }
-    const canvas = readImageCanvas(node.data.imageCanvas);
-    const image = canvas ? view.image(canvas.url, '任务底图') : typeof node.data.promptImageUrl === 'string' ? view.image(node.data.promptImageUrl, '任务配图') : '';
+    const image = typeof node.data.promptImageUrl === 'string' ? view.image(node.data.promptImageUrl, '任务配图') : '';
     return `<div class="reading-block"><p class="reading-label">任务要求</p><div class="question-prompt">${view.text(node.prompt)}</div>${image}${paper?.body.map(line => `<div class="option-line">${view.text(inlineText(line))}</div>`).join('') || ''}${node.autoGrade === false ? '<div class="answer-reference"><strong>作答用途</strong>信息收集，不判对错、不计分。</div>' : `<div class="answer-reference"><strong>参考答案 / 评价依据</strong>${esc(node.type === 'drawing' ? '参考要求及已有作品见下方完整任务记录' : paper?.answerNote || (paper ? inlineText(paper.answer) : '') || '未设置')}</div>`}</div>${detail('查看完整任务要求、答案与设置', Object.fromEntries(Object.entries(node).filter(([k]) => k !== 'children')))}`;
   };
   const renderAnswer = (a: Answer, sheetId: string, participantId: string, showTask = false) => {

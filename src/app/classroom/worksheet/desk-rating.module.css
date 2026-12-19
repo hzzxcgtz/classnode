@@ -1,0 +1,4 @@
+.deskRating { display: grid; gap: 8px; margin-top: 12px; padding: 11px 12px; border: 1px solid #e3d4b9; border-radius: 9px; background: #fff8e9; color: #745024; }
+.deskRating p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stars { display: flex; flex-wrap: wrap; gap: 6px; }
+.stars button { padding: 5px; color: #925819; }

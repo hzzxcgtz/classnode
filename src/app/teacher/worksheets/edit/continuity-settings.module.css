@@ -1,5 +1,10 @@
-.root {
-  display: grid;
+.root:global(.worksheet-editor-sheet-section-head) {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0;
   gap: 8px;
   min-width: 0;
 }
@@ -40,7 +45,8 @@
 }
 
 .picker {
-  position: relative;
+  min-width: 0;
+  width: min(100%, 288px);
   margin: 0;
 }
 
@@ -48,11 +54,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 42px;
-  padding: 8px 10px;
-  border: 1px solid #cdd5e0;
-  border-radius: 10px;
-  background: #fff;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--worksheet-line);
+  border-radius: var(--worksheet-editor-control-radius);
+  background: var(--worksheet-surface);
   color: #3b5875;
   cursor: pointer;
   list-style: none;
@@ -73,8 +80,9 @@
 }
 
 .trigger:focus-visible {
-  outline: 2px solid #779ec0;
-  outline-offset: 2px;
+  border-color: var(--worksheet-focus);
+  outline: 1px solid var(--worksheet-focus);
+  background: #fff;
 }
 
 .picker[open] > .trigger {
@@ -89,17 +97,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8125rem;
+  font-size: .8125rem;
   line-height: 1.4;
 }
 
 .triggerPlaceholder {
-  color: #7c8fa2;
+  color: var(--worksheet-muted);
   font-weight: 500;
 }
 
 .triggerValue {
-  color: #2f4b66;
+  color: var(--worksheet-ink);
   font-weight: 600;
 }
 
@@ -118,7 +126,8 @@
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  left: 0;
+  box-sizing: border-box;
+  width: min(100%, 500px);
   z-index: 30;
   padding: 5px;
   border: 1px solid #cdd5e0;
@@ -204,7 +213,7 @@
 .optionLine strong {
   flex: 0 1 auto;
   min-width: 0;
-  color: #2f4b66;
+  color: var(--worksheet-ink);
   font-size: 0.8125rem;
   font-weight: 600;
   overflow: hidden;
@@ -289,4 +298,8 @@
     flex-basis: 100%;
     justify-content: flex-start;
   }
+}
+
+@container (max-width: 430px) {
+  .picker { width: 100%; }
 }

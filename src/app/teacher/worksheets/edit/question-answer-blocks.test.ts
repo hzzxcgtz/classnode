@@ -104,16 +104,16 @@ test('🔴 「加一行 / 新建题」的输入框都必须有**灰色占位提�
   //    ⚠️ 这是 `editor-classes.test.ts`（守「类名有没有样式」）的同一族：**屏幕上少了一样东西**，
   //      而没有任何东西会红 ⇒ 只能靠源码级的网钉住。
   // ⚠️ 断言用的是**剥过 import/注释**的活代码（写在注释里不算数）。
-  assert.match(body(MATCH), /placeholder=\{`左项 \$\{index \+ 1\}`\}/, '连线题左项那一格没有灰色提示');
-  assert.match(body(MATCH), /placeholder=\{`右项 \$\{index \+ 1\}`\}/, '连线题右项那一格没有灰色提示');
-  assert.match(body(ORDER), /placeholder=\{`条目 \$\{index \+ 1\}`\}/, '排序题条目那一格没有灰色提示');
-  assert.match(body(CATEGORIZE), /placeholder=\{`框 \$\{index \+ 1\}`\}/, '归类题的框名那一格没有灰色提示');
-  assert.match(body(CATEGORIZE), /placeholder=\{`条目 \$\{index \+ 1\}`\}/, '归类题的条目那一格没有灰色提示');
-  assert.match(body(CHOICE), /placeholder=\{`选项 \$\{option\.key\}`\}/, '选项那一格没有灰色提示');
+  assert.match(body(MATCH), /placeholder=\{fieldExample\(`左项 \$\{index \+ 1\}`, /, '连线题左项那一格没有灰色提示');
+  assert.match(body(MATCH), /placeholder=\{fieldExample\(`右项 \$\{index \+ 1\}`, /, '连线题右项那一格没有灰色提示');
+  assert.match(body(ORDER), /placeholder=\{fieldExample\(`条目 \$\{index \+ 1\}`, /, '排序题条目那一格没有灰色提示');
+  assert.match(body(CATEGORIZE), /placeholder=\{fieldExample\(`框 \$\{index \+ 1\}`, /, '归类题的框名那一格没有灰色提示');
+  assert.match(body(CATEGORIZE), /placeholder=\{fieldExample\(`条目 \$\{index \+ 1\}`, /, '归类题的条目那一格没有灰色提示');
+  assert.match(body(CHOICE), /placeholder=\{fieldExample\(`选项 \$\{option\.key\}`, /, '选项那一格没有灰色提示');
   // 填空题的答案 / 选词那几格（同一个 `SymbolListInput`）。
   // ★ 2026-10-09（教师裁定）：逐空只剩「答案」一格 —— 从前那句「这一空的评分标准」
   //   随 AI 评分那一档一起删了（不删的话它会指向一个屏幕上不存在的档）。
-  for (const hint of ['本空的答案', '例如：唐 | 宋 | 元', '例如：阳光 | 水分 | 空气']) {
+  for (const hint of ['本空的答案', 'guide.answers[index]', 'guide.words', 'guide.pool']) {
     assert.ok(body(FILL).includes(hint), `填空题少了一处灰色提示：${hint}`);
   }
   assert.ok(!body(FILL).includes('这一空的评分标准'),
@@ -277,7 +277,7 @@ test('③ 选项文字也接了「粘贴去格式」：onPaste 接管 + onBlur �
   const inputAt = choice.indexOf('<input', at);
   assert.ok(inputAt > at, '选项文字那一格不是 `<input>`（换控件了？）');
   const input = choice.slice(inputAt, choice.indexOf('/>', inputAt));
-  assert.match(input, /placeholder=\{`选项 \$\{option\.key\}`\}/, '这一格不是「选项文字」那一格（读错地方了？）');
+  assert.match(input, /placeholder=\{fieldExample\(`选项 \$\{option\.key\}`, /, '这一格不是「选项文字」那一格（读错地方了？）');
 
   assert.match(input, /onPaste=\{/, '选项那一格没有接管粘贴');
   assert.match(input, /onBlur=\{/, '选项那一格没有在失焦时再收一次');

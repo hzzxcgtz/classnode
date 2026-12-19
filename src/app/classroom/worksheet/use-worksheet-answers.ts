@@ -173,7 +173,6 @@ correctBlanks: Record<string, Record<string, string>>;
   offline: boolean;
   /** 有改动在防抖窗口里、或有请求在途、或队列非空。 */
   saving: boolean;
-  getGeneration: (questionId: string) => string;
   setDraft: (node: WorksheetQuestionNode, draft: AnswerDraft) => void;
   submit: (node: WorksheetQuestionNode) => Promise<void>;
 }
@@ -532,9 +531,6 @@ export function useWorksheetAnswers({
           if (outcome.stillSubmitted) {
             setStatuses((prev) => (prev[next.questionId] === 'submitted' ? prev : { ...prev, [next.questionId]: 'submitted' }));
           } else if (next.value !== null) {
-            if (questionsRef.current.some(node => node.id === next.questionId && node.type === 'image-canvas')) {
-              delete submissionRequests.current[next.questionId];
-            }
             // 服务端在 `PUT` 里把这一行拨回 `draft`（`allowResubmit` 为假且已提交时
             // 它根本不会走到这里 —— 那种情况是 409，走下面那条分支）。
             setStatuses((prev) => (prev[next.questionId] === 'submitted' ? { ...prev, [next.questionId]: 'draft' } : prev));
@@ -873,7 +869,6 @@ export function useWorksheetAnswers({
     offline,
     saving: debouncing || pendingCount > 0,
     setDraft,
-    getGeneration: (questionId: string) => generationFor(generationRef.current, questionId),
     submit,
   };
 }

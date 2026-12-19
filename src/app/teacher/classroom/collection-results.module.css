@@ -442,66 +442,6 @@
   line-height: 1.42;
 }
 
-.canvasRegions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-  gap: 14px;
-}
-.canvasRegion {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid #d8e4ee;
-  border-radius: 10px;
-  background: #fff;
-}
-.canvasRegion header { display: flex; align-items: center; gap: 10px; }
-.canvasRegion h4 { margin: 0; font-size: 1em; }
-.canvasRegion small { color: #526a83; }
-.canvasRegionNumber {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: 8px;
-  background: #e7eff8;
-  color: #345a80;
-  font-weight: 650;
-}
-.canvasRegion dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 14px 0 0;
-  padding-top: 10px;
-  border-top: 1px solid #e3ebf3;
-}
-.canvasRegion dt { color: #526a83; font-size: .85em; }
-.canvasRegion dd { margin: 4px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
-
-.canvasBreakdown { margin-top: 14px; }
-.canvasBreakdown h5 {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 10px;
-  margin: 0 0 8px;
-  font-size: .875em;
-}
-.canvasBreakdown h5 small { font-weight: 500; white-space: nowrap; }
-.canvasBreakdown .bars { gap: 7px; }
-.canvasBreakdown .bars > li {
-  gap: 3px 8px;
-  padding: 0;
-  border: 0;
-  font-size: .85em;
-}
-.canvasBreakdown .barValue strong { font-size: 1em; }
-.canvasBreakdown .track { height: 4px; }
-.canvasSamples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.canvasSamples > div { height: 90px; display: grid; min-width: 0; }
-.canvasSamples button > img { height: 90px; }
-
 .opinionList { list-style: decimal; margin: 16px 0; padding-left: 28px; max-height: 480px; overflow-y: auto; }
 .opinionList li { padding: 0 4px; }
 .opinionList button, .opinionList li > span { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; text-align: left; border: 0; border-bottom: 1px solid #e2e8f0; background: transparent; padding: 10px; color: #334155; font: inherit; }

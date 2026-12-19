@@ -21,7 +21,7 @@ function RatingChoices({ label, value, max, rewardStyle, disabled, onChange }: {
     onPointerLeave={() => setPreview(null)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(null); }}>
     {Array.from({ length: max }, (_, index) => {
       const count = index + 1;
-      return <button type="button" className={`${styles.imageCanvasButton} ${ratingStyles.choice}`} key={count}
+      return <button type="button" className={`${styles.ratingButton} ${ratingStyles.choice}`} key={count}
         aria-label={`${label}：${count} / ${max}`} aria-pressed={value === count} disabled={disabled}
         data-active={count <= shown} data-preview={preview !== null && !disabled}
         onPointerEnter={event => { if (!disabled && event.pointerType === 'mouse') setPreview(count); }}

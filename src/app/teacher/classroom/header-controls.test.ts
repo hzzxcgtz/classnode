@@ -15,7 +15,7 @@ import test from 'node:test';
 import { classroomMaterialsInUse } from '../../../lib/classroom-material.ts';
 import type { AgentSummary, ClassroomWebappSummary, WorksheetMaterialSummary } from '../../../lib/types';
 import {
-  COMPANION_MENU_ITEMS, HEADER_BUSY_KEYS, WORKSHEET_MENU_ITEMS, headerControlGroups, headerControls, headerLayout, worksheetMenuItems, type HeaderControlId, type HeaderLayoutInput,
+  COMPANION_MENU_ITEMS, HEADER_BUSY_KEYS, WORKSHEET_MENU_ITEMS, headerControlGroups, headerControls, headerLayout, type HeaderControlId, type HeaderLayoutInput,
 } from './header-controls.ts';
 
 /** 一个「什么都正常」的课堂：标准模式、进行中、未暂停、跟随、非全屏、不忙。 */
@@ -59,7 +59,8 @@ test('模块控制入口覆盖全部材料组合，无材料时不留下空分�
   for (let mask = 0; mask < 8; mask++) {
     const controls = headerControls({ ...BASE, hasWorksheet: Boolean(mask & 1), hasWebapp: Boolean(mask & 2), hasAgent: Boolean(mask & 4) });
     assert.deepEqual(controls.filter(item => item.kind === 'module').map(item => item.id), buttons.filter((_, index) => Boolean(mask & (1 << index))));
-    assert.deepEqual(controls.filter(item => item.kind !== 'module'), otherControls);
+    assert.deepEqual(controls.filter(item => item.kind !== 'module'),
+      mask ? otherControls : otherControls.filter(item => item.id !== 'module-state'));
     assert.ok(headerControlGroups(controls).every(group => group.length > 0));
   }
 });
@@ -148,22 +149,14 @@ test('🔴 学习单 / 矩阵 已经合成一个下拉：不再有那两个各�
   assert.equal(list.includes('matrix' as HeaderControlId), false, '原来的「矩阵」按钮不该还在');
 });
 
-test('🔴 学习单下拉：三个查看入口在前，一个课堂控制动作在后', () => {
-  // ★ 2026-09-30：「逐项开放」并进来成了第三项。前两项是**看**，第三项**当着全班改**
-  // 学生屏幕上有什么 —— 顺序不是随手排的，改的人要能一眼分清。
-  assert.deepEqual(WORKSHEET_MENU_ITEMS.map((item) => item.label), ['学习单矩阵', '按学生查看', '按任务查看', '任务控制']);
-  assert.deepEqual(WORKSHEET_MENU_ITEMS.map((item) => item.id), ['overview', 'student', 'question', 'open']);
-  // ⚠️ 三项的 id 必须互不相同 —— 相同的话菜单里点哪一项都会开同一个东西，而屏幕上不报错。
+test('学习单下拉：三个查看入口在前，编辑学习单在后', () => {
+  assert.deepEqual(WORKSHEET_MENU_ITEMS.map(item => item.label), ['学习单矩阵', '按学生查看', '按任务查看', '编辑学习单']);
+  assert.deepEqual(WORKSHEET_MENU_ITEMS.map(item => item.id), ['overview', 'student', 'question', 'edit']);
   assert.equal(new Set(WORKSHEET_MENU_ITEMS.map((item) => item.id)).size, WORKSHEET_MENU_ITEMS.length);
   // ⚠️ 每一项都要有一句悬浮说明：那个下拉里三项挤在一起，标题是唯一说清「按下去会怎样」的地方。
   for (const item of WORKSHEET_MENU_ITEMS) {
     assert.ok(item.title.length > 0, `${item.id} 没有悬浮说明`);
   }
-});
-
-test('任务控制只在课堂里存在手动开放的学习单时进入菜单', () => {
-  assert.deepEqual(worksheetMenuItems(false).map((item) => item.id), ['overview', 'student', 'question']);
-  assert.equal(worksheetMenuItems(true).some((item) => item.id === 'open'), true);
 });
 
 test('🔴 「课堂权限」已经取消：它的两段各自成按钮（学习单那一段本来就没有开关）', () => {

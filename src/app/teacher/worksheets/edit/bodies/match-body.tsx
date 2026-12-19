@@ -1,5 +1,6 @@
 'use client';
 
+import { fieldExample, useEditorGuidance } from '../guidance/context';
 import { useEffect, useRef } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 // ★ 2026-09-30：已配对摘要里可能带教师的右项原文（含公式）。
@@ -73,6 +74,7 @@ export function MatchBody({ node, onDataChange, showAnswer = true }: {
   onDataChange: (patch: Record<string, unknown>) => void;
   showAnswer?: boolean;
 }) {
+  const guide = useEditorGuidance();
   const match = readMatch(node);
   const { left, right, pairs } = match;
   const commit = (next: MatchData) => onDataChange(writeMatch(next.left, next.right, next.pairs));
@@ -97,7 +99,7 @@ export function MatchBody({ node, onDataChange, showAnswer = true }: {
               <div className="worksheet-editor-match-entry">
                 {leftEntry ? (
                   <>
-                    <input className="input worksheet-editor-option-input" value={leftEntry.text} placeholder={`左项 ${index + 1}`}
+                    <input className="input worksheet-editor-option-input" value={leftEntry.text} placeholder={fieldExample(`左项 ${index + 1}`, guide?.mixed[index])}
                       onChange={(event) => commit({ ...match, left: renameEntryAt(left, index, event.target.value) })} />
                     <button type="button" className="worksheet-editor-icon-button is-danger"
                       disabled={left.length <= 2} title={left.length <= 2 ? '左侧至少保留两个条目' : '删除这个左侧条目'}
@@ -109,7 +111,7 @@ export function MatchBody({ node, onDataChange, showAnswer = true }: {
               <div className="worksheet-editor-match-entry">
                 {rightEntry ? (
                   <>
-                    <input className="input worksheet-editor-option-input" value={rightEntry.text} placeholder={`右项 ${index + 1}`}
+                    <input className="input worksheet-editor-option-input" value={rightEntry.text} placeholder={fieldExample(`右项 ${index + 1}`, guide?.groups[index])}
                       onChange={(event) => commit({ ...match, right: renameEntryAt(right, index, event.target.value) })} />
                     <button type="button" className="worksheet-editor-icon-button is-danger"
                       disabled={right.length <= 1} title={right.length <= 1 ? '右侧至少保留一个条目' : '删除这个右侧条目'}

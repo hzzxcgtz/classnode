@@ -4,7 +4,9 @@ import { hasEvaluation, countsEvaluation } from '../../../../lib/worksheet-evalu
 import { createTable, TABLE_MARK_TEXT } from '../../../../lib/worksheet-table.ts';
 import type { FillLayout } from '../../../../lib/worksheet-fill-layout.ts';
 import { normalizeWorksheetCurriculum } from '../../../../lib/worksheet-curriculum.ts';
-import { SUBMIT_LIMIT_MAX, isValidSubmitLimit } from '../../../../../server/src/services/worksheet-submit-limit.ts';
+import { resolveClassReport } from '../../../../../server/src/services/class-report.ts';
+import { resolveFeedback } from '../../../../../server/src/services/worksheet-feedback.ts';
+import { SUBMIT_LIMIT_MAX, isMultiBlank, isValidSubmitLimit, submitLimitFor } from '../../../../../server/src/services/worksheet-submit-limit.ts';
 import { REFERENCE_TASK_FIELD, readReferenceTaskIds } from '../../../../../server/src/services/worksheet-continuity.ts';
 /**
  * 学习单编辑器的**纯函数内核**：不碰 React、不碰 DOM、不碰网络，只依赖类型。
@@ -181,7 +183,8 @@ export type ContentAction =
    * 而教师按一次 `⌘Z` 只会退回一位 —— 「撤销」在那时就不再是「撤销我刚才那一个动作」了。
    */
   | { kind: 'reorder'; id: string; toIndex: number }
-  | { kind: 'moveToTheme'; id: string; fromId: string | null; toId: string }
+  | { kind: 'moveToTheme'; id: string; fromId: string | null; toId: string; layout?: NonNullable<ReturnType<typeof readThemeLayout>> }
+  | { kind: 'commitMove'; before: WorksheetContent; after: WorksheetContent }
   | { kind: 'remove'; id: string }
   | { kind: 'reset'; content: WorksheetContent }
   | { kind: 'undo' }
@@ -451,7 +454,7 @@ export function newQuestion(type: QuestionType, fillLayout: FillLayout = 'text')
   const question: WorksheetQuestionNode = {
     id: `q_${randomIdSuffix()}`,
     type,
-    prompt: type === 'image-canvas' ? '图文题' : '',
+    prompt: '',
     // ★ M4b：绘图题**恒为手写**（它的作答值格式由题型决定，与这一格无关 —— 见
     // `src/lib/worksheet-ink.ts` 的 `inkFormatOf`，它是**题型优先**的）。
     // 其余题型不动：规格 §3-V 那条「第一批的题恒为 keyboard」继续成立，
@@ -2683,10 +2686,15 @@ function removeFromTree(nodes: WorksheetQuestionNode[], id: string): WorksheetQu
     if (nextKids === kids) return node;
     touched = true;
     const layout = readThemeLayout(node);
-    if (layout?.placements.some(placement => placement.questionId === id)) {
+    if (layout && (layout.placements.some(item => item.questionId === id) || layout.stash?.some(item => item.questionId === id))) {
+      const themeLayout = { ...layout, placements: layout.placements.filter(item => item.questionId !== id) };
+      if (layout.stash) {
+        themeLayout.stash = layout.stash.filter(item => item.questionId !== id);
+        if (!themeLayout.stash.length) delete themeLayout.stash;
+      }
       return {
         ...node, children: nextKids,
-        data: { ...node.data, themeLayout: { ...layout, placements: layout.placements.filter(placement => placement.questionId !== id) } },
+        data: { ...node.data, themeLayout },
       };
     }
     return { ...node, children: nextKids };
@@ -2700,15 +2708,137 @@ function removeFromTree(nodes: WorksheetQuestionNode[], id: string): WorksheetQu
  */
 function stripReferenceTaskIds(nodes: WorksheetQuestionNode[], removed: Set<string>): WorksheetQuestionNode[] {
   if (!removed.size) return nodes;
-  return mapAll(nodes, node => {
-    const references = readReferenceTaskIds(node);
-    if (!references.some(id => removed.has(id))) return node;
-    const next = references.filter(id => !removed.has(id));
-    const data = { ...node.data };
-    if (next.length > 0) data[REFERENCE_TASK_FIELD] = next;
-    else delete data[REFERENCE_TASK_FIELD];
-    return { ...node, data };
-  });
+  return mapAll(nodes, node => withoutReferences(node, removed));
+}
+
+// 条件失效与本次编辑一起入栈，避免重新开启条件时旧模板意外覆盖自动匹配。
+function reconcileFeedback(node: WorksheetQuestionNode, allowResubmit: boolean): WorksheetQuestionNode {
+  const report = node.data.classReportOptions;
+  const history = !isMultiBlank(node) && (readReferenceTaskIds(node).length > 0 || submitLimitFor(node, allowResubmit) > 1);
+  if (report && typeof report === 'object' && 'template' in report && report.template && !resolveClassReport(node, {}, history).manual) {
+    node = { ...node, data: { ...node.data, classReportOptions: { ...report, template: null } } };
+  }
+  const raw = node.data.feedbackOptions;
+  if (!raw || typeof raw !== 'object' || !('template' in raw) || !raw.template) return node;
+  const linked = !isMultiBlank(node) && readReferenceTaskIds(node).length > 0;
+  if (resolveFeedback(raw, {}, linked, submitLimitFor(node, allowResubmit) > 1).manual) return node;
+  const reset = { ...raw, template: null };
+  if ('custom' in reset) delete reset.custom;
+  return { ...node, data: { ...node.data, feedbackOptions: reset } };
+}
+
+function withoutReferences(node: WorksheetQuestionNode, removed: Set<string>): WorksheetQuestionNode {
+  const references = readReferenceTaskIds(node);
+  if (!references.some(id => removed.has(id))) return node;
+  const next = references.filter(id => !removed.has(id));
+  const data = { ...node.data };
+  if (next.length > 0) data[REFERENCE_TASK_FIELD] = next;
+  else delete data[REFERENCE_TASK_FIELD];
+  // 删除关联不影响旧学习单继承的提交次数。
+  return reconcileFeedback({ ...node, data }, true);
+}
+
+export type TaskMotion = Extract<ContentAction, { kind: 'move' | 'reorder' | 'moveToTheme' }>;
+
+function moveInDocument(content: WorksheetContent, action: TaskMotion): WorksheetContent {
+  switch (action.kind) {
+    case 'reorder': {
+      const nodes = reorderInTree(content.nodes, action.id, action.toIndex);
+      return nodes === content.nodes ? content : { ...content, nodes };
+    }
+
+    case 'move': {
+      // 越界 ⇒ 原样返回（不制造历史）：第一题按 ▲ 或最后一题按 ▼ 不该占掉一次撤销。
+      // ⚠️ 「同层内换位」这条边界在 `moveInTree` 里 —— 任务内的小题不会跨出任务。
+      const nodes = moveInTree(content.nodes, action.id, action.delta);
+      return nodes === content.nodes ? content : { ...content, nodes };
+    }
+
+    case 'moveToTheme': {
+      if (action.fromId === action.toId) return content;
+      const target = content.nodes.find(node => node.type === TASK_TYPE && node.id === action.toId);
+      if (!target) return content;
+      // fromId = null：散题（根级、不在任何任务里）也能直接拖进主题。
+      const source = action.fromId
+        ? content.nodes.find(node => node.type === TASK_TYPE && node.id === action.fromId)
+        : undefined;
+      const question = source
+        ? kidsOf(source).find(node => node.type !== TASK_TYPE && node.id === action.id)
+        : content.nodes.find(node => node.type !== TASK_TYPE && node.id === action.id);
+      if (!question) return content;
+      const nodes = removeFromTree(content.nodes, question.id);
+      return replaceNode({ ...content, nodes }, target.id, node => ({
+        ...node, children: [...kidsOf(node), question],
+        ...(action.layout ? { data: { ...node.data, themeLayout: action.layout } } : {}),
+      }));
+    }
+  }
+}
+
+// 在原顺序中有效的关联才参与本次检查，避免无关的旧问题阻塞移动。
+export function planTaskMove(before: WorksheetContent, motion: TaskMotion) {
+  const moved = moveInDocument(before, motion);
+  const rows = flattenAnswerable(before.nodes);
+  const index = new Map(rows.map(({ node }, i) => [node.id, i]));
+  const edges = rows.flatMap(({ node }, i) => isMultiBlank(node) ? [] :
+    readReferenceTaskIds(node).flatMap(source =>
+      (index.get(source) ?? Infinity) < i ? [{ source, target: node.id }] : []));
+  function reversed(content: WorksheetContent) {
+    const order = new Map(flattenAnswerable(content.nodes).map(({ node }, i) => [node.id, i]));
+    return edges.filter(({ source, target }) => order.get(source)! > order.get(target)!);
+  }
+  const conflicts = reversed(moved);
+  if (!conflicts.length) return { before, moved, conflicts, together: moved, bundle: [] };
+
+  const removed = new Map<string, Set<string>>();
+  for (const { source, target } of conflicts) {
+    if (!removed.has(target)) removed.set(target, new Set());
+    removed.get(target)!.add(source);
+  }
+  const detached = { ...moved, nodes: mapAll(moved.nodes, node => {
+    const ids = removed.get(node.id);
+    return ids ? withoutReferences(node, ids) : node;
+  }) };
+
+  // 同层拖动以兄弟节点为单位（拖主题时保留整个主题）。跨主题只带走必要的题。
+  const units = motion.kind === 'moveToTheme'
+    ? before.nodes.flatMap(node => node.type === TASK_TYPE ? kidsOf(node) : [node])
+    : siblingNodesOf(before.nodes, motion.id) ?? [];
+  const owner = new Map<string, string>();
+  for (const unit of units) {
+    for (const { node } of flattenAnswerable([unit])) owner.set(node.id, unit.id);
+  }
+  const group = new Set([motion.id]);
+  let pending = conflicts;
+  let together = moved;
+  while (pending.length) {
+    const size = group.size;
+    for (const { source, target } of pending) {
+      for (const id of [source, target]) {
+        const unit = owner.get(id);
+        if (unit) group.add(unit);
+      }
+    }
+    if (group.size === size) return { before, moved: detached, conflicts, together: null, bundle: [] };
+    const bundle = units.filter(node => group.has(node.id));
+    let nodes = moved.nodes;
+    const destination = siblingNodesOf(nodes, motion.id)!;
+    for (const item of bundle) {
+      if (!destination.some(node => node.id === item.id)) nodes = removeFromTree(nodes, item.id);
+    }
+    const siblings = siblingNodesOf(nodes, motion.id)!;
+    const reordered = siblings.flatMap(item =>
+      item.id === motion.id ? bundle : group.has(item.id) ? [] : [item]);
+    if (motion.kind !== 'moveToTheme' && reordered.every((item, i) => item === units[i])) {
+      together = before;
+      break;
+    }
+    together = { ...moved, nodes: siblings === nodes ? reordered :
+      mapAll(nodes, node => node.children === siblings ? { ...node, children: reordered } : node) };
+    // 连锁引用可能因本次扩组而倒序，继续加入直至所有关联都有效。
+    pending = reversed(together);
+  }
+  return { before, moved: detached, conflicts, together, bundle: units.filter(node => group.has(node.id)) };
 }
 
 /**
@@ -2848,7 +2978,7 @@ export function newTask(): WorksheetQuestionNode {
  * 所以「改一道题」必须能在任意一层找到它 —— 见 `mapTree` / `moveInTree` / `removeFromTree`。
  * ⚠️ 「改一道题」仍然是**整棵子树照搬**（`{...node}` 会带上 `children`），这一条没变。
  */
-function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetContent {
+function applyEdit(content: WorksheetContent, action: ContentAction, allowResubmit = false): WorksheetContent {
   switch (action.kind) {
     case 'addQuestion': {
       const fresh = { ...newQuestion(action.questionType, action.fillLayout), ...(action.points ? { points: action.points } : {}) };
@@ -2877,7 +3007,7 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
         ));
         if (node.prompt === action.prompt && !dataChanged) return node;
         const next = { ...node, prompt: action.prompt, data: dataChanged ? { ...node.data, ...data } : node.data };
-        return dataChanged ? syncQuestionEvaluation(node, next, data) : next;
+        return dataChanged ? reconcileFeedback(syncQuestionEvaluation(node, next, data), allowResubmit) : next;
       });
 
     case 'appendEvaluationImages':
@@ -2896,7 +3026,7 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
       return replaceNode(content, action.id, (node) => {
         const keys = Object.keys(action.patch);
         if (keys.every((key) => node.data[key] === action.patch[key])) return node;
-        return syncQuestionEvaluation(node, { ...node, data: { ...node.data, ...action.patch } }, action.patch);
+        return reconcileFeedback(syncQuestionEvaluation(node, { ...node, data: { ...node.data, ...action.patch } }, action.patch), allowResubmit);
       });
 
     case 'updatePoints':
@@ -2949,32 +3079,13 @@ function applyEdit(content: WorksheetContent, action: ContentAction): WorksheetC
         return { ...node, partialTolerance: action.tolerance };
       });
 
-    case 'reorder': {
-      const nodes = reorderInTree(content.nodes, action.id, action.toIndex);
-      return nodes === content.nodes ? content : { ...content, nodes };
-    }
-
-    case 'move': {
-      // 越界 ⇒ 原样返回（不制造历史）：第一题按 ▲ 或最后一题按 ▼ 不该占掉一次撤销。
-      // ⚠️ 「同层内换位」这条边界在 `moveInTree` 里 —— 任务内的小题不会跨出任务。
-      const nodes = moveInTree(content.nodes, action.id, action.delta);
-      return nodes === content.nodes ? content : { ...content, nodes };
-    }
-
+    case 'commitMove':
+      return content === action.before ? action.after : content;
+    case 'move':
+    case 'reorder':
     case 'moveToTheme': {
-      if (action.fromId === action.toId) return content;
-      const target = content.nodes.find(node => node.type === TASK_TYPE && node.id === action.toId);
-      if (!target) return content;
-      // fromId = null：散题（根级、不在任何任务里）也能直接拖进主题。
-      const source = action.fromId
-        ? content.nodes.find(node => node.type === TASK_TYPE && node.id === action.fromId)
-        : undefined;
-      const question = source
-        ? kidsOf(source).find(node => node.type !== TASK_TYPE && node.id === action.id)
-        : content.nodes.find(node => node.type !== TASK_TYPE && node.id === action.id);
-      if (!question) return content;
-      const nodes = removeFromTree(content.nodes, question.id);
-      return replaceNode({ ...content, nodes }, target.id, node => ({ ...node, children: [...kidsOf(node), question] }));
+      const plan = planTaskMove(content, action);
+      return plan.conflicts.length ? content : plan.moved;
     }
 
     case 'remove': {
@@ -3013,7 +3124,7 @@ export function worksheetHistoryReducer(
     if (action.kind === 'settings') {
       return { ...current, settings: { ...current.settings, ...action.patch } };
     }
-    const content = applyEdit(current.content, action);
+    const content = applyEdit(current.content, action, current.settings.allowResubmit);
     return content === current.content ? current : { ...current, content };
   });
 }

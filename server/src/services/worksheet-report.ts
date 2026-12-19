@@ -1,4 +1,4 @@
-import { readDeskRating } from './worksheet-image-canvas.js';
+import { readDeskRating } from './worksheet-expression.js';
 import { readAudioAnswer } from './worksheet-audio.js';
 import { readInkValue, type InkValue } from './ink-path.js';
 import { CHAT_IMAGE_URL } from './worksheet-ink.js';

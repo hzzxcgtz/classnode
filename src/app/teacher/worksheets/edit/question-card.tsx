@@ -8,9 +8,8 @@ import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEv
 import type { QuestionPointsDraft, WorksheetQuestionNode } from '@/lib/types';
 import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { RatingEditor } from './bodies/rating-editor';
-import { ImageCanvasEditor } from './image-canvas-editor';
-import { deskReviewSettings, isExpressionTask, readImageCanvas, usesCanvasAnswers } from '@/lib/worksheet-image-canvas';
-import { AnswerVisibilitySwitch, EvaluationSettings } from './evaluation-settings';
+import { deskReviewSettings, isExpressionTask } from '@/lib/worksheet-expression';
+import { AnswerVisibilitySwitch, EvaluationSettings, SubmitLimitSettings } from './evaluation-settings';
 import { ContinuitySettings, type ContinuityCandidate } from './continuity-settings';
 import { hasEvaluation, aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 import { EditorRewardAmount, EditorRewardUnit } from './editor-reward-unit';
@@ -19,10 +18,13 @@ import { PromptText } from '@/lib/worksheet-prompt-text';
 // ★ 2026-09-26（spec 第 4 步）：题干的**所见即所得**编辑器（contenteditable）。
 // 它单独一个文件是因为里面全是**本机验不了的** DOM 原语（光标 / 选区 / 重建），
 // 混在这张卡片里会把「卡片只负责画控件」这条分工冲掉。
+import { useEditorGuidance } from './guidance/context';
 import { PromptEditor } from './prompt-editor';
 // ★ 2026-09-27：「粘贴题目」的确认窗（题干 + 选项一起识别）—— 单独一个文件，
 // 因为它是**一次粘贴**的界面，与「画一道题的控件」不是同一件事。
 import { PasteQuestionDialog, type PasteQuestionResult } from './paste-question-dialog';
+import { ClassReportSettings } from './class-report-settings';
+import { FeedbackSettings } from './feedback-settings';
 import { aiScoredFor } from '@/lib/worksheet-questions';
 import {
   canGivePartial,
@@ -62,7 +64,7 @@ import { ChoiceOptionsBody, ChoicePartialCreditBody } from './bodies/multi-choic
 import { FillCombinationsEditor } from './bodies/fill-combinations-editor';
 import { ChoiceBlankSetup } from './bodies/fill-blanks-body';
 // 表达题参考作答支持完整段落，仍沿用 nested answers 数据结构。
-import { fillWholeScore, fillGradingTotals, fillSettingsFor, hasExplicitFillGrading } from '@/lib/worksheet-fill-modes';
+import { blankSlots, fillWholeScore, fillGradingTotals, fillSettingsFor, hasExplicitFillGrading } from '@/lib/worksheet-fill-modes';
 import { TableBody } from './bodies/table-body';
 import { tableMarkIndex } from '@/lib/worksheet-table';
 // ⚠️ 只引 `OrderBody` —— `OrderAnswerBody`（正确顺序）现在住在它里面（两栏并排），
@@ -80,8 +82,8 @@ import { questionTypeIcon } from '@/lib/worksheet-question-icons';
 // ★ 2026-10-06：判断「这一题的作图工具是不是流程图」只有这一份判据 —— 教师端那个
 // 作图工具选择器（`bodies/drawing-settings.tsx`）与学生端画布读的是同一个函数。
 import { readDrawingTool } from '@/lib/worksheet-drawing';
-import { IconAdjustmentsHorizontal, IconChevronDown, IconChevronUp, IconMicrophone, IconPhotoDown, IconPhotoUp, IconSettings } from '@tabler/icons-react';
-import { EditorIcon, TrashIcon } from './editor-icons';
+import { IconAdjustmentsHorizontal, IconDotsCircleHorizontal, IconChevronDown, IconChevronUp, IconMicrophone, IconPhotoDown, IconPhotoUp, IconSettings } from '@tabler/icons-react';
+import { EditorIcon } from './editor-icons';
 
 /**
  * 作答体那一块的标题 / 说明（**只服务 `answerBlock` 的兜底那一支**）。
@@ -179,7 +181,7 @@ function HeadSwitch({ checked, onChange, label, title, text }: {
  * 保存失败时会把逐题的原因原样带回来。这里重复一遍是为了**不必先保存一次才知道**，
  * 但它们可能与服务端漂移 —— 漂移的后果只是提示早晚，不是放行。
  */
-export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, onRemove, themePlacement, taskId, onDragStart, node, continuityCandidates, worksheetAllowResubmit = false, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onAutoGradeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
+export function QuestionCard({ heading, label, expanded, focusedMode = false, onToggle, themePlacement, taskId, onDragStart, node, continuityCandidates, worksheetSubject, worksheetGrade, worksheetAllowResubmit = false, inheritedPoints, pointsUnit, rewardStyle, rejectedPointInput, onPromptChange, onDataChange, onAppendEvaluationImages, onPointsInputChange, onPointsChange, onInputModeChange, onToleranceChange, onNotice, worksheetId = null, worksheetDirty = false }: {
   /**
    * ★ 2026-09-25（第二轮终审 F3）：卡片上显示的**两级题号**（`任务一 · 2`）——
    * 与看板列头 / 抽屉 / 导出 / **保存失败的报错**同一份，由 `editorRenderRows` 给出。
@@ -202,17 +204,18 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   /** 工作台聚焦模式下当前题始终展开，摘要行只承担题号与题型说明。 */
   focusedMode?: boolean;
   onToggle: () => void;
-  onRemove?: () => void;
   /** 主题里这道题当前在不在图上；提供时卡片头显示「移至图上 / 移至图外」开关。 */
   themePlacement?: { placed: boolean; onToggle: () => void };
   /** 学习单级旧开关，只作为逐题未设置提交次数时的默认回落。 */
+  worksheetSubject?: string | null;
+  worksheetGrade?: number | null;
   worksheetAllowResubmit?: boolean;
   /** ★ 2026-09-26（spec 第 5 步）：它所在的那一层 —— 任务 id，顶层散题是 `null`。 */
   taskId: string | null;
   /** ★ 2026-09-26：指针落在把手上 ⇒ 开始拖（拖动中不该顺手把卡片展开）。 */
   onDragStart: (event: ReactPointerEvent<HTMLElement>) => void;
   node: WorksheetQuestionNode;
-  /** 这份学习单里所有可作答项，供“跨任务参考”选择。包含当前题，便于读取当前题是否开启 AI 评价。 */
+  /** 这份学习单里所有可作答项，供“关联前序任务”选择。包含当前题，便于读取当前题是否开启 AI 评价。 */
   continuityCandidates: ContinuityCandidate[];
   /**
    * 学习单级的**两档**（`settings.rewardStep` / `settings.halfStep`）—— 逐题留空时继承的就是它们。
@@ -243,7 +246,6 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   /** ★ M4b/D1：逐题的作答方式（键盘 / 手写）。走 reducer，所以进撤销栈。 */
   onInputModeChange: (inputMode: 'keyboard' | 'handwriting' | 'photo' | 'audio') => void;
   /** ★ 2026-09-26：「允许自动评分」那个开关。 */
-  onAutoGradeChange: (autoGrade: boolean) => void;
   /** ★ 2026-09-26：部分给分的容错档。`null` = 缺省（旧规则「只要有一部分对就给分」）。 */
   onToleranceChange: (tolerance: number | null) => void;
   /**
@@ -254,8 +256,9 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
    */
   onNotice: (message: string, type: 'success' | 'error') => void;
 }) {
+  const guide = useEditorGuidance();
   const typeOption = QUESTION_TYPE_OPTIONS.find(option => option.value === node.type);
-  const typeLabel = node.data.imageCanvas ? '图文题' : node.type === 'single-choice' || node.type === 'multi-choice'
+  const typeLabel = node.type === 'single-choice' || node.type === 'multi-choice'
     ? (isMultipleChoice(node) ? '多选题' : '单选题')
     : typeOption?.label ?? node.type;
   const promptRuns = readPromptRunsFor(node);
@@ -345,17 +348,16 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
    * 与填空题的「标准答案」并排，所以它的容器 A 只有题干。
    */
   const isExpression = isExpressionTask(node.type);
-  const canvas = isExpression || node.type === 'image-canvas' ? readImageCanvas(node.data.imageCanvas) : null;
-  const canvasType = node.type === 'image-canvas' || Boolean(canvas);
-  const composite = usesCanvasAnswers(node);
   const deskReview = deskReviewSettings(node);
   const isBlankType = node.type === 'fill-blank' || node.type === 'choice-blank';
+  const slots = isBlankType ? blankSlots(node, readPromptRunsFor(node)) : [];
+  const singleBlank = slots.length === 1;
   const objective = !isBlankType && isGradedQuestionType(node.type);
   const answerReady = objective && objectiveAnswerReady(node);
   const hasAnswerSwitch = usesAnswerSettingsSwitch(node);
   const showAnswer = hasAnswerSwitch && (node.data.choiceAnswerEnabled ?? gradedOn) === true;
   const changeAnswerVisibility = (checked: boolean) => onDataChange({ choiceAnswerEnabled: checked });
-  const showEvaluation = canvasType || node.type === 'short-answer' || node.type === 'drawing';
+  const showEvaluation = node.type === 'short-answer' || node.type === 'drawing';
   const promptSectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const section = promptSectionRef.current;
@@ -379,7 +381,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
   const [selectedBlankId, setSelectedBlankId] = useState<string | null>(null);
   const showInputModeRow = typeOption?.graded === false || isInkNode(node) || node.inputMode === 'photo';
   const answerBlock: { title: string; hint: string } | null =
-    canvasType || node.type === 'rating' || node.type === 'true-false'
+    node.type === 'rating' || node.type === 'true-false'
       ? null
       : isChoiceQuestion(node)
         ? { title: '选项设置', hint: '' }
@@ -442,7 +444,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
     {gradingStatusAmount ? <>{gradingStatusAmount[1]} <EditorRewardAmount style={rewardStyle} unit={pointsUnit} amount={Number(gradingStatusAmount[2])} /></> : gradingStatus}
   </span>;
 
-  const structuredQuestionForm = focusedMode && expanded && !canvasType;
+  const structuredQuestionForm = focusedMode && expanded;
   const questionHeader = (
       <header className="worksheet-editor-question-head">
         {/*
@@ -458,8 +460,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
               <strong title={typeLabel}><IconSettings className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />基本设置</strong>
             </span>
           </div>
-          <div className="worksheet-editor-question-actions">
-            {themePlacement && <button type="button"
+          {themePlacement && <div className="worksheet-editor-question-actions">
+            <button type="button"
               className={`worksheet-editor-icon-button worksheet-editor-question-place${themePlacement.placed ? ' is-on' : ''}`}
               aria-label={themePlacement.placed ? '移至图外' : '移至图上'}
               aria-pressed={themePlacement.placed}
@@ -468,14 +470,8 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
               {themePlacement.placed
                 ? <IconPhotoDown size={17} aria-hidden="true" />
                 : <IconPhotoUp size={17} aria-hidden="true" />}
-            </button>}
-            {onRemove && <button type="button"
-              className="worksheet-editor-icon-button worksheet-editor-question-remove is-danger"
-              aria-label={`删除第 ${label} 项任务`} title="删除任务" onClick={onRemove}>
-              <TrashIcon />
-            </button>}
-            {gradeSummary}
-          </div>
+            </button>
+          </div>}
         </> : <button
           type="button"
           className="worksheet-editor-question-summary"
@@ -521,6 +517,19 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
         </div>
       </header>
   );
+
+  const cloudBlank = slots.find(slot => slot.id === selectedBlankId);
+  const showCloud = (showEvaluation && isExpression) || !!cloudBlank;
+  const showLimit = showEvaluation || singleBlank;
+  const showContinuity = !isBlankType || singleBlank;
+  const settingsClass = `worksheet-editor-question-form worksheet-editor-detail-settings${structuredQuestionForm ? ' worksheet-editor-question-sheet' : ''}`;
+  const classReport = <ClassReportSettings node={node} subject={worksheetSubject} grade={worksheetGrade}
+    allowResubmit={worksheetAllowResubmit} onChange={onDataChange} />;
+  const personalFeedback = (reward: ReactNode) => (
+    <FeedbackSettings reward={reward} key={node.id} node={node} subject={worksheetSubject} grade={worksheetGrade} allowResubmit={worksheetAllowResubmit} onChange={onDataChange} />
+  );
+
+
 
   return (
     <section
@@ -591,11 +600,11 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           <WorksheetFieldTag />
         </div>
 
-        {canvasType ? <ImageCanvasEditor key={node.id} node={node} onChange={onDataChange} onModeChange={onInputModeChange} /> : (
         <div className={`worksheet-editor-block${structuredQuestionForm ? ' worksheet-editor-sheet-prompt' : ''}${isBlankType ? ' worksheet-editor-fill-workspace' : ''}${(node.type === 'drawing' || node.type === 'short-answer' || node.type === 'open-ended') ? ' drawing-prompt-block' : ''}`}>
           {structuredQuestionForm && <div className="worksheet-editor-sheet-section-head">
             <h4><EditorIcon kind="prompt" />任务描述</h4>
             <WorksheetFieldTag />
+            {guide && <span className="worksheet-evaluation-help">{guide.teacherTip}</span>}
           </div>}
           <PromptEditor
             heading={structuredQuestionForm ? undefined : <h4><EditorIcon kind="prompt" />任务描述<WorksheetFieldTag /></h4>}
@@ -614,10 +623,9 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             <ChoiceBlankSetup section="layout" node={node} onDataChange={onDataChange} fullPoints={shownPoints.full} pointsUnit={pointsUnit} rewardStyle={rewardStyle} selectedBlankId={selectedBlankId} onSelectBlank={setSelectedBlankId} />
           </aside>}
         </div>
-        )}
         {node.type === 'true-false' && <div className="worksheet-editor-sheet-answer worksheet-editor-true-false-settings">
           <div className={structuredQuestionForm ? 'worksheet-editor-sheet-section-head' : 'worksheet-editor-block-head'}>
-            {showAnswer && <h4><EditorIcon kind="answer" />答案设置</h4>}
+            <h4><EditorIcon kind="answer" />答案设置</h4>
             <div className="worksheet-editor-answer-switches">
               <AnswerVisibilitySwitch checked={showAnswer} onChange={changeAnswerVisibility} />
             </div>
@@ -627,10 +635,6 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
           </div>
         </div>}
         {node.type === 'rating' && <div className="worksheet-editor-block worksheet-editor-rating-settings"><RatingEditor node={node} rewardStyle={rewardStyle} onDataChange={onDataChange} /></div>}
-        {isBlankType && <div className="worksheet-editor-blank-answers">
-          <ChoiceBlankSetup section="answers" onAppendEvaluationImages={onAppendEvaluationImages} node={node} onDataChange={onDataChange} fullPoints={shownPoints.full} pointsUnit={pointsUnit} rewardStyle={rewardStyle} selectedBlankId={selectedBlankId} />
-        </div>}
-        {isBlankType && <FillCombinationsEditor node={node} onDataChange={onDataChange} />}
         {answerBlock && (
           <div className={`worksheet-editor-block${structuredQuestionForm ? ' worksheet-editor-sheet-answer' : ''}${isChoiceQuestion(node) ? ' worksheet-editor-choice-settings' : ''}`}>
             <div className={`worksheet-editor-block-head${objective ? ' worksheet-editor-answer-heading' : ''}${structuredQuestionForm ? ' worksheet-editor-sheet-section-head' : ''}`}>
@@ -692,13 +696,22 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
       </section>
       </div>
 
-      <div className={`worksheet-editor-question-form worksheet-editor-detail-settings${structuredQuestionForm ? ' worksheet-editor-question-sheet' : ''}`}>
+      <div className={settingsClass}>
         <div className="worksheet-editor-detail-settings-head">
-          <h3><IconAdjustmentsHorizontal className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />详细设置</h3>
+          <h3><IconAdjustmentsHorizontal className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />评价设置</h3>
         </div>
 
+        {isBlankType && <div className="worksheet-editor-blank-answers" data-blank-settings-for={node.id}>
+          {slots.length > 0 && !slots.some(slot => slot.id === selectedBlankId) && (
+            <p className="worksheet-editor-inspector-hint">请在题面或「填空设置」中选择一个空，再设置该空的答案与评价。</p>
+          )}
+          <ChoiceBlankSetup section="answers" feedback={personalFeedback} report={classReport} onAppendEvaluationImages={onAppendEvaluationImages} node={node} onDataChange={onDataChange} fullPoints={shownPoints.full} pointsUnit={pointsUnit} rewardStyle={rewardStyle} selectedBlankId={selectedBlankId} />
+        </div>}
+
+        {isBlankType && <FillCombinationsEditor node={node} onDataChange={onDataChange} />}
+
       {isBlankType && (fillTotals.auto > 0 || !explicitFillScoring && gradedOn) && !scoredExpression && (
-        <section className="worksheet-editor-question-section is-grading">
+        <section className="worksheet-editor-question-section is-grading worksheet-evaluation-card">
           <div className={structuredQuestionForm ? 'worksheet-editor-sheet-section-head' : 'worksheet-editor-section-head'}>
             <div>
               <h3><EditorIcon kind="grading" />整题计分</h3>
@@ -719,7 +732,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
       )}
 
       {answerReady && (
-        <section className={`worksheet-editor-question-section is-grading${structuredQuestionForm && (isChoiceQuestion(node) || node.type === 'true-false') && !isMultipleChoice(node) ? ' is-compact-scoring' : ''}`}>
+        <section className="worksheet-editor-question-section is-grading worksheet-evaluation-card">
           <div className={structuredQuestionForm ? 'worksheet-editor-sheet-section-head' : 'worksheet-editor-section-head'}>
             <h3><EditorIcon kind="grading" />计分设置</h3>
           </div>
@@ -747,28 +760,30 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
       )}
 
         {showEvaluation && <div className="worksheet-editor-block worksheet-editor-analysis-settings">
-          {!structuredQuestionForm && (
-            <h3 className="drawing-zone-heading"><EditorIcon kind="grading" />{canvasType ? '任务用途' : '作答评价'}</h3>
-          )}
-          {(!canvasType || (!composite && isExpression)) && <EvaluationSettings singleSwitch={!canvasType} heading={structuredQuestionForm ? <h3><EditorIcon kind="grading" />作答评价</h3> : undefined} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} onTriggerChange={onDataChange} onNotice={onNotice} submitLimitDefault={worksheetAllowResubmit ? 5 : 1} onChange={(patch, trigger) => {
+          <EvaluationSettings key={node.id} singleSwitch drawing={node.type === 'drawing'} feedback={personalFeedback} report={classReport} allowAi={!deskReview && (node.type === 'short-answer' || node.type === 'drawing' || node.type === 'open-ended')} rewardStyle={rewardStyle} onImagesUploaded={urls=>onAppendEvaluationImages?.(urls)} unit={pointsUnit} scoreLimit={100} template={node.type === 'drawing' && readDrawingTool(node) === 'flowchart' ? '判断框的分支应标注「是／否」；循环连线应正确；过程框应写清操作；开始和结束标记应完整。' : undefined} data={node.data} allowAnswer={isGradedQuestionType(node.type)} legacyMode={aiScoredFor(node) ? 'ai' : gradedOn && isGradedQuestionType(node.type) ? 'answer' : 'collect'} legacyScored={aiScoredFor(node) || gradedOn} reference={node.type === 'short-answer' || node.type === 'drawing' ? node.data.answers : undefined} maxScore={aiScoringMaxScore} onTriggerChange={onDataChange} onNotice={onNotice} onChange={(patch, trigger) => {
             onDataChange({ ...patch, ...trigger, aiScoringEnabled: patch.evaluationMode === 'ai' && patch.evaluationScored === true,
-              ...(!canvasType && patch.evaluationMode === 'collect' ? { studentAiReviewEnabled: false } : {}) });
-            if (canvasType) onAutoGradeChange(patch.evaluationMode === 'answer');
-          }}>
-            {isExpression && (
-            <OpinionCloudSettings node={node} onDataChange={onDataChange} />
-          )}
-          </EvaluationSettings>}
-          {canvasType && (composite || !isExpression) && <p>选中作答区设置评价标准。学生提交整题后，AI 会评价已设标准的作答区。在课堂看板可另行生成全班分析。</p>}
+              ...(patch.evaluationMode === 'collect' ? { studentAiReviewEnabled: false } : {}) });
+          }} />
         </div>}
+
+        {!showEvaluation && (!isBlankType || !slots.some(slot => slot.id === selectedBlankId)) && classReport}
+
       </div>
 
-      <div className="worksheet-editor-block worksheet-continuity-settings">
-        <div className="worksheet-editor-block-head">
-          <h4><EditorIcon kind="content" />跨任务参考</h4>
+      {(showCloud || showLimit || showContinuity) && <div className={settingsClass}>
+        <div className="worksheet-editor-detail-settings-head">
+          <h3><IconDotsCircleHorizontal className="worksheet-editor-heading-icon" size={16} aria-hidden="true" />其它设置</h3>
         </div>
-        <ContinuitySettings node={node} candidates={continuityCandidates} onDataChange={onDataChange} />
-      </div>
+        {showCloud && <div className="worksheet-evaluation-card worksheet-evaluation-card-cloud">
+          <OpinionCloudSettings node={node} blank={cloudBlank ? { slots, id: cloudBlank.id } : undefined} onDataChange={onDataChange} />
+        </div>}
+        {showLimit && <SubmitLimitSettings data={node.data} submitLimitDefault={worksheetAllowResubmit ? 5 : 1} onChange={onDataChange} />}
+        {showContinuity && (
+          <section className="worksheet-evaluation-card worksheet-continuity-settings">
+            <ContinuitySettings node={node} candidates={continuityCandidates} onDataChange={onDataChange} />
+          </section>
+        )}
+      </div>}
 
       {/*
         ⊘ ★ 2026-10-05（教师）：「这部分是不是多余了？」—— 是，已整块删除。
@@ -810,7 +825,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             <PromptText
               text={node.prompt}
               runs={promptRuns}
-              placeholder="尚未填写任务描述"
+              placeholder={guide ? `尚未填写任务描述。例：${guide.prompt(node)}` : "尚未填写任务描述"}
               table={node.data.table}
             />
           </div>

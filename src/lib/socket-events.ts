@@ -44,7 +44,7 @@ export interface ServerToClientEvents {
    * 空载荷会让客户端要么整份重拉、要么显示过期的一屏。
    */
   'worksheet-open-changed': (data: { worksheetId: string; questionIds: string[] }) => void;
-  'worksheet-analysis-updated': (data: { worksheetId: string; reviewProgress?: true; sectionProgressQuestionId?: string }) => void;
+  'worksheet-analysis-updated': (data: { worksheetId: string }) => void;
   'worksheet-analysis-batches': (data: { classroomId: string; worksheetId: string; questionId: string; batches: NonNullable<WorksheetAnalysisPayload['batchProgress']>; startedAt?: number }) => void;
   'allow-stop-changed': (data: { allow: boolean }) => void;
   // ★ 2026-09-25：只禁提问（与 `classroom-paused` 那个整节课暂停是两件事）。

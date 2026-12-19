@@ -11,13 +11,12 @@ import { fillSettingsFor } from '@/lib/worksheet-fill-modes';
 import { readPromptRuns } from '@/lib/worksheet-prompt-marks';
 import { isMultipleChoice } from '@/lib/worksheet-questions';
 import type { WorksheetAnalysisState } from './analysis-panel';
+import { ClassroomImagePreviewContext } from './answer-photo';
 import { AnswerViewBody } from './answer-view';
-import { AnswerPhoto, ClassroomImagePreviewContext } from './answer-photo';
-import { InkPreview } from './ink-preview';
-import { canvasRegionStats, type Bar, type QuestionDistribution, type QuestionStats, type StatsRow } from './worksheet-question-stats';
+import { type QuestionDistribution, type QuestionStats, type StatsRow } from './worksheet-question-stats';
 import { api, type PreparedOpinions } from '@/lib/api';
 import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
-import { opinionCloudCategoryErrors, readOpinionCloudEnabled, readOpinionCloudMode } from '@/lib/opinion-cloud';
+import { opinionCloudAnswer, opinionCloudBlank, isOpinionCloudQuestion, opinionCloudCategoryErrors, readOpinionCloudEnabled, readOpinionCloudMode } from '@/lib/opinion-cloud';
 import { RatingDistributionTable } from './rating-distribution';
 import { RatingTileResult } from './rating-tile-result';
 import { BlankDistribution, OrderDistribution } from './question-type-distributions';
@@ -27,7 +26,7 @@ import styles from './collection-results.module.css';
 import boardStyles from './question-stats-overlay.module.css';
 
 export function isCollectionQuestion(node: WorksheetQuestionNode): boolean {
-  if (node.type === 'image-canvas' || node.type === 'rating') return true;
+  if (node.type === 'rating') return true;
   if (node.type === 'fill-blank' || node.type === 'choice-blank') {
     const slots = fillSettingsFor(node, readPromptRuns(node.data.promptRuns, node.prompt));
     const answers = readAnswerSets(node.data.answers);
@@ -46,24 +45,8 @@ export function isCollectionQuestion(node: WorksheetQuestionNode): boolean {
 
 type View = 'distribution' | 'cloud';
 
-export function isExpressionQuestion(node: WorksheetQuestionNode): boolean {
-  return node.type === 'short-answer' || node.type === 'open-ended' || (node.type === 'rating' && ratingConfig(node.data).commentEnabled);
-}
-
-function Bars({ bars, total, unit }: { bars: Array<Bar & { steps?: string[] }>; total: number; unit: string }) {
-  return <ul className={styles.bars}>{bars.map(({ label, count, steps }, index) => {
-    const rate = total ? Math.round(count / total * 100) : 0;
-    return <li key={index}>
-      <span className={styles.barLabel}>{steps ? `排序组合 ${index + 1}` : label}</span>
-      <div className={styles.barValue}><span>{count} {unit}</span><strong>{rate}%</strong></div>
-      {steps && <ol className={styles.orderSteps}>
-        {steps.map((step, position) => <li key={position}>
-          <span aria-hidden="true">{position + 1}</span>{step}
-        </li>)}
-      </ol>}
-      <div className={styles.track} aria-hidden="true"><div style={{ width: `${rate}%` }} /></div>
-    </li>;
-  })}</ul>;
+export function supportsQuestionCloud(node: WorksheetQuestionNode): boolean {
+  return isOpinionCloudQuestion(node) && (node.type !== 'rating' || ratingConfig(node.data).commentEnabled);
 }
 
 export function CollectionResults({ classroomId, worksheetId, node, stats, rows, unit, rewardStyle, analysisState, renderMatrix, cloudOnly = false }: {
@@ -83,7 +66,10 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const cloudEnabled = readOpinionCloudEnabled(node);
   const hasClassAnalysis = Boolean(analysisState.payload?.narrative);
   const phrases = hasClassAnalysis ? analysisState.payload?.feedback?.wordCloud : undefined;
-  const reportRevision = hasClassAnalysis ? analysisState.payload?.analyzedAt ?? analysisState.payload?.narrative ?? null : null;
+  const cloudBlank = opinionCloudBlank(node);
+  const reportRevision = hasClassAnalysis
+    ? JSON.stringify([cloudBlank?.id, analysisState.payload?.analyzedAt ?? analysisState.payload?.narrative])
+    : null;
   const [cloudReport, setCloudReport] = useState(() => ({ revision: reportRevision, phrases }));
   if (cloudReport.revision !== reportRevision) {
     setCloudReport({ revision: reportRevision, phrases });
@@ -110,7 +96,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const categoryMode = cloudEnabled && readOpinionCloudMode(node) === 'categories';
   // 课前观点云优先：它一启用，分类结果不参与展示，等首选项读取完再决定显示什么。
   const categoryDisplay = categoryMode && !usingPrepared && !loadingPreference;
-  const cloudTitle = categoryDisplay ? '分类云' : '观点云';
+  const cloudTitle = (cloudBlank ? `第 ${cloudBlank.index + 1} 空 · ` : '') + (categoryDisplay ? '分类云' : '观点云');
   const opinionCloud = categoryDisplay ? analysisState.payload?.opinionCloud : undefined;
   const categoryGroups = opinionCloud?.groups;
   const categoryUnclassified = opinionCloud?.unclassified ?? [];
@@ -133,11 +119,9 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const sharedPhrases = allPhrases.slice(0, OPINION_CLOUD_LIMIT);
   const [opinionView, setOpinionView] = useState<'cloud' | 'list'>('cloud');
   const distribution = stats.distribution;
-  const canvas = node.type === 'image-canvas';
-  const regions = useMemo(() => canvasRegionStats(node, rows), [node, rows]);
   const views: View[] = [];
-  if (canvas || (!cloudOnly && distribution && !['text', 'ink'].includes(distribution.kind))) views.push('distribution');
-  if (cloudEnabled && isExpressionQuestion(node)) views.push('cloud');
+  if ((!cloudOnly && distribution && !['text', 'ink'].includes(distribution.kind))) views.push('distribution');
+  if (cloudEnabled && supportsQuestionCloud(node)) views.push('cloud');
   const unclassifiedSelection = '\u0000opinion-cloud-unclassified';
   const [selectedPhrase, setSelectedPhrase] = useState<string | null>(null);
   const phraseEvidence = !usingPrepared
@@ -155,7 +139,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const dialog = useRef<HTMLDialogElement>(null);
   const launchButton = useRef<HTMLButtonElement>(null);
   const view = selected && views.includes(selected) ? selected : views[0];
-  const answerNode = useMemo(() => ({
+  const answerNode = useMemo(() => opinionCloudBlank(node) ? { ...node, type: 'short-answer' as const, data: {} } : ({
     ...node,
     data: { ...node.data, correctKeys: [], answers: [], correctOrder: [], pairs: [], placement: {} },
   }), [node]);
@@ -210,33 +194,8 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
           {views.map(key => <button type="button" key={key} aria-pressed={view === key} onClick={() => setSelected(key)}
             className={`btn ${view === key ? 'btn-primary' : 'btn-secondary'}`}>{key === 'cloud' ? cloudTitle : '作答分布'}</button>)}
         </div>}
-        {view !== 'cloud' && !canvas && !submitted.length && <p>等待学生提交后即可查看结果。</p>}
-        {canvas && <div className={styles.canvasRegions}>
-          {regions.length === 0 && <p>这道图文题没有可统计的作答区。</p>}
-          {regions.map((region, index) => <section key={region.id} className={styles.canvasRegion}>
-            <header>
-              <span className={styles.canvasRegionNumber}>{index + 1}</span>
-              <div><h4>{region.title}</h4><small>{region.mode}</small></div>
-            </header>
-            <dl>
-              <div><dt>已作答</dt><dd>{region.answered} {unit}</dd></div>
-              <div><dt>已交但本区无作答</dt><dd>{region.missing} {unit}</dd></div>
-            </dl>
-            {region.distributions.map(({ title, bars, total }) => <div key={title} className={styles.canvasBreakdown}>
-              <h5>{title}<small>{total} {unit}</small></h5>
-              <Bars bars={bars} total={total} unit={unit} />
-            </div>)}
-            {region.samples.length > 0 && <div className={styles.canvasBreakdown}>
-              <h5>作答缩略图<small>{region.samples.length} 份</small></h5>
-              <div className={styles.canvasSamples}>
-                {region.samples.map((sample, i) => <div key={i}>
-                  {sample.kind === 'photo' ? <AnswerPhoto url={sample.url} /> : <InkPreview value={sample.ink} />}
-                </div>)}
-              </div>
-            </div>}
-          </section>)}
-        </div>}
-        {view === 'distribution' && !canvas && submitted.length > 0 && <>
+        {view !== 'cloud' && !submitted.length && <p>等待学生提交后即可查看结果。</p>}
+        {view === 'distribution' && submitted.length > 0 && <>
           {distribution?.kind === 'rating' && <div className={`${styles.distributionHeading} ${styles.ratingDistributionHeading}`}>
             <p>各维度按实际评价人数计算，未评价不计入平均值。</p>
           </div>}
@@ -336,7 +295,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
                       <header><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><h5>{rows.find(item => item?.participantId === row.participantId)?.participantName ?? '学生'}</h5></header>
                       <div className={styles.cloudAnswer}>{node.type === 'rating'
                         ? <RatingTileResult node={node} value={row.value} rewardStyle={rewardStyle} />
-                        : <AnswerViewBody node={answerNode} value={row.value} neutral />}</div>
+                        : <AnswerViewBody node={answerNode} value={opinionCloudAnswer(node, row.value)} neutral />}</div>
                     </article>)}
                   </div>
                   {examples.length < phraseEvidence.studentIds.length && <p>当前可查看 {examples.length} 份作答。</p>}

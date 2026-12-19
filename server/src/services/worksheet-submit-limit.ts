@@ -15,7 +15,19 @@ export function isValidSubmitLimit(value: unknown): value is number {
     && value >= SUBMIT_LIMIT_MIN && value <= SUBMIT_LIMIT_MAX;
 }
 
-export function submitLimitFor(node: { data?: Record<string, unknown> }, allowResubmit: boolean): number {
+type SubmissionNode = { type?: string; data?: Record<string, unknown> };
+
+export function isMultiBlank(node: SubmissionNode): boolean {
+  if (node.type !== 'fill-blank' && node.type !== 'choice-blank') return false;
+  const { fillBlankSettings, answers, blanks, promptRuns } = node.data ?? {};
+  return Boolean(fillBlankSettings && typeof fillBlankSettings === 'object' && Object.keys(fillBlankSettings).length > 1)
+    || (Array.isArray(answers) && answers.length > 1 && answers.every(Array.isArray))
+    || (Array.isArray(blanks) && blanks.length > 1)
+    || (Array.isArray(promptRuns) && new Set(promptRuns.map(run => run?.blank).filter(Boolean)).size > 1);
+}
+
+export function submitLimitFor(node: SubmissionNode, allowResubmit: boolean): number {
+  if (isMultiBlank(node)) return DEFAULT_SUBMIT_LIMIT;
   const raw = node.data?.submitLimit;
   if (typeof raw === 'number' && Number.isInteger(raw) && raw >= SUBMIT_LIMIT_MIN) {
     // 旧数据可能存着 6–20 次：运行时按新的上限截断，不能退回默认 1 次。

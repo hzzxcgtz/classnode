@@ -9,6 +9,16 @@ import { readAnalysisFeedback } from './analysis-feedback.js';
 export const AI_SCORE_MAX = 100;
 export const AI_SCORE_CRITERIA_MAX = 1200;
 export const AI_SCORE_ADVICE_MAX = 1200;
+const AI_SCORE_REASON_MAX = 2400;
+
+// 篇幅由提示词控制。异常超长回复在完整句末收尾，单句超限才标注省略。
+function boundedFeedback(text: string, limit: number) {
+  if (text.length <= limit) return text;
+  const head = text.slice(0, limit);
+  const end = Math.max(...['。', '！', '？', '!', '?'].map(mark => head.lastIndexOf(mark)));
+  if (end >= 0) return head.slice(0, end + 1);
+  return head.slice(0, -1).replace(/[\uD800-\uDBFF]$/, '') + '…';
+}
 export const AI_SCORE_BLOCK_START = '<classnode-scores>';
 export const AI_SCORE_BLOCK_END = '</classnode-scores>';
 
@@ -218,8 +228,8 @@ export function parseAiAnalysisResult(
       : typeof row.score === 'number' && Number.isFinite(row.score) && row.score >= 0 && row.score <= config.maxScore
         ? normalizeAiScore(row.score, config) : undefined;
     if (score === undefined) continue;
-    let reason = typeof row.reason === 'string' ? row.reason.trim().slice(0, 200) : '';
-    let advice = typeof row.advice === 'string' ? row.advice.trim().slice(0, AI_SCORE_ADVICE_MAX) : '';
+    let reason = typeof row.reason === 'string' ? boundedFeedback(row.reason.trim(), AI_SCORE_REASON_MAX) : '';
+    let advice = typeof row.advice === 'string' ? boundedFeedback(row.advice.trim(), AI_SCORE_ADVICE_MAX) : '';
     // 「一句评价 + 详细建议」缺一不可：缺的那一行**不算数**（学生那边不能只看到半张卡），
     // ★ 但只丢这一行 —— 其余照存（原来这里是整次作废，40 人的班上等于全丢）。
     if (!reason || !advice) continue;
@@ -233,7 +243,7 @@ export function parseAiAnalysisResult(
         const spec = config.parts.find(spec => spec.index === part.index);
         if (!spec || seen.has(spec.index) || (part.score !== null && (typeof part.score !== 'number' || !Number.isFinite(part.score) || part.score < 0 || part.score > spec.maxScore)) || typeof part.reason !== 'string' || !part.reason.trim() || typeof part.advice !== 'string' || !part.advice.trim()) break;
         seen.add(spec.index);
-        parts.push({index: spec.index, score: spec.maxScore === 0 || part.score === null ? null : normalizeAiScore(part.score as number, config), reason: part.reason.trim().slice(0,200), advice: part.advice.trim().slice(0,400)});
+        parts.push({index: spec.index, score: spec.maxScore === 0 || part.score === null ? null : normalizeAiScore(part.score as number, config), reason: boundedFeedback(part.reason.trim(), AI_SCORE_REASON_MAX), advice: boundedFeedback(part.advice.trim(), AI_SCORE_ADVICE_MAX)});
       }
       if (parts.length !== config.parts.length) continue;
       parts.sort((a,b)=>a.index-b.index);
@@ -283,9 +293,9 @@ export function readStoredAiScoring(
       studentId: row.studentId,
       // 旧数据里若已经存在半个奖杯，这里也按离散奖励归一化，避免再次显示出来。
       score: row.score === null ? null : normalizeAiScore(row.score as number, config),
-      reason: typeof row.reason === 'string' ? row.reason.slice(0, config.parts?.length ? 12000 : 200) : '',
+      reason: typeof row.reason === 'string' ? boundedFeedback(row.reason, config.parts?.length ? 12000 : AI_SCORE_REASON_MAX) : '',
       // 兼容升级前的已保存结果：旧数据没有 advice，仍可显示原来的一句评价。
-      advice: typeof row.advice === 'string' ? row.advice.slice(0, config.parts?.length ? 12000 : AI_SCORE_ADVICE_MAX) : '',
+      advice: typeof row.advice === 'string' ? boundedFeedback(row.advice, config.parts?.length ? 12000 : AI_SCORE_ADVICE_MAX) : '',
     });
   }
   /*
@@ -335,10 +345,10 @@ export function readStudentAiReferenceScore(
     maxScore: config.maxScore,
     unit: config.unit,
     comment: typeof (item as Record<string, unknown>).reason === 'string'
-      ? ((item as Record<string, unknown>).reason as string).trim().slice(0, config.parts?.length ? 12000 : 200)
+      ? boundedFeedback(((item as Record<string, unknown>).reason as string).trim(), config.parts?.length ? 12000 : AI_SCORE_REASON_MAX)
       : '',
     advice: readAnalysisFeedback(raw, [studentId])?.students.find(row => row.studentId === studentId)?.advice || (typeof (item as Record<string, unknown>).advice === 'string'
-      ? ((item as Record<string, unknown>).advice as string).trim().slice(0, config.parts?.length ? 12000 : AI_SCORE_ADVICE_MAX)
+      ? boundedFeedback(((item as Record<string, unknown>).advice as string).trim(), config.parts?.length ? 12000 : AI_SCORE_ADVICE_MAX)
       : ''),
   };
 }

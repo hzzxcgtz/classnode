@@ -101,8 +101,8 @@ test('🔴 需要配置的题型，空 data 都必须被拒绝（漏写分支 = 
   // 所以它**不在**豁免表里。旧开放题加入清单后同时加入豁免表，非豁免题型仍为 5 个。
   // 动 `QUESTION_TYPES` / `EXEMPT` 之前先看这里：数字对不上就是在提醒你
   // 「有一个题型的空 data 现在没人管了」。
-  // 图文题需要底图和作答区；评价题需要合法星级和评价维度。
-  assert.equal(checked.length, 7, `实际只跑到 ${checked.length} 个题型`);
+  // 评价题需要合法星级和评价维度。
+  assert.equal(checked.length, 6, `实际只跑到 ${checked.length} 个题型`);
 });
 
 test('旧开放题允许空 data，但仍校验题干', () => {
@@ -444,4 +444,13 @@ test('🔴 两个域：`full` 是 1..99、`half` 是 0..99（合并任何一边�
   assert.equal(isRejectedFullPointValue('两朵'), false);
   assert.equal(isRejectedFullPointValue(undefined), false);
   assert.equal(isRejectedFullPointValue(POINTS_MAX + 1), false);
+});
+
+test('多空题不沿用单空次数或整单重交开关', () => {
+  for (const type of ['fill-blank', 'choice-blank']) {
+    const data = { submitLimit: 4, fillBlankSettings: { a: {} } };
+    assert.equal(submitLimitFor({ type, data }, true), 4);
+    assert.equal(submitLimitFor({ type, data: { ...data, fillBlankSettings: { a: {}, b: {} } } }, true), 1);
+    assert.equal(submitLimitFor({ type, data: { answers: [[], []] } }, true), 1);
+  }
 });

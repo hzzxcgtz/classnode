@@ -1,4 +1,5 @@
 'use client';
+import { useEditorGuidance } from './guidance/context';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 
 import { useEffect, useId, useRef } from 'react';
@@ -37,7 +38,6 @@ export function TaskCard({
   focusTitle = false,
   onTitleFocused,
   layoutEditor,
-  children,
 }: {
   index: number;
   node: WorksheetQuestionNode;
@@ -55,12 +55,8 @@ export function TaskCard({
   /** 焦点已经落到标题上（**一次性请求**用完就销账，免得下次渲染又抢一次焦点）。 */
   onTitleFocused?: () => void;
   layoutEditor?: ReactNode;
-  /** 这个任务里的小题目卡（由页面渲染 —— 它要传一堆各自的回调）。 */
-  children: ReactNode;
 }) {
-  // ⚠️ `Array.isArray` 守卫：节点的 `children` 是外部输入（手改过的库行 / 旧草稿）。
-  // 直接读 `.length` 会在一个坏形状上抛 TypeError ⇒ **整页白屏**（本仓没有 error.tsx）。
-  // ⚠️ 变量名用 `kids` 而不是 `children` —— `children` 是本组件的 prop（下面那堆卡片）。
+  const guide = useEditorGuidance();
   const kids = Array.isArray(node.children) ? node.children : [];
   const hasChildren = kids.length > 0;
   const themeHidden = node.data.showTitle === false;
@@ -116,7 +112,7 @@ export function TaskCard({
           disabled={themeHidden}
           value={node.prompt}
           onChange={event => onTitleChange(event.target.value)}
-          placeholder="主题标题（可以留空）"
+          placeholder={guide ? `例如：${guide.topic}（可留空）` : "主题标题（可以留空）"}
           aria-label={`主题 ${index + 1} 的标题`}
         />
         <div className="worksheet-editor-theme-actions">
@@ -154,11 +150,11 @@ export function TaskCard({
         <textarea
           id={descriptionId}
           className="worksheet-editor-task-desc"
-          rows={2}
+          rows={3}
           disabled={themeHidden}
           value={typeof node.data.description === 'string' ? node.data.description : ''}
           onChange={event => onDescriptionChange(event.target.value)}
-          placeholder="向学生介绍本主题的学习内容或要求。"
+          placeholder={guide ? `例如：一起学习《${guide.topic}》，${guide.steps.join("，")}。${guide.goal}` : "向学生介绍本主题的学习内容或要求。"}
         />
       </div>
       </div>
@@ -170,11 +166,7 @@ export function TaskCard({
           保存不该撞 400）。所以这里给一句**看得见**的说明，而不是让容器空着 ——
           空容器在屏幕上与「渲染坏了」长得一样。
         */}
-        {hasChildren ? (
-          <div className="worksheet-editor-task-questions">{children}</div>
-        ) : (
-          <p className="worksheet-editor-task-empty">这个主题还没有任务</p>
-        )}
+        {!hasChildren && <p className="worksheet-editor-task-empty">这个主题还没有任务</p>}
         <button type="button" className="worksheet-editor-task-add" onClick={onAddQuestion}>
           ＋ 添加任务
         </button>

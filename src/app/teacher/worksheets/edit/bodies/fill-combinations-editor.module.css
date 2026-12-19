@@ -1,14 +1,13 @@
 .panel { border:1px solid #d4e0ed; border-radius:16px; background:#fff; color:#304b66; overflow:hidden; }
-.header { padding:22px 24px; display:flex; align-items:center; justify-content:space-between; gap:20px; background:#f6f9fc; }
-.header h4 { margin:0; font-size:1.05rem; font-weight:700; display:flex; align-items:center; gap:12px; }
+.header { padding:14px 16px; flex-wrap:wrap; display:flex; align-items:center; justify-content:space-between; gap:8px 12px; background:white; }
 .header h4 span { border-radius:20px; background:#e6eef6; padding:3px 10px; font-size:.78rem; }
-.header p { margin:8px 0 0; font-size:.85rem; color:#71859a; line-height:1.6; }
+.header p { margin:4px 0 0; font-size:.75rem; color:var(--worksheet-muted); line-height:1.6; }
 .panel button { cursor:pointer; border:1px solid #cddbeb; border-radius:9px; padding:9px 13px; background:white; font-size:.85rem; color:#3c5e81; font-weight:600; white-space:nowrap; }
 .panel button:hover { background:#edf4fa; }
 .panel button:disabled { opacity:.45; cursor:default; }
 .panel button:focus,.answer:focus,.scroll:focus { outline:2px solid #739cc1; outline-offset:2px; }
 .panel button.primary { background:#3b628d; color:white; border-color:#3b628d; }
-.toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:16px 24px; }
+.toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 16px; }
 .toolbar small { margin-left:auto; color:#7b8da0; font-size:.78rem; }
 .scroll { overflow:auto; max-height:600px; border-top:1px solid #e0e8f0; }
 .table { border-collapse:separate; border-spacing:0; width:100%; text-align:left; table-layout:fixed; }
@@ -29,7 +28,7 @@
 
 .choiceCell { display:grid; gap:8px; }
 .choiceRow { display:flex; align-items:center; gap:6px; }
-.panel .table select.answer { width:100%; min-width:0; height:44px; min-height:44px; padding:8px 30px 8px 12px; border:1px solid #d3dfeb; border-radius:8px; background-color:white; color:#273c52; font-size:.9rem; font-weight:400; }
+.panel .table select.answer { width:100%; min-width:0; height:44px; min-height:44px; padding:8px 30px 8px 12px; border:1px solid var(--worksheet-line); border-radius:var(--worksheet-editor-control-radius); background-color:var(--worksheet-surface); color:var(--worksheet-ink); font-size:.9rem; font-weight:400; }
 .panel .table select.answer:disabled { color:#8a9bad; background-color:#f6f9fc; }
 .panel button.addAlternative { justify-self:start; border:0; background:transparent; padding:2px 0; color:#6f8499; font-size:.75rem; font-weight:400; }
 
@@ -67,3 +66,4 @@
   .panel .table select.markedAnswer { appearance: auto; color: CanvasText; }
   .choiceDisplay { display: none; }
 }
+.panel .table select.answer:focus { background-color: #fff; border-color: var(--worksheet-focus); outline: 1px solid var(--worksheet-focus); }

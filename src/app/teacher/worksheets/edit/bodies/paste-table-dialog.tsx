@@ -1,5 +1,6 @@
 'use client';
 
+import { useEditorGuidance } from '../guidance/context';
 import { useEffect, useRef, type RefObject } from 'react';
 
 /** 自带焦点范围的粘贴窗，不读取剪贴板，粘贴由用户主动完成。 */
@@ -12,6 +13,7 @@ export function PasteTableDialog({ value, error, busy, returnFocusRef, onChange,
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const guide = useEditorGuidance();
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -32,7 +34,7 @@ export function PasteTableDialog({ value, error, busy, returnFocusRef, onChange,
     }}>
       <h3 id="paste-table-title">粘贴表格</h3>
       <p id="paste-table-help">从 Excel 或 Word 复制表格，再粘贴到下方。</p>
-      <textarea ref={inputRef} className="input" rows={7} aria-label="粘贴表格内容" placeholder="在这里粘贴表格" value={value} onChange={event => onChange(event.target.value)} />
+      <textarea ref={inputRef} className="input" rows={7} aria-label="粘贴表格内容" placeholder={guide?.tablePaste ?? "在这里粘贴表格"} value={value} onChange={event => onChange(event.target.value)} />
       {error && <p role="alert">{error}</p>}
       <div className="worksheet-editor-paste-table-actions"><button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>取消</button><button type="button" className="btn btn-primary" disabled={busy || !value.trim()} onClick={onConfirm}>使用这张表格</button></div>
     </div>

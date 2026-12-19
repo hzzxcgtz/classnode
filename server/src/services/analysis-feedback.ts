@@ -1,6 +1,7 @@
 import { STUDENT_FEEDBACK_STYLE } from './analysis-teaching-policy.js';
 import { extractAnalysisProtocol, analysisProtocolJson } from './analysis-protocol.js';
 import {
+  isOpinionCloudQuestion,
   parseOpinionCloudGroups,
   readOpinionCloudGroups,
   type OpinionCloudCategory,
@@ -26,7 +27,7 @@ const MAX_CLOUD_OPINIONS = 500; // Defensive protocol bound, independent of the 
 
 export function wordCloudRequirementsOf(node: { type: string; data: Record<string, unknown> }): string {
   const value = node.data.wordCloudRequirements;
-  return (node.type === 'short-answer' || node.type === 'open-ended' || node.type === 'rating') && typeof value === 'string'
+  return isOpinionCloudQuestion(node) && typeof value === 'string'
     ? value.trim().slice(0, 1200)
     : '';
 }

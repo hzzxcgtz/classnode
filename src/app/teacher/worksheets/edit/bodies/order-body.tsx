@@ -1,5 +1,6 @@
 'use client';
 
+import { fieldExample, useEditorGuidance } from '../guidance/context';
 import { IconArrowsShuffle } from '@tabler/icons-react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 // ★ 2026-09-30：正确顺序 / 「学生看到的顺序」里是教师的条目原文（可能含公式）。
@@ -168,6 +169,7 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
   onDataChange: (patch: Record<string, unknown>) => void;
   showAnswer?: boolean;
 }) {
+  const guide = useEditorGuidance();
   const order = readOrder(node);
   const { items, correctOrder } = order;
   /** 三个键一起写（`items` 陪着 `correctOrder`）—— 见内核里那一节的纪律 1。 */
@@ -196,7 +198,7 @@ export function OrderBody({ node, onDataChange, showAnswer = true }: {
                 <input
                   className="input worksheet-editor-option-input"
                   value={entry.text}
-                  placeholder={`条目 ${index + 1}`}
+                  placeholder={fieldExample(`条目 ${index + 1}`, guide?.steps[index])}
                   onChange={event => commit({ items: renameEntryAt(items, index, event.target.value), correctOrder })}
                 />
                 <button

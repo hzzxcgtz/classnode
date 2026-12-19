@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { applyAudioTranscripts, audioUrlsInEntries } from '../services/analysis-transcripts.js';
 import { buildAnalysisPayload, DEFAULT_ANALYSIS_KNOBS, entriesFromAggregate, entriesToAggregate, selectAnalyzeEntries, type AnalyzeEntry, type Participant } from '../services/analysis-payload.js';
 import { buildAnalysisMessage } from '../services/analysis-agent.js';
@@ -52,53 +49,34 @@ test('逐空录音的转写替换占位文字，只把未转写的空保留为�
   assert.deepEqual(unhit[0].fillAudios, entry.fillAudios);
 });
 
-test('图文题的作答区里藏着录音时，也能为它转写并交给分区分析', () => {
+test('填空题的作答里含有录音时，也能为它转写并交给分区分析', () => {
   const entries: AnalyzeEntry[] = [{
-    studentId: 'p1', kind: 'text', text: '已提交 1 个作答区', transcribedAudio: false,
-    sectionValue: { format: 'image-canvas/v1', answers: { recording: { format: 'audio/v1', url: audioUrl, durationMs: 1000 } } },
+    studentId: 'p1', kind: 'text', text: '已提交 1 个空', transcribedAudio: false,
+    sectionValue: { format: 'fill-multi/v1', texts: ['', ''], audios: { recording: { format: 'audio/v1', url: audioUrl, durationMs: 1000 } } },
   }];
   assert.deepEqual(audioUrlsInEntries(entries), [audioUrl]);
 });
 
 test('分区分析里的录音同样用转写文字，不再附带原音', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cn-transcript-section-'));
-  const previous = process.env.CLASSNODE_DATA_DIR;
-  process.env.CLASSNODE_DATA_DIR = dir;
-  const backgroundUrl = '/uploads/chat/chat-33333333-3333-4333-8333-333333333333.png';
-  fs.mkdirSync(path.join(dir, 'uploads/chat'), { recursive: true });
-  fs.writeFileSync(path.join(dir, backgroundUrl.slice(1)), 'background');
-  const node = {
-    id: 'q', type: 'image-canvas', prompt: '看图说话', inputMode: 'audio', children: [],
-    data: { imageCanvas: { url: backgroundUrl, width: 100, height: 100, widgets: [{
-      id: 'recording', kind: 'answer', x: 12, y: 74, width: 76, height: 16, label: '观察录音',
-      detail: '', borderColor: 'transparent', backgroundColor: '#fff9de', mode: 'audio',
-      canvasEvaluation: { mode: 'ai', criteria: '说清观察依据' },
-    }] } },
-  } as unknown as QuestionNode;
-  const participants: Participant[] = [{ participantId: 'p1', name: '张伟', labelNo: '7' }];
-  const value = { format: 'image-canvas/v1', answers: { recording: { format: 'audio/v1', url: audioUrl, durationMs: 1200 } } };
+  const node: QuestionNode = { id: 'q', type: 'fill-blank', prompt: '看图说话', inputMode: 'keyboard', children: [],
+    data: { answers: [[], []], fillBlankSettings: { recording: { mode: 'audio' }, note: { mode: 'text' } } } };
+  const value = { format: 'fill-multi/v1', texts: ['', ''], audios: { recording: { format: 'audio/v1', url: audioUrl, durationMs: 1200 } } };
   const entries = selectAnalyzeEntries([{ participantId: 'p1', questionId: 'q', status: 'submitted', value }], participants, 'q', node);
   let called = 0;
-  try {
-    const result = await analyzeAnswerSections({
-      node, sections: analysisSections(node), entries, labels: new Map([['p1', '张伟#7']]),
-      context: '', prompt: node.prompt, knobs: DEFAULT_ANALYSIS_KNOBS,
-      transcriptByUrl: new Map([[audioUrl, '我在录音里说水变黑了。']]),
-      send: async (message, images, audio) => {
-        called++;
-        assert.deepEqual(audio, []);
-        assert.equal(images.length, 1, '只有教师底图');
-        assert.match(message, /我在录音里说水变黑了/);
-        assert.match(message, /同音字/);
-        assert.doesNotMatch(message, /录音附件按顺序对应|随附 1 段学生作答音频/);
-        return { success: true, content: '录音区的观察。' };
-      },
-    });
-    assert.equal(called, 1);
-    assert.equal(result.reports[0].findings, '录音区的观察。');
-  } finally {
-    if (previous === undefined) delete process.env.CLASSNODE_DATA_DIR;
-    else process.env.CLASSNODE_DATA_DIR = previous;
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const result = await analyzeAnswerSections({
+    node, sections: analysisSections(node), entries, labels: new Map([['p1', '张伟#7']]),
+    context: '', prompt: node.prompt, knobs: DEFAULT_ANALYSIS_KNOBS,
+    transcriptByUrl: new Map([[audioUrl, '我在录音里说水变黑了。']]),
+    send: async (message, images, audio) => {
+      called++;
+      assert.deepEqual(audio, []);
+      assert.equal(images.length, 0);
+      assert.match(message, /我在录音里说水变黑了/);
+      assert.match(message, /同音字/);
+      assert.doesNotMatch(message, /录音附件按顺序对应|随附 1 段学生作答音频/);
+      return { success: true, content: '录音区的观察。' };
+    },
+  });
+  assert.equal(called, 1);
+  assert.equal(result.reports[0].findings, '录音区的观察。');
 });

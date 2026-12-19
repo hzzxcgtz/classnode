@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { WORKSHEET_GRADES, WORKSHEET_SUBJECTS, normalizeWorksheetCurriculum, worksheetCurriculumContext, worksheetCurriculumError, worksheetTemplateRecommendation } from './worksheet-curriculum.ts';
+import { WORKSHEET_GRADES, WORKSHEET_SUBJECTS, subjectsForGrade, normalizeWorksheetCurriculum, worksheetCurriculumContext, worksheetCurriculumError, worksheetTemplateRecommendation } from './worksheet-curriculum.ts';
 import { DEFAULT_SETTINGS, buildPayload, createEmptyContent, normalizeLoadedSettings, parseDraft } from '../app/teacher/worksheets/edit/worksheet-editor-core.ts';
 
 test('年级与学科前后端使用相同选项和规则，未知值不猜测、不默认选中', () => {
@@ -34,4 +34,19 @@ test('适用年级与学科经过编辑、保存载荷、草稿恢复后保持�
   const old = normalizeLoadedSettings(DEFAULT_SETTINGS);
   assert.equal(old.gradeLevel, undefined);
   assert.equal(old.subject, undefined);
+});
+
+test('年级筛选与保存校验一致，原分科学习单转换为综合科目', () => {
+  assert.equal(WORKSHEET_SUBJECTS.length, 13);
+  for (let gradeLevel = 1; gradeLevel <= 9; gradeLevel++) {
+    const list = subjectsForGrade(gradeLevel);
+    assert.equal(list.includes('历史与社会'), gradeLevel >= 7);
+    assert.equal(list.includes('信息科技'), gradeLevel >= 3);
+    for (const subject of WORKSHEET_SUBJECTS) {
+      assert.equal(worksheetCurriculumError({ gradeLevel, subject }) === null, list.includes(subject));
+    }
+  }
+  assert.equal(normalizeLoadedSettings({subject: '化学'}).subject, '科学');
+  assert.equal(normalizeLoadedSettings({subject: '历史'}).subject, '历史与社会');
+  assert.equal(normalizeLoadedSettings({subject: '综合实践'}).subject, '综合实践活动');
 });

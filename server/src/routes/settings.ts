@@ -1,3 +1,7 @@
+import { reportTemplateError } from '../services/class-report.js';
+import { randomUUID } from 'node:crypto';
+import { customSnapshot, customError, type SavedFeedback } from '../services/worksheet-feedback.js';
+import { WORKSHEET_SUBJECTS } from '../services/worksheet-curriculum.js';
 import { Router } from 'express';
 import { preparedOpinionPrefix } from '../services/prepared-opinion-cloud.js';
 import type { PrismaClient, Prisma } from '@prisma/client';
@@ -199,10 +203,61 @@ router.put('/desktop-network', async (req, res) => {
 
 router.use(requireTeacher);
 
+const templatePrefix = 'worksheet-feedback:';
+const reportPrefix = 'worksheet-class-report:';
+registerTemplates('/feedback/templates', templatePrefix, customError);
+registerTemplates('/class-report/templates', reportPrefix, reportTemplateError);
+
+function registerTemplates(path: string, templatePrefix: string, validate: typeof customError) {
+  router.get(path, async (req, res) => {
+    const prisma: PrismaClient = req.app.get('prisma');
+    try {
+      const rows = await prisma.setting.findMany({ where: { key: { startsWith: templatePrefix } } });
+      res.json(rows.map(row => JSON.parse(row.value)));
+    } catch {
+      res.status(500).json({ error: '读取反馈模板失败' });
+    }
+  });
+
+  router.route(path).post(saveTemplate);
+  router.route(path + '/:id').put(saveTemplate).delete(async (req, res) => {
+    const prisma: PrismaClient = req.app.get('prisma');
+    try {
+      await prisma.setting.deleteMany({ where: { key: templatePrefix + req.params.id } });
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: '删除反馈模板失败' });
+    }
+  });
+
+  async function saveTemplate(req: import('express').Request, res: import('express').Response) {
+    const prisma: PrismaClient = req.app.get('prisma');
+    const error = validate(req.body);
+    if (error || (req.body.subject && !WORKSHEET_SUBJECTS.includes(req.body.subject))) {
+      return res.status(400).json({ error: error || '请选择有效的学科' });
+    }
+    const id = String(req.params.id || randomUUID());
+    const template: SavedFeedback = { ...customSnapshot(req.body), id, favorite: req.body.favorite === true };
+    const key = templatePrefix + id;
+    const value = JSON.stringify(template);
+    try {
+      if (req.params.id) {
+        const result = await prisma.setting.updateMany({ where: { key }, data: { value } });
+        if (!result.count) return res.status(404).json({ error: '模板已删除，请另存为新模板' });
+      } else {
+        await prisma.setting.create({ data: { key, value } });
+      }
+      res.json(template);
+    } catch {
+      res.status(500).json({ error: '保存反馈模板失败' });
+    }
+  }
+}
+
 router.get('/', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
-    const settings = await prisma.setting.findMany({ where: { key: { notIn: ['admin_password', 'lan-access'], not: { startsWith: preparedOpinionPrefix } } } });
+    const settings = await prisma.setting.findMany({ where: { NOT: [templatePrefix, reportPrefix].map(startsWith => ({ key: { startsWith } })), key: { notIn: ['admin_password', 'lan-access'], not: { startsWith: preparedOpinionPrefix } } } });
     const result: Record<string, string> = {};
     settings.forEach((s: Prisma.SettingGetPayload<object>) => { result[s.key] = s.value; });
     res.json(result);
@@ -215,7 +270,7 @@ router.put('/:key', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
     const { key } = req.params;
-    if (key.startsWith(preparedOpinionPrefix)) return res.sendStatus(404);
+    if (key.startsWith(preparedOpinionPrefix) || key.startsWith(templatePrefix) || key.startsWith(reportPrefix)) return res.sendStatus(404);
     if (key === 'admin_password') return res.status(400).json({ error: '请使用修改密码接口' });
     if (key === 'lan-access') return res.status(400).json({ error: '局域网访问已改为始终开放' });
     if (key === externalDeviceOriginsKey) return res.status(400).json({ error: '请在课堂连接设置中修改外链设备权限信任名单' });

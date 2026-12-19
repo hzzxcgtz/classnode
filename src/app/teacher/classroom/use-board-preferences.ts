@@ -5,14 +5,14 @@ import type { ModuleId } from '@/lib/classroom-modules';
 
 type BoardMode = 'follow' | 'assign';
 interface BoardPreferences { mode: BoardMode; module: ModuleId }
-const defaults: BoardPreferences = { mode: 'follow', module: 'companion' };
+const defaults: BoardPreferences = { mode: 'assign', module: 'worksheet' };
 
 export function parseBoardPreferences(raw: string | null): BoardPreferences {
   try {
     const value = JSON.parse(raw ?? 'null');
     return {
-      mode: value?.mode === 'assign' ? 'assign' : 'follow',
-      module: ['worksheet', 'explore', 'companion'].includes(value?.module) ? value.module : 'companion',
+      mode: value?.mode === 'follow' ? 'follow' : defaults.mode,
+      module: ['worksheet', 'explore', 'companion'].includes(value?.module) ? value.module : defaults.module,
     };
   } catch { return { ...defaults }; }
 }

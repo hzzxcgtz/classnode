@@ -1,5 +1,6 @@
 'use client';
 
+import { fieldExample, useEditorGuidance } from '../guidance/context';
 import { useState, type ClipboardEvent as ReactClipboardEvent, type ReactNode } from 'react';
 import {useImageUpload, ImageDropOverlay} from '../use-image-upload';
 import { ImageLightbox } from '../image-lightbox';
@@ -43,6 +44,7 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
   /** 关掉「允许自动评分」时为 `false` ⇒ **只隐藏「正确答案」那几个圆点/勾选框**，选项列表照常。 */
   showAnswer?: boolean;
 }) {
+  const guide = useEditorGuidance();
   const options = readOptions(node);
   const correctKeys = readCorrectKeys(node);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
@@ -152,7 +154,7 @@ export function ChoiceOptionsEditor({ node, multiple, onDataChange, showAnswer =
               <input
                 className="input worksheet-editor-option-input"
                 value={option.text}
-                placeholder={`选项 ${option.key}`}
+                placeholder={fieldExample(`选项 ${option.key}`, (multiple ? guide?.mixed : guide?.options)?.[optionIndex])}
                 // 粘贴去格式（`onPaste` 接管 + `onBlur` 再收一次）。⚠️ 打字那条路 `onChange` 没动。
                 onPaste={event => pasteOptionText(optionIndex, event)}
                 onBlur={event => flushOptionText(optionIndex, event.target.value)}

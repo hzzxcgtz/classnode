@@ -73,7 +73,7 @@ export {
 export type QuestionType =
   | 'single-choice' | 'true-false' | 'multi-choice' | 'fill-blank' | 'short-answer'
   | 'order' | 'match' | 'categorize'
-  | 'drawing' | 'open-ended' | 'image-canvas' | 'rating'
+  | 'drawing' | 'open-ended' | 'rating'
   // ★ 2026-09-26（教师）：「选择填空」—— 题干与填空题同一条（题干里的空），
   // 多出一排待选词，学生**拖**它们进空。⚠️ 它与服务端 `QUESTION_TYPES` 的成员
   // **必须逐字相同**（这个联合是那份清单在前端的投影，不是第二份权威）。
@@ -121,7 +121,6 @@ export const QUESTION_TYPE_OPTIONS: Array<{
   { value: 'categorize', label: '归类题', nickname: '分类达人', hint: '学生将条目拖入不同类别，可按设定的归类自动评分。', graded: true },
   { value: 'short-answer', label: '表达题', nickname: '自由表达', hint: '支持文字、手写、照片和语音作答，可开启 AI 评分。', graded: false },
   { value: 'rating', label: '评价题', nickname: '评价反馈', hint: '学生按设定的维度逐项评星，可要求填写文字感想。', graded: false },
-  { value: 'image-canvas', label: '图文题', nickname: '图文题', hint: '在底图上设置多个作答区，各区可用不同方式作答。', graded: false },
   { value: 'open-ended', label: '表达题', nickname: '自由表达', hint: '不设标准答案、不评分，支持文字、手写、照片或语音作答，仅进行 AI 作答分析', graded: false },
   // ★ M4b：`drawing` 这个题型名是**本计划的裁定**（规格没有给）—— 见 `QuestionType` 的注释。
   // `graded: false` **是有意的决定，不是补测试**：手写 / 绘图不参与自动判分（规格 §12 裁定 3）。

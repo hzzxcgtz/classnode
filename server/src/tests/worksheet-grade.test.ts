@@ -201,13 +201,6 @@ interface AnswerShapeSample {
 
 const ANSWER_KEY_AUDIT: Record<QuestionType, AnswerShapeSample[]> = {
   rating: [{ label: '评价配置原样下发', data: { rating: { maxStars: 3, dimensions: [{ id: 'overall', text: '整体评价' }] } }, answerKeys: [], safeKeys: ['rating'], afterStrip: { rating: { maxStars: 3, dimensions: [{ id: 'overall', text: '整体评价' }] } } }],
-  'image-canvas': [{
-    label: '图文题作答区保留位置并剥离评价标准',
-    data: { imageCanvas: { widgets: [{ id: 'a', canvasEvaluation: { mode: 'ai', criteria: '口头解释依据' }, matchConfig: { id: 'word-1', text: '珊瑚' } }] } },
-    answerKeys: ['canvasEvaluation', 'matchConfig'], safeKeys: ['imageCanvas'],
-    // 学生端使用投影后的开关；缺少有效作答区时为 false，评价标准仍须剥离。
-    afterStrip: { imageCanvas: { widgets: [{ id: 'a' }] }, studentAiReviewEnabled: false },
-  }],
   'open-ended': [{ label: '开放题（无答案键）', data: {}, answerKeys: [], safeKeys: [], afterStrip: {} }],
   // ★ 2026-09-25：**空数组 = 这一格的答案**，不是漏填 ——
   //    这张表审计的是「题型 × 作答值的形状」，而**任务根本没有作答值**

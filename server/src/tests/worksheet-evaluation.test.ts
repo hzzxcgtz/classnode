@@ -103,7 +103,7 @@ test('真实HTTP提交：文字与图片共同传给AI，反馈成功计次数�
  const invalidCloud=await teacherSave({...node,data:{...node.data,wordCloudRequirements:'字'.repeat(1201)}});
  assert.equal(invalidCloud.status,400);
  assert.match(await invalidCloud.text(),/观点提炼要求须为 1200 字以内/);
- const withCloud={...node,data:{...node.data,wordCloudRequirements:'提炼 5～7 个关键词，关注观察变化'}};
+ const withCloud={...node,data:{...node.data,opinionCloudEnabled:true,wordCloudRequirements:'提炼 5～7 个关键词，关注观察变化'}};
  const savedCloud=await teacherSave(withCloud);
  assert.equal(savedCloud.status,200,await savedCloud.clone().text());
  assert.equal((await savedCloud.json()).content.nodes[0].data.wordCloudRequirements,withCloud.data.wordCloudRequirements);

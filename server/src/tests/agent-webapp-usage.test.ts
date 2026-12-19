@@ -661,3 +661,31 @@ test('★ 2026-10-08：usage 带上「指定它做分析」的学习单，且 us
   assert.deepEqual(body3.worksheets, [], '没有学习单指定它时，worksheets 应是空数组');
   assert.equal(body3.used, false, '什么都没有关联时 used 应为 false');
 });
+
+test('确认删除同时解除课堂、小组和学习单引用，保留其他智能体和学习单内容', async t => {
+  const db = await openTempDb();
+  cleanup(t, db);
+  const { prisma } = db;
+  const { agent } = await seed(prisma, 0);
+  const other = await prisma.agent.create({ data: { name: '保留', platform: 'coze', apiKey: 'y' } });
+  const room = await makeClassroom(prisma);
+  await prisma.classroomAgent.createMany({ data: [agent, other].map(a => ({ classroomId: room.id, agentId: a.id })) });
+  await makeGroupWithAgent(prisma, room.id, '一组', agent.id);
+  const content = { nodes: [] };
+  const primary = await prisma.worksheet.create({ data: { title: '主分析', content,
+    settings: { gradeLevel: 3, analysisAgentId: agent.id, additionalReviewAgentIds: [other.id] } } });
+  const secondary = await prisma.worksheet.create({ data: { title: '备用', content,
+    settings: { analysisAgentId: other.id, additionalReviewAgentIds: [agent.id] } } });
+  const server = await startServer(t, prisma);
+  const url = '/api/agents/' + agent.id;
+  assert.equal((await server.del(url)).status, 400);
+  assert.equal((await server.del(url + '?detach=true')).status, 200);
+  assert.equal(await prisma.agent.findUnique({ where: { id: agent.id } }), null);
+  assert.deepEqual((await prisma.classroomAgent.findMany()).map(row => row.agentId), [other.id]);
+  assert.equal(await prisma.classroomGroupMaterial.count({ where: { targetId: agent.id } }), 0);
+  const sheet = await prisma.worksheet.findUniqueOrThrow({ where: { id: primary.id } });
+  assert.deepEqual(sheet.content, content);
+  assert.deepEqual(sheet.settings, { gradeLevel: 3, analysisAgentId: null });
+  assert.deepEqual((await prisma.worksheet.findUniqueOrThrow({ where: { id: secondary.id } })).settings,
+    { analysisAgentId: other.id, additionalReviewAgentIds: [] });
+});

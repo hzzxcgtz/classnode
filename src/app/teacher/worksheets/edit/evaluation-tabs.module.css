@@ -1,0 +1,78 @@
+.frame { min-width: 0; container-type: inline-size; }
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding-inline: 12px;
+}
+.tab {
+  display: flex;
+  position: relative;
+  align-items: center;
+  margin-bottom: -1px;
+  color: #475569;
+  background: #e8edf4;
+  border: 1px solid #ccd7e4;
+  border-radius: 8px 8px 0 0;
+}
+.tab[data-active=true] {
+  background: white;
+  border-bottom-color: white;
+  color: #142337;
+}
+.tab[data-active=true]::before {
+  content: '';
+  position: absolute;
+  inset: -1px 8px auto;
+  height: 3px;
+  border-radius: 4px;
+  background: #485b72;
+  pointer-events: none;
+}
+.tab button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  min-height: 42px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: 650;
+  font-size: .92rem;
+  white-space: nowrap;
+  color: inherit;
+  cursor: pointer;
+}
+.tab button:not(:last-child) { padding-right: 10px; }
+.tab label { margin-right: 14px; }
+.tab button:hover { color: #315d91; }
+.tab button:focus-visible { outline: 2px solid #6087b5; outline-offset: -4px; }
+.panel {
+  border: 1px solid #ccd7e4;
+  border-radius: 8px;
+  background: white;
+  padding: 12px 16px 14px;
+}
+.panel[hidden] { display: none; }
+.frame .panel > :global(.worksheet-evaluation-card) {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.frame .panel > :global(.worksheet-evaluation-card) + :global(.worksheet-evaluation-card) {
+  border-top: 1px solid var(--worksheet-line, #dae4ef);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+@container (max-width: 370px) {
+  .tabs { padding-inline: 4px; gap: 4px; }
+  .tab button { padding-inline: 9px; gap: 4px; font-size: .82rem; }
+  .tab label { margin-right: 8px; }
+  .panel { padding: 10px; }
+}
+@container (max-width: 260px) {
+  .tab button svg { display: none; }
+}

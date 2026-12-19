@@ -1,0 +1,91 @@
+.library {
+  width: min(1100px, 96vw); max-width: none; max-height: 90dvh; margin: auto; padding: 0;
+  border: 1px solid #cfdeeb; border-radius: 16px; background: white; color: #213349;
+  font-size: 14px; line-height: 1.6; box-shadow: 0 20px 70px #12294630;
+}
+.library[open] { display: flex; flex-direction: column; }
+.library::backdrop { background: #172c4866; }
+.library :is(header,footer), .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.library :is(header,footer) { padding: 14px 22px; background: #f5f9fd; flex: none; }
+.library header { justify-content: space-between; border-bottom: 1px solid #dde7f1; }
+.library footer { border-top: 1px solid #dde7f1; }
+.library h2 { font-size: 17px; margin: 0; }
+.body p, .preview > p, .row > span, .library footer > span { color: #556e87; font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+.library [role=alert] { padding: 8px 20px; color: #973d24; background: #fff2ed; }
+.library mark { color: #924706; background: #fff0c9; border-radius: 5px; padding: 0 5px; }
+.library :is(button,input,select,textarea) {
+  border-radius: 8px; border: 1px solid #cedde9; background: #fff; color: #344e6a;
+  font: inherit; min-width: 0; padding: 5px 9px; box-sizing: border-box;
+}
+.library :is(input,textarea) { width: 100%; background: #f8fafc; resize: vertical; }
+.library :focus-visible { outline: 2px solid #5084b9; outline-offset: 1px; }
+.library button, .library [draggable] { display: inline-flex; gap: 6px; align-items: center; justify-content: center; cursor: pointer; min-height: 32px; }
+.library [draggable] { cursor: grab; }
+.library button:hover:not(:disabled), .library button[aria-pressed=true] { background: #eaf3fc; color: #31577e; border-color: #6f94b8; }
+.library button.primary { background: #385f8d; color: white; border-color: #385f8d; }
+.library button.primary:hover:not(:disabled) { background: #2a507b; color: white; }
+.library button:disabled { opacity: .45; cursor: default; }
+.right { margin-inline-start: auto; }
+.body, .preview { padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; border: 0; overflow: auto; }
+.body > *, .preview > * { flex: none; }
+.body article { padding: 14px; border: 1px solid #d8e4ef; border-radius: 12px; display: grid; gap: 10px; overflow-wrap: anywhere; }
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); min-height: 0; height: 72dvh; }
+.preview { background: #f8fafc; border-left: 1px solid #dee7f0; }
+@media(max-width: 940px) {
+  .split { display: block; overflow: auto; }
+  .body,.preview { padding: 12px; }
+  .library :is(header,footer) { padding: 10px; }
+}
+
+.library[data-editor=false] { width: min(900px,96vw); }
+.library header { justify-content: flex-start; gap: 12px; background: white; padding: 16px 22px; }
+.library h2 { font-weight: 700; }
+.symbol { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #e6effa; color: #365e90; }
+.context { font-size: 13px; color: #516d8d; padding-left: 12px; border-left: 1px solid #cedceb; }
+.library > .body { background: #f6f9fd; gap: 18px; }
+.tabs { display: flex; background: #e6eef7; border-radius: 10px; padding: 3px; }
+.tabs button, .library header button, .cards button:not(.primary) { border-color: transparent; background: transparent; }
+.tabs button[aria-pressed=true] { background: white; border-color: transparent; box-shadow: 0 1px 4px #19385620; font-weight: 600; }
+.current { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: #456487; font-size: 13px; overflow-wrap: anywhere; }
+.current button { margin-left: auto; background: transparent; color: #325f91; border: 0; }
+.cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(min(350px,100%),1fr)); }
+.body .cards article { background: white; padding: 16px; grid-template-rows: auto 1fr; gap: 14px; }
+.cards strong { font-size: 15px; }
+.cards .row:last-child { border-top: 1px solid #e7edf5; padding-top: 12px; gap: 2px; }
+.cards .row:last-child button:nth-child(3):hover { color: #a83934; background: #fff0ef; }
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.steps strong { display: flex; align-items: center; gap: 5px; font-size: 13px; }
+.steps svg { width: 24px; height: 24px; flex: none; }
+.library label { display: grid; gap: 6px; font-weight: 600; }
+.library :is(input,textarea,select) { font-weight: 400; font-size: 14px; padding: 7px 10px; }
+.library select { cursor: pointer; padding-right: 20px; min-height: 36px; }
+.body article:focus-within { border-color: #82a7cf; box-shadow: 0 0 0 2px #eaf3ff; }
+.split article { padding: 0 14px 14px; gap: 12px; }
+.split article > .row { background: #f3f7fc; margin: 0 -14px; border-radius: 11px 11px 0 0; padding: 8px 12px; gap: 5px; }
+.split article > .row button { padding: 5px; border: 0; background: transparent; }
+.split article label { font-size: 13px; color: #506884; }
+.titleRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.titleRow input { flex: 1; }
+.preview { background: #f5f8fc; }
+.preview > .row { color: #345b88; }
+.preview > .row strong { font-size: 15px; }
+@media(max-width:600px) {
+  .library header { padding: 10px; gap: 7px; }
+  .context { font-size: 12px; border: 0; padding: 0; }
+  .library h2 { font-size: 15px; }
+  .symbol { display: none; }
+  .library select { max-width: 100%; }
+  .library > .body > .row select { margin-left: 0; }
+  .library footer span { flex-basis: 100%; }
+  .cards .row:last-child button { padding-inline: 6px; }
+}
+.library .iconTrigger { border: 0; padding: 3px 5px; color: #44678d; font-size: 13px; }
+.iconTrigger strong, .icons strong { display: flex; }
+.icons {
+  position: fixed; inset: auto; margin: 0; padding: 8px; max-height: 45dvh;
+  border: 1px solid #cbdbea; border-radius: 12px; background: white;
+  box-shadow: 0 6px 24px #1e38572b; gap: 4px; grid-template-columns: repeat(5,38px);
+}
+.icons:popover-open { display: grid; }
+.icons button { padding: 2px; border-color: transparent; }
+.icons button[aria-pressed=true] { border-color: #5686bb; background: #eaf3ff; }

@@ -1,16 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasReviewSections, formatReviewText, formatReviewAdvice, reviewDurationLabel, reviewSourceLabel } from './worksheet-review-display.ts';
+import { reviewGroups, formatReviewText, formatReviewAdvice, reviewDurationLabel, reviewSourceLabel } from './worksheet-review-display.ts';
 
-test('图文评价按保存时的作答区顺序配对评价和建议，保留没有建议的区域', () => {
-  const reason = '作答区 1 · ① 观察\n说明了现象。\n\n作答区 3 · ② 画图\n比例合适。';
-  const advice = '作答区 3 · ② 画图\n标出数值。';
-  assert.deepEqual(canvasReviewSections(reason, advice, ['observation', 'stars', 'drawing']), [
-    { key: 'region-1', id: 'observation', title: '作答区 1 · ① 观察', reason: '说明了现象。', advice: undefined },
-    { key: 'region-3', id: 'drawing', title: '作答区 3 · ② 画图', reason: '比例合适。', advice: '标出数值。' },
-  ]);
-  assert.deepEqual(canvasReviewSections('旧版整题评价', advice, ['observation']), []);
-});
 test('分号串联的编号建议分行，正文和已有换行保持不变', () => {
   assert.equal(formatReviewAdvice('1. 补细节； 2. 写动作；3. 写心情'), '1. 补细节\n2. 写动作\n3. 写心情');
   assert.equal(formatReviewAdvice('长宽比为1.5；注意单位。\n另一点'), '长宽比为1.5；注意单位。\n另一点');
@@ -57,4 +48,13 @@ test('连续引用评分标准中的学生原话保留原段落及已有换行',
     '作答：①“调整风车”是具体小事\n②“举着跑”是具体动作\n③有心情。',
     '第①项达标；第②项具体；第③项也符合要求。',
   ]) assert.equal(formatReviewText(text), text);
+});
+
+test('教师讲评与学生反馈共用模板分栏，保留自定义图标并合并单栏', () => {
+  const groups = reviewGroups('【方法选择】选材集中。\n【实施过程】过程清楚。', '【结果反思】补充心情。');
+  assert.deepEqual(groups[0].blocks.map(b => b.title), ['方法选择', '实施过程', '结果反思']);
+  const single = reviewGroups('【好句】第一句。', '【好句】第二句。', [{ title: '好句', icon: 'rocket' }]);
+  assert.deepEqual(single[0].blocks, [{ title: '好句', icon: 'rocket', text: '第一句。\n第二句。', advice: false }]);
+  const blanks = reviewGroups('第 1 空：【本次表现】甲\n第 2 空：【本次表现】乙', '第 2 空：【下一步建议】丙');
+  assert.deepEqual(blanks.map(g => g.blocks.map(b => b.text)), [['甲'], ['乙', '丙']]);
 });

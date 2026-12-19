@@ -1,4 +1,5 @@
 'use client';
+import { EditorIcon } from '../editor-icons';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { useEffect, useState } from 'react';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
@@ -48,7 +49,7 @@ export function RatingEditor({ node, rewardStyle, onDataChange }: {
   }
   return <div className={styles.editor}>
     <section className={styles.section} aria-label="评价设置">
-      <div className={styles.heading}><h4>评价设置</h4><span>使用学习单图标</span></div>
+      <div className={styles.heading}><h4 className="worksheet-editor-setting-title"><EditorIcon kind="grading" />评价设置</h4><span>使用学习单图标</span></div>
       <div className={styles.scale}>
         <label className={styles.scaleControl}>评价上限
           <span className={styles.scaleInput}>
@@ -61,7 +62,7 @@ export function RatingEditor({ node, rewardStyle, onDataChange }: {
 
       </div>
       <div className={styles.dimensionHeading}>
-        <h4>评价维度 <span>{rows.filter(d => d.isLeaf).length} 项{rows.some(d => !d.isLeaf) && ` · ${rows.filter(d => !d.isLeaf).length} 个分组`}</span></h4>
+        <h4 className="worksheet-editor-setting-title"><EditorIcon kind="answer" />评价维度 <span>{rows.filter(d => d.isLeaf).length} 项{rows.some(d => !d.isLeaf) && ` · ${rows.filter(d => !d.isLeaf).length} 个分组`}</span></h4>
         <button type="button" className={`btn btn-secondary worksheet-editor-add-item ${styles.add}`} disabled={config.dimensions.length >= RATING_DIMENSION_LIMIT}
           onClick={() => change({ dimensions: [...config.dimensions, { id: newItemId(), text: '' }] })}>
           <IconPlus size={16} aria-hidden="true" />添加维度
@@ -95,7 +96,7 @@ export function RatingEditor({ node, rewardStyle, onDataChange }: {
     </section>
     <section className={styles.section} aria-label="文字感想设置">
       <div className={styles.heading}>
-        <div><h4>文字感想</h4><p>开启后需填写文字感想才能提交。</p></div>
+        <div><h4 className="worksheet-editor-setting-title"><EditorIcon kind="prompt" />文字感想</h4><p>开启后需填写文字感想才能提交。</p></div>
         <label className="worksheet-editor-drawing-switch">
           <input type="checkbox" role="switch" aria-label="收集文字感想" checked={config.commentEnabled} onChange={event => change({ commentEnabled: event.target.checked })} />
         </label>

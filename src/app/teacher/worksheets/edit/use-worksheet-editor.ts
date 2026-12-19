@@ -506,17 +506,8 @@ export function useWorksheetEditor({ id, onNotice }: {
     dispatch({ kind: 'updateInputMode', id: questionId, inputMode });
   }, []);
 
-  const moveQuestion = useCallback((questionId: string, delta: -1 | 1) => {
-    dispatch({ kind: 'move', id: questionId, delta });
-  }, []);
-
-  /** ★ 2026-09-26（spec 第 5 步）：拖拽落点 —— **一次到位、只占一格撤销**（不是连按 move）。 */
-  const reorderQuestion = useCallback((questionId: string, toIndex: number) => {
-    dispatch({ kind: 'reorder', id: questionId, toIndex });
-  }, []);
-
-  const moveQuestionToTheme = useCallback((id: string, fromId: string | null, toId: string) => {
-    dispatch({ kind: 'moveToTheme', id, fromId, toId });
+  const commitMove = useCallback((before: WorksheetEditorFields['content'], after: WorksheetEditorFields['content']) => {
+    dispatch({ kind: 'commitMove', before, after });
   }, []);
 
   const removeQuestion = useCallback((questionId: string) => {
@@ -542,7 +533,7 @@ export function useWorksheetEditor({ id, onNotice }: {
     dirty,
     saveStatus, localWriteFailed, issues,
     usage,
-    addQuestion, addTask, updateAutoGrade, updateTolerance, reorderQuestion, updatePrompt, updateData, appendEvaluationImages, updatePoints, updateInputMode, setPointsInput, moveQuestion, moveQuestionToTheme, removeQuestion,
+    addQuestion, addTask, updateAutoGrade, updateTolerance, commitMove, updatePrompt, updateData, appendEvaluationImages, updatePoints, updateInputMode, setPointsInput, removeQuestion,
     rejectedPoints,
     retrySync: save, saveNow: () => { void save(true); }, goBack, ensureUsage,
   };

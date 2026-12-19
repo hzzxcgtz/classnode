@@ -1,13 +1,15 @@
 'use client';
+import { GuidanceContext, useEditorGuidance } from './guidance/context';
+import { editorGuidance } from './guidance';
 import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import { type FillLayout } from '@/lib/worksheet-fill-layout';
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPhotoDown, IconPhotoUp, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronDown, IconFolderPlus, IconPhotoDown, IconPhotoUp, IconPlus, IconTrash } from '@tabler/icons-react';
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // ★ 2026-09-27：「悬停看大图」那张浮层要 portal 到 body（理由见 SettingsModal 里那段注释）。
 import { createPortal } from 'react-dom';
 import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { WORKSHEET_GRADES, WORKSHEET_SUBJECTS, worksheetCurriculumError } from '@/lib/worksheet-curriculum';
+import { WORKSHEET_GRADES, subjectsForGrade, worksheetCurriculumError } from '@/lib/worksheet-curriculum';
 import type { WorksheetIssue } from './worksheet-issues';
 import { useSearchParams } from 'next/navigation';
 import { TeacherEmptyState, TeacherLoadingState, Toast, useTeacherConfirm } from '@/lib/components';
@@ -22,13 +24,16 @@ import {
   REWARD_STYLE_OPTIONS,
 } from '@/lib/worksheet-reward';
 import { QuestionCard } from './question-card';
+import { OutlineConnections } from './outline-connections';
+import { outlineRelations } from './outline-links';
+import { isMultiBlank } from '../../../../../server/src/services/worksheet-submit-limit';
 import type { ContinuityCandidate } from './continuity-settings';
 import { ThemeLayoutEditor } from './theme-layout-editor';
 import { TaskCard } from './task-card';
-import { dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
+import { MoveConflictDialog } from './move-conflict-dialog';
+import { planTaskMove, type TaskMotion, dropIndexAt, editorRenderBlocks, placeHoverPreview, scoreSummary, siblingNodesOf } from './worksheet-editor-core';
 import { TASK_TYPE, aiScoredFor } from '@/lib/worksheet-questions';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
-import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
 import { answerModeLabel, readReferenceTaskIds } from '../../../../../server/src/services/worksheet-continuity';
 import { isThemePlaceable, placeThemeQuestion, readThemeLayout, unplaceThemeQuestion, type ThemePoint } from '../../../../../server/src/services/worksheet-theme-layout';
 import { WorksheetPreviewModal } from './preview-modal';
@@ -61,9 +66,7 @@ import {
 
 /** 教师端候选列表里的提示：估计该任务能否产生个人 AI 评价（实际以服务端配置为准）。 */
 function hasIndividualAiReview(node: WorksheetQuestionNode) {
-  return node.type === 'image-canvas'
-    ? canvasAutoReviewIds(node).length > 0
-    : aiEvaluationEnabled(node) || aiScoredFor(node);
+  return aiEvaluationEnabled(node) || aiScoredFor(node);
 }
 
 /**
@@ -153,6 +156,7 @@ function WorksheetEditorBody() {
   /** 当前在主工作区编辑的题。目录的主题展开状态单独管理。
    *  初始值从 localStorage 恢复：刷新页面不该把教师从第二个主题弹回第一个。 */
   const activeSelectionKey = `${ACTIVE_SELECTION_PREFIX}${id ?? 'new'}`;
+  const [layoutSelection, setLayoutSelection] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(() => readActiveSelection(activeSelectionKey).questionId);
   const [promptFocusId, setPromptFocusId] = useState<string | null>(null);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(() => readActiveSelection(activeSelectionKey).taskId);
@@ -169,7 +173,11 @@ function WorksheetEditorBody() {
     : syncFailed || syncBlocked ? '已存本机'
     : '等待同步…';
   // ★ 2026-09-25：页面只做**哑映射** —— 切段与题号在核心里（纯函数、有测试）。
-  const blocks = editorRenderBlocks(content.nodes);
+  const blocks = useMemo(() => editorRenderBlocks(content.nodes), [content.nodes]);
+  const relations = useMemo(() => outlineRelations(blocks.flatMap(block => block.questions.map(({ node, label }) => ({
+    id: node.id, label, theme: block.task?.node.id, enabled: hasIndividualAiReview(node),
+    references: isMultiBlank(node) ? [] : readReferenceTaskIds(node),
+  })))), [blocks]);
   const continuityCandidates: ContinuityCandidate[] = blocks.flatMap(block => block.questions).map(row => ({
     id: row.node.id,
     heading: row.heading,
@@ -215,6 +223,7 @@ function WorksheetEditorBody() {
     }
     const currentTaskBlock = blocks.find(block => block.task?.node.id === activeTaskId);
     if (currentTaskBlock) {
+      if (openId === null) return;
       const firstInTask = currentTaskBlock.questions[0]?.node.id ?? null;
       if (openId !== firstInTask) setOpenId(firstInTask);
       return;
@@ -259,7 +268,7 @@ function WorksheetEditorBody() {
   }, []);
 
   const selectTask = useCallback((block: EditorBlock) => {
-    selectQuestion(block.questions[0]?.node.id ?? null, block.task?.node.id ?? null);
+    selectQuestion(null, block.task?.node.id ?? null);
   }, [selectQuestion]);
 
   function goToQuestionPrompt(questionId: string) {
@@ -415,7 +424,24 @@ function WorksheetEditorBody() {
   }, []);
 
   const outlineRef = useRef<HTMLDivElement>(null);
-  const { reorderQuestion } = editor;
+  const { commitMove } = editor;
+  const [pendingMove, setPendingMove] = useState<{
+    plan: ReturnType<typeof planTaskMove>;
+    motion: TaskMotion;
+  } | null>(null);
+  const requestMove = useCallback((motion: TaskMotion) => {
+    const plan = planTaskMove(content, motion);
+    if (plan.conflicts.length) {
+      setPendingMove({ plan, motion });
+      return;
+    }
+    commitMove(content, plan.moved);
+    if (motion.kind === 'moveToTheme') { setLayoutSelection(motion.id); selectQuestion(null, motion.toId); }
+  }, [content, commitMove, selectQuestion]);
+
+  useEffect(() => {
+    if (pendingMove && pendingMove.plan.before !== content) setPendingMove(null);
+  }, [pendingMove, content]);
   const [drag, setDrag] = useState<{
     id: string;
     slots: HTMLElement[];
@@ -495,7 +521,7 @@ function WorksheetEditorBody() {
       if (event.pointerId !== pointerId) return;
       pointerY = event.clientY;
       updatePreview();
-      if (row?.isConnected && to !== from) reorderQuestion(drag.id, to);
+      if (row?.isConnected && to !== from) requestMove({ kind: 'reorder', id: drag.id, toIndex: to });
       finish();
     };
     const onCancel = (event: PointerEvent) => {
@@ -514,7 +540,7 @@ function WorksheetEditorBody() {
       window.removeEventListener('scroll', updatePreview, true);
       window.removeEventListener('blur', finish);
     };
-  }, [drag, reorderQuestion]);
+  }, [drag, requestMove]);
 
   const requestRemove = useCallback(async (node: WorksheetQuestionNode, heading: string) => {
     // 删除主题会一并删除下属任务，确认文案需要明确影响范围。
@@ -525,6 +551,10 @@ function WorksheetEditorBody() {
         ? (count > 0 ? `确定删除这个主题吗？它里面的 ${count} 项任务会一起删掉。` : '确定删除这个主题吗？')
         : `确定删除第 ${heading} 项任务吗？`,
     ];
+    const removed = new Set(isTask ? blocks.find(block => block.task?.node.id === node.id)?.questions.map(row => row.node.id) : [node.id]);
+    const affected = blocks.flatMap(block => block.questions).filter(row =>
+      !removed.has(row.node.id) && readReferenceTaskIds(row.node).some(id => removed.has(id)));
+    if (affected.length) lines.push(`第 ${affected.map(row => row.label).join('、')} 项任务对已删除内容的引用将一并解除，其他关联保留。`);
     if (!editor.worksheetId) {
       lines.push(isTask ? '这个主题还没保存过，删掉之后本机草稿里也不会再有它。' : '这项任务还没保存过，删掉之后本机草稿里也不会再有它。');
     } else {
@@ -545,7 +575,10 @@ function WorksheetEditorBody() {
       tone: 'danger',
     })) return;
     editor.removeQuestion(node.id);
-  }, [askConfirmation, editor]);
+  }, [askConfirmation, editor, blocks]);
+
+  const { gradeLevel, subject } = editor.settings;
+  const guide = useMemo(() => editorGuidance(gradeLevel, subject), [gradeLevel, subject]);
 
   if (editor.loading) {
     return <TeacherLoadingState label="正在加载学习单…" />;
@@ -605,42 +638,29 @@ function WorksheetEditorBody() {
     const questionRow = blocks.flatMap(block => block.questions).find(row => row.node.id === questionId);
     if (!questionRow || !isThemePlaceable(questionRow.node.type)) return;
     const inActiveTask = activeBlock.questions.some(row => row.node.id === questionId);
-    if (!inActiveTask) {
-      const source = blocks.find(block => block.questions.some(row => row.node.id === questionId));
-      editor.moveQuestionToTheme(questionId, source?.task?.node.id ?? null, task.node.id);
-    }
-    // 从图外拖回来：原样还原上次的摆放，而不是按落点重新摆。
     const stashed = layout.stash?.find(item => item.questionId === questionId);
-    if (stashed) {
-      const remaining = (layout.stash ?? []).filter(item => item.questionId !== questionId);
-      editor.updateData(task.node.id, {
-        themeLayout: {
-          ...layout,
-          placements: [...layout.placements, stashed],
-          ...(remaining.length ? { stash: remaining } : { stash: undefined }),
-        },
-      });
-      selectQuestion(questionId, task.node.id);
+    const stash = layout.stash?.filter(item => item.questionId !== questionId);
+    const existing = layout.placements.find(item => item.questionId === questionId);
+    const placement = stashed ?? { ...existing, questionId, x: point.x, y: point.y };
+    const themeLayout = {
+      ...layout,
+      placements: [...layout.placements.filter(item => item.questionId !== questionId), placement],
+      stash: stash?.length ? stash : undefined,
+    };
+    if (!inActiveTask) {
+      const source = blocks.find(block => block.questions.includes(questionRow));
+      requestMove({ kind: 'moveToTheme', id: questionId, fromId: source?.task?.node.id ?? null, toId: task.node.id, layout: themeLayout });
       return;
     }
-    const existing = layout.placements.find(item => item.questionId === questionId);
-    const stash = (layout.stash ?? []).filter(item => item.questionId !== questionId);
-    const placement = existing
-      ? { ...existing, x: point.x, y: point.y }
-      : { questionId, x: point.x, y: point.y };
-    editor.updateData(task.node.id, {
-      themeLayout: {
-        ...layout,
-        placements: [...layout.placements.filter(item => item.questionId !== questionId), placement],
-        ...(stash.length ? { stash } : { stash: undefined }),
-      },
-    });
-    selectQuestion(questionId, task.node.id);
+    editor.updateData(task.node.id, { themeLayout });
+    setLayoutSelection(questionId);
   };
   const questionProgress = activeQuestion ? `${activeQuestion.label} / ${totals.questions}` : undefined;
   const renderQuestionCard = (row: EditorBlock['questions'][number]) => (
     <QuestionCard
       key={row.node.id}
+      worksheetSubject={subject}
+      worksheetGrade={gradeLevel}
       worksheetAllowResubmit={editor.settings.allowResubmit}
       themePlacement={themePlacementFor(row, activeThemeLayout)}
       worksheetId={worksheetId}
@@ -649,7 +669,6 @@ function WorksheetEditorBody() {
       label={row.label}
       expanded
       focusedMode
-      onRemove={() => void requestRemove(row.node, row.label)}
       onToggle={() => selectQuestion(row.node.id, row.taskId)}
       taskId={row.taskId}
       onDragStart={event => startDrag(event, row.node.id)}
@@ -666,7 +685,6 @@ function WorksheetEditorBody() {
       onPointsInputChange={input => editor.setPointsInput(row.node.id, input)}
       onPointsChange={points => editor.updatePoints(row.node.id, points)}
       onInputModeChange={inputMode => editor.updateInputMode(row.node.id, inputMode)}
-      onAutoGradeChange={autoGrade => editor.updateAutoGrade(row.node.id, autoGrade)}
       onToleranceChange={tolerance => editor.updateTolerance(row.node.id, tolerance)}
       // ★ 2026-09-30（教师第三轮）：公式入口搬回题干工具栏之后，弹窗住在 `PromptEditor`
       // 里而 toast 住在这里 ⇒ 这句话得转三层（本题卡 → 题干编辑器 → 弹窗的 onCopied）。
@@ -676,6 +694,7 @@ function WorksheetEditorBody() {
   );
 
   return (
+    <GuidanceContext.Provider value={guide}>
     <div className="worksheet-editor">
       <header className="worksheet-editor-header" ref={headerRef}>
         <div className="worksheet-editor-topbar">
@@ -687,7 +706,7 @@ function WorksheetEditorBody() {
               value={editor.title}
               onChange={event => editor.setTitle(event.target.value)}
               maxLength={200}
-              placeholder="未命名学习单"
+              placeholder={guide ? `例如：${guide.label} · ${guide.topic}` : "未命名学习单"}
               aria-label="学习单标题"
             />
           </div>
@@ -760,7 +779,7 @@ function WorksheetEditorBody() {
           <textarea id="worksheet-editor-note-input" className="input" rows={2}
             value={editor.description} maxLength={2000}
             onChange={event => editor.setDescription(event.target.value)}
-            placeholder="例如：第 3 课课堂练习，完成后一起讲评。" />
+            placeholder={guide ? `例如：《${guide.topic}》课堂练习，${guide.steps.join("，")}。` : "例如：课堂练习，完成后一起讲评。"} />
         </details>
       </header>
 
@@ -772,12 +791,15 @@ function WorksheetEditorBody() {
           </div>
 
           <div className="worksheet-editor-outline-list" ref={outlineRef}>
+            {!!relations.links.length && !drag && !outlineDrag && (
+              <OutlineConnections links={relations.links} selected={openId} />
+            )}
             {blocks.map((block, blockIndex) => {
               if (!block.task) {
                 return block.questions.map(row => (
-                  <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
+                  <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id} title={relations.descriptions.get(row.node.id)?.join("；")}>
                     <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}`}>
-                      <button type="button" onClick={() => selectQuestion(row.node.id, null)}>
+                      <button type="button" aria-description={relations.descriptions.get(row.node.id)?.join("；")} onClick={() => selectQuestion(row.node.id, null)}>
                         <span className="worksheet-editor-outline-number">{row.heading}</span>
                         <span className="worksheet-editor-outline-question-copy">
                           <strong><span className="worksheet-editor-type-glyph">{questionTypeIcon(row.node.type)}</span>{editorQuestionTypeLabel(row.node)}</strong>
@@ -791,7 +813,7 @@ function WorksheetEditorBody() {
 
               const task = block.task;
               const taskLayout = readThemeLayout(task.node);
-              const taskActive = activeTaskId === task.node.id;
+              const taskActive = !openId && activeTaskId === task.node.id;
               const taskTitle = task.node.prompt.trim() || `主题 ${blockIndex + 1}`;
               const taskCollapsed = collapsedTaskIds.has(task.node.id);
               const taskListId = `worksheet-outline-questions-${task.node.id}`;
@@ -837,10 +859,10 @@ function WorksheetEditorBody() {
                       <div className="worksheet-editor-outline-questions">
                         {block.questions.map(row => {
                           const placement = themePlacementFor(row, taskLayout);
-                          const canDragToImage = activeBlock === block && !!placement && !placement.placed;
+                          const canDragToImage = !openId && activeBlock === block && !!placement && !placement.placed;
                           const action = placement?.placed ? '移至图外' : '移至图上';
                           return (
-                            <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id}>
+                            <div className="worksheet-editor-outline-slot" key={row.node.id} data-outline-id={row.node.id} title={relations.descriptions.get(row.node.id)?.join("；")}>
                               <div className={`worksheet-editor-outline-question${openId === row.node.id ? ' is-active' : ''}${outlineDrag?.id === row.node.id ? ' is-dragging' : ''}`}>
                                 <button
                                   type="button"
@@ -850,6 +872,7 @@ function WorksheetEditorBody() {
                                   title="拖动调整任务顺序"
                                 >⠿</button>
                                 <button type="button" className="worksheet-editor-outline-select"
+                                  aria-description={relations.descriptions.get(row.node.id)?.join("；")}
                                   draggable={canDragToImage}
                                   onDragStart={event => {
                                     if (!canDragToImage) {
@@ -877,6 +900,11 @@ function WorksheetEditorBody() {
                                       : <IconPhotoUp size={17} aria-hidden="true" />}
                                   </button>
                                 )}
+                                <button type="button" className="worksheet-editor-outline-delete"
+                                  title="删除任务" aria-label={`删除第 ${row.label} 项任务`}
+                                  onClick={() => void requestRemove(row.node, row.label)}>
+                                  <IconTrash size={16} aria-hidden="true" />
+                                </button>
                               </div>
                             </div>
                           );
@@ -908,7 +936,7 @@ function WorksheetEditorBody() {
               <p>主题用于组织一组相关任务，学生围绕主题完成学习单。</p>
               <button type="button" className="btn btn-primary" onClick={addTaskAndFocusTitle}>添加主题</button>
             </div>
-          ) : activeBlock?.task ? (
+          ) : activeBlock?.task && activeQuestion ? renderQuestionCard(activeQuestion) : activeBlock?.task ? (
             <TaskCard
               index={activeBlock.task.index}
               node={activeBlock.task.node}
@@ -924,21 +952,18 @@ function WorksheetEditorBody() {
                 key={activeBlock.task.node.id}
                 node={activeBlock.task.node}
                 questions={activeBlock.questions}
-                activeQuestionId={activeQuestion?.node.id ?? null}
+                activeQuestionId={layoutSelection}
                 onChange={themeLayout => editor.updateData(activeBlock.task!.node.id, { themeLayout })}
-                onSelect={id => selectQuestion(id, activeBlock.task!.node.id)}
+                onSelect={setLayoutSelection}
                 onExternalDrop={placeQuestionOnTheme}
                 externalDrag={outlineDrag ? { label: outlineDrag.label, type: outlineDrag.type } : null}
                 moveTargets={blocks.flatMap(({ task }) => task && task.node.id !== activeBlock.task!.node.id
                   ? [{ id: task.node.id, label: task.node.prompt.trim() || `主题 ${task.index + 1}` }] : [])}
                 onMove={(id, targetId) => {
-                  editor.moveQuestionToTheme(id, activeBlock.task!.node.id, targetId);
-                  selectQuestion(id, targetId);
+                  requestMove({ kind: 'moveToTheme', id, fromId: activeBlock.task!.node.id, toId: targetId });
                 }}
               />}
-            >
-              {activeQuestion ? renderQuestionCard(activeQuestion) : null}
-            </TaskCard>
+            />
           ) : activeQuestion ? (
             <>
               <div className="worksheet-editor-canvas-head">
@@ -985,6 +1010,17 @@ function WorksheetEditorBody() {
         />
       )}
 
+      {pendingMove && pendingMove.plan.before === content && (
+        <MoveConflictDialog {...pendingMove} onChoose={choice => {
+          const { plan, motion } = pendingMove;
+          setPendingMove(null);
+          if (choice === 'cancel') return;
+          const after = choice === 'together' ? plan.together : plan.moved;
+          if (!after) return;
+          commitMove(content, after);
+          if (motion.kind === 'moveToTheme') { setLayoutSelection(motion.id); selectQuestion(null, motion.toId); }
+        }} />
+      )}
       {confirmationDialog}
       {toast.show && <Toast msg={toast.msg} type={toast.type}
         onClose={toast.promptQuestionId ? dismissToast : undefined}
@@ -993,6 +1029,7 @@ function WorksheetEditorBody() {
           onClick={() => toast.promptQuestionId && goToQuestionPrompt(toast.promptQuestionId)}>前往填写</button>}
       />}
     </div>
+    </GuidanceContext.Provider>
   );
 }
 
@@ -1001,6 +1038,7 @@ function AddQuestionPicker({ onPick, onClose }: {
   onPick: (questionType: QuestionType, fillLayout?: FillLayout) => void;
   onClose: () => void;
 }) {
+  const guide = useEditorGuidance();
   const choices: Array<(typeof QUESTION_TYPE_OPTIONS)[number] & { fillLayout?: FillLayout }> = [];
   for (const option of QUESTION_TYPE_OPTIONS) {
     if (option.value === 'choice-blank' || option.value === 'multi-choice' || option.value === 'open-ended') continue;
@@ -1016,15 +1054,15 @@ function AddQuestionPicker({ onPick, onClose }: {
             一句说错的帮助文字比没有更糟：教师会按它去找一个不存在的行为。 */}
         {/* ★ 2026-10-06：「选择一种作答方式」改成「选择题型」—— 题卡里的「作答方式」
             指的是键盘 / 手写 / 拍照，两处撞词（教师在这里选的是**题型**）。 */}
-        <p className="worksheet-editor-dialog-note">选择作答形式。添加后可从左侧抓住拖动把手调整顺序。</p>
+        <p className="worksheet-editor-dialog-note">{guide?.teacherTip ?? '选择作答形式。添加后可从左侧抓住拖动把手调整顺序。'}</p>
         <div className="worksheet-editor-type-list">
           {choices.map(option => (
-            <button key={`${option.value}-${option.fillLayout ?? 'default'}`} type="button" className="worksheet-editor-type-option" onClick={() => onPick(option.value, option.fillLayout)}>
+            <button key={`${option.value}-${option.fillLayout ?? 'default'}`} type="button" className="worksheet-editor-type-option" title={option.hint} onClick={() => onPick(option.value, option.fillLayout)}>
               <span className="worksheet-editor-type-option-icon" data-question-type={option.value}>{questionTypeIcon(option.value)}</span>
               <span className="worksheet-editor-type-option-copy">
                 <span className="worksheet-editor-type-option-label">{option.value === 'single-choice' ? '选择题' : option.label}</span>
                 <span className="worksheet-editor-type-option-hint">
-                  {option.value === 'single-choice'
+                  {guide ? `例：${guide.prompts[option.value]}` : option.value === 'single-choice'
                     ? '自定义选项并设置单选或多选，可评分或收集选择。'
                     : option.value === 'fill-blank'
                       ? '可在段落或表格中设空，支持手动填写或选词作答。'
@@ -1234,11 +1272,15 @@ function SettingsModal({ settings, onSettingsChange, onClose }: {
         */}
         <div className="worksheet-settings-body">
           <section className="worksheet-settings-section">
-            <div className="worksheet-settings-section-head"><div><strong>适用年级与学科<WorksheetFieldTag /></strong><em>帮助 AI 按年级和学科分析作答。</em></div></div>
+            <div className="worksheet-settings-section-head"><div><strong>适用年级与学科<WorksheetFieldTag /></strong><em>用于匹配编辑提示、示例和评价预览，并帮助 AI 分析作答。</em></div></div>
             <div className="worksheet-settings-curriculum">
               <label className="worksheet-editor-field"><span>适用年级</span>
                 <select className="input" required aria-invalid={!settings.gradeLevel} aria-describedby={curriculumMessage ? "worksheet-curriculum-error" : undefined} aria-label="学习单适用年级" value={settings.gradeLevel ?? ''}
-                  onChange={event => onSettingsChange({ gradeLevel: event.target.value ? Number(event.target.value) : null })}>
+                  onChange={event => {
+                    const gradeLevel = Number(event.target.value) || null;
+                    const reset = settings.subject && !subjectsForGrade(gradeLevel).includes(settings.subject);
+                    onSettingsChange({ gradeLevel, ...(reset ? { subject: null } : {}) });
+                  }}>
                   <option value="">请选择年级</option>
                   {WORKSHEET_GRADES.map(grade => <option key={grade.value} value={grade.value}>{grade.label}</option>)}
                 </select>
@@ -1247,7 +1289,7 @@ function SettingsModal({ settings, onSettingsChange, onClose }: {
                 <select className="input" required aria-invalid={!settings.subject} aria-describedby={curriculumMessage ? "worksheet-curriculum-error" : undefined} aria-label="学习单学科" value={settings.subject ?? ''}
                   onChange={event => onSettingsChange({ subject: event.target.value || null })}>
                   <option value="">请选择学科</option>
-                  {WORKSHEET_SUBJECTS.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+                  {subjectsForGrade(settings.gradeLevel).map(subject => <option key={subject} value={subject}>{subject}</option>)}
                 </select>
               </label>
             </div>
@@ -1291,7 +1333,7 @@ function SettingsModal({ settings, onSettingsChange, onClose }: {
                 开关紧跟在「开放方式」后面，因为「自动评分」与「提交后可以修改」
                 都是**提交之后**才起作用的两条规则。 */}
             <div className="worksheet-settings-switches">
-            <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「作答评价」的「启用」开关。教师也可发起全班整体分析。</p>
+            <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「AI 评价」开关。教师也可发起全班整体分析。</p>
 
             </div>
           </section>

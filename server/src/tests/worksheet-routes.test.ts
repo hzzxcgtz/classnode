@@ -1288,7 +1288,7 @@ test('学习单包跨库迁移保存题面、标准答案、图片和课前样�
   assert.equal(withLegacyParts.status, 200, JSON.stringify(legacyBody));
   assert.deepEqual(legacyBody.content?.nodes?.[0]?.data?.themeLayout, themeLayout, '旧版逐项部件键应被丢弃，其余布局保留');
 
-  // 不支持上图的题型（绘图 / 评价 / 图文题）：摆放被忽略，其余布局保留。
+  // 不支持上图的题型（绘图 / 评价）：摆放被忽略，其余布局保留。
   const drawingNode = { id: 'd_unsupported', type: 'drawing', prompt: '画一画', inputMode: 'keyboard', data: {}, children: [] };
   const withUnsupported = await writer.put(`/api/worksheets/${original.id}`, {
     content: {

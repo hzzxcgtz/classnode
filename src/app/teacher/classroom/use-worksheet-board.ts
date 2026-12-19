@@ -222,7 +222,7 @@ export function useWorksheetBoard(classroomId: string | null): WorksheetBoardDat
       timer = setTimeout(refresh, 100);
     };
     const stop = on('worksheet-analysis-updated', data => {
-      if (!data.sectionProgressQuestionId && worksheetIdsRef.current.includes(data.worksheetId)) scheduleRefresh();
+      if (worksheetIdsRef.current.includes(data.worksheetId)) scheduleRefresh();
     });
     const stopAvailability = on('student-availability-changed', scheduleRefresh);
     const changed = (event: Event) => {

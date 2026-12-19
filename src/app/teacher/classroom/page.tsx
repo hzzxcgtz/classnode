@@ -46,13 +46,12 @@ import { RewardIcon } from '@/components/worksheet-reward-icon';
 import { activeAnswer, moduleCountUnit, stateHasCells, tileBadgeText, tileShowsWorksheetClear, worksheetTileState, type TileBadge } from './worksheet-tile-state';
 import { useWorksheetBoard } from './use-worksheet-board';
 import { applyModuleState, DEFAULT_MODULE_STATE, isClassroomModuleKey, isClassroomModuleState, isModuleId, MODULE_KEY_BY_ID, MODULE_KEYS, MODULE_STATES, moduleStateOf, type ModuleId } from '@/lib/classroom-modules';
-import { cardInOnlineModule, onlineModuleDistribution, onlineTotal, resolveFocus, unplacedNote, type FocusModule } from './board-module-counts';
-import { COMPANION_MENU_ITEMS, HEADER_BUSY_KEYS, WORKSHEET_MENU_ITEMS, headerControlGroups, headerLayout, worksheetMenuItems, type HeaderControlId } from './header-controls';
+import { cardInOnlineModule, onlineModuleDistribution, resolveFocus, unplacedNote, type FocusModule } from './board-module-counts';
+import { COMPANION_MENU_ITEMS, HEADER_BUSY_KEYS, WORKSHEET_MENU_ITEMS, headerControlGroups, headerLayout, type HeaderControlId } from './header-controls';
 // ★ 2026-09-30：逐题开放。`normalizeOpenQuestions` 收线缆上那份 id 清单（判据在那个文件里），
 // 浮层是这一屏的第三个「按学习单看全班」的工具。
 import { normalizeOpenQuestions } from '@/lib/worksheet-answer-mode';
 import { WorksheetReleasePanel } from './worksheet-release-panel';
-import { manualReleaseSheets } from './worksheet-release-model';
 import { classroomMaterialsInUse, effectiveGroupAgent, effectiveGroupWorksheet, effectiveGroupWebapp } from '@/lib/classroom-material';
 import { AgentNavigationIcon, ExploreSpaceNavigationIcon, WorksheetNavigationIcon } from '@/lib/navigation-icons';
 import type { AvatarSummary, ClassroomCardGroup, ClassroomCardMessage, ClassroomCardStudent, ClassroomDetail, ClassroomMessage, ClassroomModuleKey, ClassroomModuleSetting, ClassroomModuleState, StudentSummary, WorksheetMaterialSummary } from '@/lib/types';
@@ -374,31 +373,33 @@ function CompanionMenu({ onSelect, onClose }: {
   );
 }
 
-/**
- * 「学习单」下拉的面板。前三项进入同一个查看工作区，最后一项用于控制逐题开放。
- *
- * 🔴 各项的**名字**在 `WORKSHEET_MENU_ITEMS`（判据层，有用例钉着）—— 这里只把 id 接到动作。
- * 少了那一条的话，「有哪几项、叫什么」会只活在这段 JSX 里，删掉一项没有任何东西会红。
- * ★ 2026-09-30：「逐题开放」成了第三项（`id: 'open'`），本组件只负责把它递出去。
- *
- * ⚠️ 与「模块状态」那个菜单**同住一层的写法**：包住按钮与面板的那一层带
- * `position: relative`（`worksheetMenuRef`），面板 `absolute; right: 0; top: 100% + 8`。
- * 这也是「点外面关」那条监听的锚点。
- */
-function WorksheetMenu({ onSelect, onClose, showRelease }: {
-  onSelect: (id: (typeof WORKSHEET_MENU_ITEMS)[number]['id']) => void;
+function WorksheetMenu({ onSelect, onClose, sheets }: {
+  onSelect: (id: Exclude<(typeof WORKSHEET_MENU_ITEMS)[number]['id'], 'edit'>) => void;
   onClose: () => void;
-  showRelease: boolean;
+  sheets: ReturnType<typeof classroomMaterialsInUse>['worksheets'];
 }) {
   return (
     <div role="menu" aria-label="学习单" style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 80, width: 216, padding: 6, borderRadius: 12, background: 'white', border: '1px solid #e2e8f0', boxShadow: '0 16px 40px rgba(15,23,42,0.14)' }}>
-      {worksheetMenuItems(showRelease).map((item) => (
-        <Fragment key={item.id}>
-          {item.id === 'open' && <div role="separator" style={{ height: 1, margin: '6px 4px', background: '#e2e8f0' }} />}
-          <button type="button" role="menuitem" title={item.title}
-            onClick={() => { onClose(); onSelect(item.id); }}
+      {WORKSHEET_MENU_ITEMS.map(({ id, label, title }) => id === 'edit' ? (
+        <Fragment key={id}>
+          <div role="separator" style={{ height: 1, margin: '6px 4px', background: '#e2e8f0' }} />
+          <div style={{ maxHeight: '40vh', overflowY: 'auto' }}>
+            {sheets.map(({ material, groupNames }) => (
+              <a key={material.id} role="menuitem" href={`/teacher/worksheets/edit/?id=${encodeURIComponent(material.id)}`}
+                target="_blank" rel="noopener noreferrer" onClick={onClose}
+                title={`${title} · ${material.title}`} className="worksheet-edit-link">
+                {label}
+                {sheets.length > 1 && <small>{material.title || '未命名学习单'}{groupNames.length ? ` · ${groupNames.join('、')}` : ''}</small>}
+              </a>
+            ))}
+          </div>
+        </Fragment>
+      ) : (
+        <Fragment key={id}>
+          <button type="button" role="menuitem" title={title}
+            onClick={() => { onClose(); onSelect(id); }}
             style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, borderRadius: 8, background: 'transparent', color: '#334155', fontSize: "0.875rem", fontWeight: 600, cursor: 'pointer' }}>
-            {item.label}
+            {label}
           </button>
         </Fragment>
       ))}
@@ -417,7 +418,8 @@ function WorksheetMenu({ onSelect, onClose, showRelease }: {
  * ⚠️ **行为一个字没改**（连文案与样式一起搬的）。四个入参是它真正用到的东西，
  * 没有顺手把 `classroom` 整个递进来 —— 那会把这个组件的依赖面扩到整间课堂。
  */
-function ModuleStateMenu({ modules, busy, neverConfigured, onSelect }: {
+function ModuleStateMenu({ modules, moduleKeys, busy, neverConfigured, onSelect }: {
+  moduleKeys: readonly ClassroomModuleKey[];
   modules: readonly ClassroomModuleSetting[] | undefined;
   busy: string | null;
   neverConfigured: boolean;
@@ -428,10 +430,10 @@ function ModuleStateMenu({ modules, busy, neverConfigured, onSelect }: {
       <div style={{ padding: '6px 10px 8px', fontSize: '0.75rem', fontWeight: 700, color: '#475569' }}>课堂模块</div>
       {neverConfigured && (
         <div style={{ margin: '0 10px 8px', padding: '8px 10px', borderRadius: 8, background: '#f1f5f9', color: '#475569', fontSize: '0.75rem', lineHeight: 1.5 }}>
-          本课堂未单独配置过模块，以下三项均为默认的「暂停」态。
+          本课堂未单独配置过模块，以下模块均为默认的「暂停」态。
         </div>
       )}
-      {MODULE_KEYS.map((moduleKey) => {
+      {moduleKeys.map((moduleKey) => {
         const currentState = moduleStateOf(modules, moduleKey);
         const moduleBusy = busy === `module:${moduleKey}`;
         return (
@@ -803,10 +805,9 @@ function ClassroomBoardContent() {
    * 两个视图各自有用的东西（学生的在线/轮数、探究空间的缩略图与「已打开/滚到哪」）
    * 现在都长在**同一批格子**里，切换按钮因此没有了存在意义。
    *
-   * 默认 `follow`：教师绝大多数时候想知道「这个学生此刻在干什么」，
-   * 而 `assign` 是一次主动的、有明确目的的选择（全班看同一个模块）。
+   * 首次进入默认固定学习单，此后恢复该课堂的选择。
    */
-  const { boardMode, setBoardMode, assignModule, setAssignModule } = useBoardPreferences(id);
+  const { boardMode: preferredMode, setBoardMode, assignModule: preferredModule, setAssignModule } = useBoardPreferences(id);
   /**
    * 学生 id → 他**此刻在哪个模块**（`null` = 首页）。数据源是 `student-module-focus`。
    *
@@ -1022,7 +1023,7 @@ function ClassroomBoardContent() {
     })),
     [wb.nodesByWorksheet, wb.board, wb.settingsByWorksheet],
   );
-  const hasManualRelease = useMemo(() => manualReleaseSheets(openOverlayWorksheets).length > 0, [openOverlayWorksheets]);
+
 
   const classroomStudentCount = groupCards
     ? groupCards.reduce((total, group) => total + (group.group?.id ? (groupMembersMap[group.group.id]?.length ?? 0) : 0), 0)
@@ -1805,6 +1806,15 @@ function ClassroomBoardContent() {
    * ⇒ 由 `needsExploreFrames` 把这件事说清楚：跟随模式要；固定模式下只有指定的正是
    *    探究空间时才要。**这是成本闸门，不是优化**（见 use-webapp-monitor.ts 的 prop 注释）。
    */
+  const materials = classroom ? teacherMaterials(classroom) : null;
+  const materialsInUse = classroomMaterialsInUse(materials);
+  const availableModules: ModuleId[] = [];
+  if (materialsInUse.worksheets.length) availableModules.push('worksheet');
+  if (materialsInUse.webapps.length) availableModules.push('explore');
+  if (materialsInUse.agents.length) availableModules.push('companion');
+  const boardMode = availableModules.length ? preferredMode : 'follow';
+  const assignModule = availableModules.includes(preferredModule) ? preferredModule : availableModules[0] ?? preferredModule;
+
   const webappStates = useWebappMonitor({
     classroomId: id,
     roster: classroom?.students ?? [],
@@ -1814,7 +1824,7 @@ function ClassroomBoardContent() {
     needsExploreFrames: boardMode === 'follow' || assignModule === 'explore',
   });
 
-  if (!classroom) {
+  if (!classroom || !materials) {
     return <div style={{ textAlign: 'center', padding: 60, color: 'var(--text-muted)', fontSize: "0.875rem" }}>加载中...</div>;
   }
 
@@ -2049,7 +2059,9 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
   const moduleCountUnitSuffix = moduleCountUnit(classroom.groupLoginMode === 'member' ? 'standard' : classroom.mode);
 
   // 固定模式只显示模块统计。保留筛选选项，切回跟随时恢复生效。
-  const effectiveModuleFilter: StudentModuleFilter = boardMode === 'follow' ? studentModuleFilter : 'all';
+  const effectiveModuleFilter: StudentModuleFilter = boardMode === 'follow'
+    && isModuleId(studentModuleFilter) && availableModules.includes(studentModuleFilter)
+    ? studentModuleFilter : 'all';
 
   /**
    * 一个格子是否属于某个模块的筛选。
@@ -2134,23 +2146,6 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
       );
     });
   };
-  /**
-   * 「这间课堂在用什么材料」的那一份形状（`ClassroomMaterials`）。
-   *
-   * 🔴 **课堂级智能体在教师端这条路径上叫 `classroomAgents`**（`GET /:id` 的 include），
-   * 不叫 `agents` —— 而 `agents` 在类型上是**可选**的 ⇒ 把原始 `classroom` 递下去时
-   * `classroom.agents` 恒为 `undefined`，`effectiveGroupAgent` **静默**回 `null`
-   *（=「这间课堂没配智能体」），而 tsc / eslint / 用例**全绿**。
-   *
-   * ⚠️ ★ 2026-09-29 **为这一条付过学费**：我用原始 `classroom` 去调 `visibleModules`，
-   * 于是「智能学伴」页签对**所有**课堂消失、词云跟着不见（教师报「词云还是没有回来」），
-   * 而同一个函数的网页 / 学习单两条恰好读的就是同名小写字段 ⇒ 只有智能体那一条静默地错。
-   * `drawerAgent` 那处**早就拼过同一个对象**（它的注释里写着「这里只做改名」），我没找到它。
-   * ⇒ 现在拼一次、两处共用，并且立了一条网盯着调用点（`classroom-materials-shape.test.ts`）。
-   */
-  const materials = { ...classroom, agents: classroom.classroomAgents?.map((item) => item.agent) };
-  const materialsInUse = classroomMaterialsInUse(materials);
-
   const boardFilterCounts: Record<StudentBoardFilter, number> = {
     all: allDisplayCards.length,
     online: allDisplayCards.filter((card) => getDisplayCardStatus(card) === 'online').length,
@@ -2236,23 +2231,6 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9"/></svg>
   );
 
-  /**
-   * 筛选行右段（「此刻在线」）那两个数。
-   *
-   * 🔴 三个模块数字是**在线**口径（教师批注 ③），而左段是**参与者**口径 ——
-   * 两个分母共用一行时，`三个模块 + 离线 + 全部` 这三条凑不齐（差的那一个正是在首页 /
-   * 位置未定的人）。所以右段要**自己把分母写出来**（「此刻在线 N 人」），并用
-   * `unplacedNote` 把那半句话补上（`0` 时不出现）。见那两个函数。
-   *
-   * ⚠️ **口径与 `onlineCount` 不同，这不是笔误**：上面那个数数的是
-   * `Object.values(studentStatuses)` —— 那是一张「**连过**这张看板的学生」的表
-   *（`loadClassroom` 只把 HTTP 查到的在线 id 写进去，离线且从没连过的人**根本没有键**），
-   * 而且换组后消失的参与者可能留在里面。这一个数逐**名册**数（`students`）——
-   * 与它左边那两个模块格、以及「全部 / 离线」两格**同一个分母**，才谈得上对账。
-   * ⇒ 两者在「有人被移出名册」时会差几个。屏幕上方那块统计卡用的是旧口径，
-   * 本次不动它（那是另一屏的事），但**别把这里换成它**。
-   */
-  const onlineParticipants = onlineTotal(moduleDistribution);
   const unplaced = unplacedNote(moduleDistribution, moduleCountUnitSuffix);
 
 
@@ -2724,6 +2702,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                           {button}
                           {control.id === 'module-state' && showModulesMenu && (
                             <ModuleStateMenu
+                              moduleKeys={availableModules.map(id => MODULE_KEY_BY_ID[id])}
                               modules={classroom.modules}
                               busy={controlBusy}
                               neverConfigured={modulesNeverConfigured}
@@ -2739,19 +2718,8 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                           )}
                           {control.id === 'worksheet-menu' && showWorksheetMenu && (
                             <WorksheetMenu
-                              showRelease={hasManualRelease}
-                              // 三个查看入口进入同一个工作区；矩阵负责总览，学生与题目负责详情。
-                              // 「逐题开放」展开右侧手动开放面板。
-                              // ⚠️ 三分支写成 `switch` 而不是 if/else 链：再加一项时 tsc 会**报错**
-                              //（`item` 的联合类型没被穷尽），而 if/else 链会静默走进最后一个分支。
-                              onSelect={(item) => {
-                                if (item === 'overview') { openWorksheetWorkspace({ view: 'overview' }); return; }
-                                if (item === 'student') { openWorksheetWorkspace({ view: 'student' }); return; }
-                                if (item === 'question') { openWorksheetWorkspace({ view: 'question' }); return; }
-                                if (!hasManualRelease) { setToast({ msg: '请先将学习单的任务开放方式设为「教师控制开放」', type: 'error' }); return; }
-                                closeWorksheetLayer();
-                                setShowWorksheetOpen(true);
-                              }}
+                              sheets={materialsInUse.worksheets}
+                              onSelect={view => openWorksheetWorkspace({ view })}
                               onClose={() => setShowWorksheetMenu(false)} />
                           )}
                         </div>
@@ -2804,30 +2772,8 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
             <ModuleCountChip label="离线" value={boardFilterCounts.offline} unit={moduleCountUnitSuffix}
               selected={studentBoardFilter === 'offline'}
               onSelect={() => { setStudentBoardFilter('offline'); setStudentModuleFilter('all'); }} />
-            {/* 🔴 **两段的分母不同，这是这行的要点**：左段（全部 / 需关注 / 离线）数的是
-                **参与者**，右段数的是**此刻在线**的人。一条竖线把两段分开，右段带段标签 ——
-                没有它们，`三个模块 + 离线 + 全部` 这三条永远凑不齐（差的那一个正是在首页 /
-                位置未定的人），而屏幕上原先没有任何东西说明这件事。 */}
-            <span aria-hidden="true" style={{ width: 1, alignSelf: 'stretch', minHeight: 22, background: '#e2e8f0', margin: '0 4px' }} />
-            {/* ── 右段：此刻在线。分母 = **在线**的参与者（不是全部）。 ──
-                跟随模式可点选筛选。固定模式保留实时统计，数字仍按学生实际所在模块计算。
-                🔴 单位是**参与者数**：`moduleDistribution` 逐 `students` 计数，而 `students`
-                的每一行是一个参与者 —— **分组 / 高级模式下参与者就是组**（规格 §1.2），
-                所以那些模式下这几个数字是**组数**，量词由 `moduleCountUnit(mode)` 给。
-                ⇒ 必须是 `students.length` / `moduleDistribution`，**不是** `allDisplayCards.length`
-                （后者是格子数，与参与者数在「有没有组的参与者」那条窄缝上并不相等）。
-                ★ 2026-09-29（教师批注 ③）：这三个数字是**在线**口径。
-                点其中一格筛出来的格子走**同一套判据**（`cardInOnlineModule`）。
-                ⚠️ 与页头那个「N 名学生」是**两个口径**（那个在分组模式下按成员求和 = 真·人数）。
-                两者都对，只是单位不同 —— 所以这里必须带上量词，否则同一屏两个数字看着像打架。
-                ⊘ 2026-09-25：「首页 / 未知」两格按教师圈定的六格清单**没有 chip**
-                （那两格的状态学生筛不出来，格子阵里照旧看得见）。
-                ★ 2026-09-29：它们的**计数**现在由紧跟其后的 `unplaced` 那一句兜住 ——
-                它只回答「还差的那几个在哪」，仍然**不是一个筛选项**。要真正加回来就是这里两行。 */}
-            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-              此刻在线 <span style={{ color: 'var(--primary-dark)' }}>{onlineParticipants}</span> {moduleCountUnitSuffix}
-            </span>
-            {(['worksheet', 'explore', 'companion'] as const).map((moduleId) => (
+            {availableModules.length > 0 && <span aria-hidden="true" style={{ width: 1, alignSelf: 'stretch', minHeight: 22, background: '#e2e8f0', margin: '0 4px' }} />}
+            {availableModules.map((moduleId) => (
               <ModuleCountChip key={moduleId} label={MODULE_ID_LABELS[moduleId]} value={moduleDistribution[moduleId]}
                 unit={moduleCountUnitSuffix}
                 selected={header.showsModuleFilter && studentModuleFilter === moduleId}
@@ -2842,7 +2788,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
           </div>
 
           {/* 看板模式与筛选都位于学生卡片上方，空间不足时自动换行。 */}
-          {header.showsHeader && (
+          {header.showsHeader && availableModules.length > 0 && (
             <div className="student-board-mode" aria-label="看板模式" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
               <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>看板模式</span>
               {/* ★ 2026-09-29（头部重构）：**那句常显的解释搬进了悬浮说明**。
@@ -2857,15 +2803,15 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
               <SegmentedButton label="固定" hint="全班格子统一显示下面选定的那一个模块"
                 selected={boardMode === 'assign'} onSelect={() => setBoardMode('assign')} />
               {boardMode === 'assign' && (
-                <>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: 4 }}>全班显示</span>
-                  {(['worksheet', 'explore', 'companion'] as ModuleId[]).map((moduleId) => (
-                    <SegmentedButton key={moduleId}
-                      label={MODULE_ID_LABELS[moduleId]}
-                      hint={`全班格子都显示「${MODULE_ID_LABELS[moduleId]}」`}
-                      selected={assignModule === moduleId} onSelect={() => setAssignModule(moduleId)} />
-                  ))}
-                </>
+                <label className="board-module-picker">
+                  全班显示
+                  <select value={assignModule} onChange={event => {
+                    const next = event.target.value;
+                    if (isModuleId(next)) setAssignModule(next);
+                  }}>
+                    {availableModules.map(id => <option key={id} value={id}>{MODULE_ID_LABELS[id]}</option>)}
+                  </select>
+                </label>
               )}
             </div>
           )}
@@ -4526,3 +4472,9 @@ const AnalyticsPanel = memo(function AnalyticsPanel({ classroomId, allMessages, 
     </div>
   );
 });
+
+// 教师端的课堂智能体需要改名后才能参与分组材料解析。
+function teacherMaterials(classroom: ClassroomDetail) {
+  const materials = { ...classroom, agents: classroom.classroomAgents?.map((item) => item.agent) };
+  return materials;
+}

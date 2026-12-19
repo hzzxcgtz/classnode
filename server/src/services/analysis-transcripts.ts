@@ -12,7 +12,7 @@ function warnTranscriptError(prefix: string, error: unknown) {
   console.warn(`[transcripts] ${prefix}:`, message);
 }
 
-/** 这批分析条目里所有需要转写的录音（含逐空录音、图文题作答区里的录音）。 */
+/** 这批分析条目里所有需要转写的录音（含逐空录音）。 */
 export function audioUrlsInEntries(entries: readonly AnalyzeEntry[]): string[] {
   const urls = new Set<string>();
   for (const entry of entries) {

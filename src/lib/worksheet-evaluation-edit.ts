@@ -83,7 +83,7 @@ export function syncFillAnswers(previous: WorksheetQuestionNode, next: Worksheet
     const score = setting.maxScore ?? next.points?.full ?? 1;
 
     if (setting.mode !== 'audio' && mode !== 'ai' && !setting.conditionalAnswer &&
-        (!old || answerChanged || old?.mode === 'audio' && hasAnswer)) {
+        (!old || answerChanged || hasAnswer && (old.mode === 'audio' || old.evaluationMode === 'ai'))) {
       changed = true;
       return { ...setting, evaluationVersion: 1 as const, evaluationMode: hasAnswer ? 'answer' as const : 'collect' as const,
         evaluationScored: hasAnswer, gradingMode: hasAnswer ? 'auto' as const : 'none' as const, maxScore: score };

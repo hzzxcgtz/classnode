@@ -1,8 +1,7 @@
 'use client';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
-import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
 import { TeacherPendingText } from '@/components/teacher-pending-text';
-import { IconCheckbox, IconTrash } from '@tabler/icons-react';
+import { IconCheckbox, IconCircleArrowUpFilled, IconTrash } from '@tabler/icons-react';
 import { TeacherReviewHistory } from './answer-review-history';
 import { StudentWorksheetViewerButton } from './student-worksheet-viewer';
 import { StudentMultiTaskPreview, type MultiTaskLectureItem } from './student-multitask-preview';
@@ -12,7 +11,7 @@ import type { WorksheetBoard, WorksheetQuestionNode, WorksheetSettings } from '@
 import { WorksheetStatusIcon } from '@/components/worksheet-status-icon';
 // ★ 2026-09-30：题干里可能有数学公式（`$x^2$`）。
 import { PromptText } from '@/lib/worksheet-prompt-text';
-import { answerView } from '@/lib/worksheet-answer-view';
+import { answerView, canCompareCategories } from '@/lib/worksheet-answer-view';
 import { aiScoredFor } from '@/lib/worksheet-questions';
 import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { RewardIcon } from '@/components/worksheet-reward-icon';
@@ -767,7 +766,7 @@ export function ParticipantAnswers({
                           </div>
                         )}
                         <div className={styles.answerPanel}>
-                          {(aiEvaluationEnabled(node) || node.type === 'short-answer' || node.type === 'drawing' || node.type === 'image-canvas' || answerView(node, row?.value).kind === 'fill') ? <TeacherReviewHistory key={`${participantId}:${node.id}`} classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} node={node} value={row?.value} showHistory={node.type === 'image-canvas' ? canvasAutoReviewIds(node).length > 0 : aiEvaluationEnabled(node)}><AnswerViewBody node={node} value={row?.value} transcriptionActions={false} /></TeacherReviewHistory> : <><span className={styles.answerLabel}>学生作答与答案对照</span><AnswerViewBody node={node} value={row?.value} /></>}
+                          {(aiEvaluationEnabled(node) || node.type === 'short-answer' || node.type === 'drawing' || answerView(node, row?.value).kind === 'fill') ? <TeacherReviewHistory key={`${participantId}:${node.id}`} classroomId={board.classroomId} worksheetId={worksheet.id} participantId={participantId} studentName={participant.name} node={node} value={row?.value} showHistory={aiEvaluationEnabled(node)}><AnswerViewBody node={node} value={row?.value} transcriptionActions={false} /></TeacherReviewHistory> : <><span className={styles.answerLabel}>{node.type === 'categorize' && !canCompareCategories(node) ? '学生作答' : '学生作答与答案对照'}</span><AnswerViewBody node={node} value={row?.value} /></>}
                         </div>
                       </div>
                     )}
@@ -878,19 +877,18 @@ function OutcomeMark({
   status: WorksheetQuestionStatus;
 }) {
   const view = outcomeMarkView(mark, status);
+  const submitted = view.icon === 'submitted';
   return (
     <span style={{
-      // 三个档位与 E2 之前那两支**逐字同值**（判分结论 0.813rem/加粗、未作答 0.813rem、
-      // 状态词 0.75rem）—— 只是现在由数据决定，而不是由 JSX 里的分支决定。
-      fontSize: view.emphasis === 'status' ? '0.75rem' : '0.813rem',
-      fontWeight: view.emphasis === 'verdict' ? 700 : undefined,
-      color: view.color,
+      fontSize: view.emphasis === 'status' && !submitted ? '0.75rem' : '0.813rem',
+      fontWeight: view.emphasis === 'verdict' || submitted ? 700 : undefined,
+      color: submitted ? '#326599' : view.color,
       whiteSpace: 'nowrap',
       display: 'inline-flex',
       alignItems: 'center',
       gap: 4,
     }}>
-      <WorksheetStatusIcon name={view.icon} size={15} />
+      {submitted ? <IconCircleArrowUpFilled size={15} aria-hidden="true" /> : <WorksheetStatusIcon name={view.icon} size={15} />}
       {view.label}
     </span>
   );

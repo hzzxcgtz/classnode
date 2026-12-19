@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import type { AnswerDraft } from '@/lib/worksheet-answer-value';
 import { emptyDraftFor, isPhotoNode, isAudioNode } from '@/lib/worksheet-answer-value';
@@ -16,7 +16,7 @@ import type { RewardStyle } from '@/lib/worksheet-reward';
 import { RatingBody } from './rating-body';
 import { AudioBody } from './audio-body';
 import { DeskRatingInput } from '../desk-rating';
-import { deskReviewSettings } from '@/lib/worksheet-image-canvas';
+import { deskReviewSettings } from '@/lib/worksheet-expression';
 import { CategorizeBody } from './categorize-body';
 import { ChoiceBody } from './choice-body';
 import { InkBody } from './ink-body';
@@ -48,22 +48,10 @@ import styles from '../worksheet.module.css';
  *（学生会以为界面坏了）—— 这与 D2 之前面板上那句话逐字相同，只是搬到了这里，
  * 因为它现在与分派是同一件事。
  */
-export type RenderCanvasPhotoTrigger = (state: {
-  openCamera: () => void;
-  openFile: () => void;
-  openPreview: () => void;
-  photoUrl: string;
-  disabled: boolean;
-  uploading: boolean;
-  error: string;
-}) => ReactNode;
-
 export interface QuestionInputProps {
   rewardStyle?: RewardStyle;
   worksheetId?: string;
   localOnly?: boolean;
-  onMediaBusyChange?: (busy: boolean) => void;
-  renderCanvasPhotoTrigger?: RenderCanvasPhotoTrigger;
   node: WorksheetQuestionNode;
   /**
    * 这一题的输入态。`undefined` = **学生一个指头都还没动过**（面板的 `drafts` 里没有它）。
@@ -95,7 +83,7 @@ export interface QuestionInputProps {
   correctBlanks?: Record<string, string>;
 }
 
-export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange, disabled, correctKeys, correctBlanks, localOnly = false, onMediaBusyChange, renderCanvasPhotoTrigger }: QuestionInputProps) {
+export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange, disabled, correctKeys, correctBlanks, localOnly = false }: QuestionInputProps) {
   /**
    * 这一题的**起点**（形状一定与 `node.type` 同族）。
    *
@@ -136,7 +124,7 @@ export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange,
     const deskReview = deskReviewSettings(node);
     return <>
       <AudioBody worksheetId={worksheetId} questionId={node.id} key={node.id} draft={audio}
-        onChange={next => onChange?.(node, next)} disabled={disabled} localOnly={localOnly} onBusyChange={onMediaBusyChange} />
+        onChange={next => onChange?.(node, next)} disabled={disabled} localOnly={localOnly} />
       {deskReview && <DeskRatingInput draft={audio} settings={deskReview} disabled={disabled}
         onChange={deskRating => onChange?.(node, { ...audio, deskRating })} />}
     </>;
@@ -148,8 +136,6 @@ export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange,
     return (
       <PhotoBody
         localOnly={localOnly}
-        onBusyChange={onMediaBusyChange}
-        renderCanvasTrigger={renderCanvasPhotoTrigger}
         draft={pick('photo') ?? { kind: 'photo', url: '' }}
         onChange={(next) => onChange?.(node, next)}
         disabled={disabled}
@@ -255,10 +241,8 @@ export function QuestionInput({ worksheetId, rewardStyle, node, draft, onChange,
   return <p className={styles.cardNote}>（这项任务的作答形式暂时没法在这里作答）</p>;
 }
 
-function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderCanvasTrigger }: {
+function PhotoBody({ draft, onChange, disabled, localOnly }: {
   localOnly: boolean;
-  onBusyChange?: (busy: boolean) => void;
-  renderCanvasTrigger?: RenderCanvasPhotoTrigger;
   draft: Extract<AnswerDraft, { kind: 'photo' }>;
   onChange: (next: AnswerDraft) => void;
   disabled: boolean;
@@ -270,10 +254,6 @@ function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderC
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
-    onBusyChange?.(uploading);
-    return () => onBusyChange?.(false);
-  }, [onBusyChange, uploading]);
 
   const openCamera = () => {
     if (!localOnly && window.isSecureContext && typeof navigator.mediaDevices?.getUserMedia === 'function') {
@@ -311,7 +291,6 @@ function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderC
     }
   };
 
-  const inlineTrigger = renderCanvasTrigger;
   const content = (
     <>
       <input
@@ -319,7 +298,7 @@ function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderC
         className={styles.photoAnswerInput}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        capture={inlineTrigger ? undefined : "environment"}
+        capture="environment"
         disabled={disabled || uploading}
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -330,8 +309,7 @@ function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderC
           }
         }}
       />
-      {inlineTrigger ? inlineTrigger({ openCamera, openFile: () => { inputRef.current?.removeAttribute('capture'); inputRef.current?.click(); }, openPreview: () => setPreview(true),
-        photoUrl: draft.url ? photoSource : '', disabled: disabled || uploading, uploading, error }) : draft.url ? (
+      {draft.url ? (
         <div className={styles.photoAnswerPreview}>
           <div className={styles.photoAnswerImage}>
             <button type="button" className={styles.photoAnswerPreviewButton} onClick={() => setPreview(true)} aria-label="放大照片并调整方向">
@@ -371,10 +349,10 @@ function PhotoBody({ draft, onChange, disabled, localOnly, onBusyChange, renderC
         setPendingPhoto(null);
         void upload(file, needsWebp !== undefined, needsWebp);
       }} />}
-      {!inlineTrigger && error && <p className={styles.photoAnswerError}>{error}</p>}
+      {error && <p className={styles.photoAnswerError}>{error}</p>}
     </>
   );
-  return inlineTrigger ? content : <div className={styles.photoAnswer} data-photo-answer>{content}</div>;
+  return <div className={styles.photoAnswer} data-photo-answer>{content}</div>;
 }
 
 /**

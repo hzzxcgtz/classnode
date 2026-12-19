@@ -83,24 +83,26 @@ export function useAgentController({ onNotice, onDeleteBlocked }: {
     }
   }, [loadAgents]);
 
-  const deleteAgent = useCallback(async (agent: AgentSummary) => {
+  const deleteAgent = useCallback(async (agent: AgentSummary, confirmed = false) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusyOperation(`${agent.id}:delete`);
     try {
-      const usage = await api.checkAgentUsage(agent.id);
-      if (usage.used) {
-        // 把清单一起交给弹窗 —— 它已经在这个响应里了，不要再发一次请求。
-        if (mountedRef.current) callbacksRef.current.onDeleteBlocked(agent, usage.classrooms, usage.worksheets);
-        return;
+      if (!confirmed) {
+        const usage = await api.checkAgentUsage(agent.id);
+        if (usage.used) {
+          // 把清单一起交给弹窗 —— 它已经在这个响应里了，不要再发一次请求。
+          if (mountedRef.current) callbacksRef.current.onDeleteBlocked(agent, usage.classrooms, usage.worksheets);
+          return;
+        }
+        if (!await askConfirmation({
+          title: '删除这个 AI 智能体？',
+          message: `「${agent.name}」的接入配置会被删除，且无法恢复。`,
+          confirmLabel: '删除智能体',
+          tone: 'danger',
+        })) return;
       }
-      if (!await askConfirmation({
-        title: '删除这个 AI 智能体？',
-        message: `「${agent.name}」的接入配置会被删除，且无法恢复。`,
-        confirmLabel: '删除智能体',
-        tone: 'danger',
-      })) return;
-      await api.deleteAgent(agent.id);
+      await api.deleteAgent(agent.id, confirmed);
       await loadAgents();
     } catch (error) {
       if (mountedRef.current) callbacksRef.current.onNotice({ message: `无法删除“${agent.name}”：${error instanceof Error ? error.message : '请求失败'}`, type: 'error' });

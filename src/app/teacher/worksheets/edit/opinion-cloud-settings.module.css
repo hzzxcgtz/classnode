@@ -2,7 +2,7 @@
   display: grid;
   gap: 12px;
   min-width: 0;
-  color: #304b65;
+  color: var(--worksheet-ink, #1e293b);
 }
 
 .head {
@@ -18,7 +18,9 @@
   align-items: center;
   gap: 6px;
   font-size: 1rem;
-  color: #304b65;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--worksheet-ink, #1e293b);
 }
 
 .titleGroup {

@@ -2,7 +2,6 @@ import { readFillAudios, fillAudioSlots } from './worksheet-fill-audio.js';
 import { readAudioAnswer } from './worksheet-audio.js';
 import { INK_DEFAULT_TEXT_SIZE, INK_STROKE_COLOR, isInkColor, isInkFormat, isInkShapeKind, isInkTextSize, type InkValue } from './ink-path.js';
 import { CHAT_IMAGE_URL } from './worksheet-ink.js';
-import { canvasAnswerWidgets, readCanvasAnswers } from './worksheet-image-canvas.js';
 import { answerSlotCount } from './worksheet-questions.js';
 import { analysisAnswerText } from './analysis-question.js';
 import type { QuestionNode } from './worksheet-questions.js';
@@ -278,18 +277,12 @@ export function selectAnalyzeEntries(
   const known = new Set(participants.map((p) => p.participantId));
   const out: AnalyzeEntry[] = [];
   const sectionValues = new Map<string, unknown>();
-  const captureSections = question && (question.type === 'image-canvas' ||
-    ((question.type === 'fill-blank' || question.type === 'choice-blank') && answerSlotCount(question.data) > 1));
+  const captureSections = question && ((question.type === 'fill-blank' || question.type === 'choice-blank') && answerSlotCount(question.data) > 1);
   for (const answer of answers) {
     if (answer.questionId !== questionId) continue;
     if (answer.status !== 'submitted') continue;
     if (!known.has(answer.participantId)) continue;
     if (captureSections) sectionValues.set(answer.participantId, answer.value);
-    if (question?.type === 'image-canvas') {
-      const count = Object.keys(readCanvasAnswers(answer.value) ?? {}).length || Number(Boolean(answer.value && canvasAnswerWidgets(question).some(widget => !widget.mode)));
-      out.push({ studentId: answer.participantId, kind: 'text', text: `已提交 ${count} 个作答区`, gradeState: null });
-      continue;
-    }
     if (question && fillAudioSlots(question).length) {
       const audios = readFillAudios(question, answer.value);
       const row = answer.value && typeof answer.value === 'object' ? answer.value as Record<string, unknown> : {};
@@ -723,6 +716,7 @@ export interface AnalysisPayload {
   previousReview?: PreviousReviewContext;
   /** 教师为本任务关联的其他任务评价；只用于个人评价的跨任务参考。 */
   referenceReviews?: LinkedReviewContext[];
+  reviewProfile?: { options: unknown; curriculum: { gradeLevel?: number | null; subject?: string | null } };
   aiScoring: { enabled: boolean; maxScore: number; unit: string; criteria: string; parts?: Array<{ index: number; maxScore: number }> };
 }
 
@@ -787,6 +781,7 @@ export function buildAnalysisPayload(input: {
   textLimit?: number;
   previousReview?: PreviousReviewContext;
   referenceReviews?: LinkedReviewContext[];
+  reviewProfile?: { options: unknown; curriculum: { gradeLevel?: number | null; subject?: string | null } };
 }): AnalysisPayload {
   const { total, participants } = input;
   // Information collection never inherits a stale answer key or scoring switch.
@@ -848,6 +843,7 @@ export function buildAnalysisPayload(input: {
     text: payloadKind === 'image' ? null : buildTextDocument(question, entries, labels, entries.length, total, input.textLimit),
     sheetLayouts: payloadKind === 'text' ? [] : layoutSheets(entries, labels, knobs),
     knobs,
+    ...(input.reviewProfile ? { reviewProfile: input.reviewProfile } : {}),
     ...(input.previousReview ? { previousReview: input.previousReview } : {}),
     ...(input.referenceReviews?.length ? { referenceReviews: input.referenceReviews } : {}),
     studentAiReviewEnabled: question.studentAiReviewEnabled === true,

@@ -1,5 +1,6 @@
 'use client';
 import { useId, useState, type ReactNode } from 'react';
+import { submitLimitFor } from '../../../../server/src/services/worksheet-submit-limit';
 import { AiReviewFeedback } from './ai-review-feedback';
 import { ReviewTiming } from './review-timing';
 export { ReviewTiming } from './review-timing';
@@ -13,6 +14,8 @@ import { REWARD_STYLE_OPTIONS, pointsUnitLabel } from '@/lib/worksheet-reward';
 import { reviewSourceLabel } from '@/lib/worksheet-review-display';
 
 export interface AnswerReview {
+  allowResubmit?: boolean;
+  feedbackLabels?: import('../../../../server/src/services/worksheet-feedback').FeedbackLabel[];
   id: string; questionId: string; value: unknown;
   status: 'submitted' | 'pending' | 'succeeded' | 'failed' | 'superseded'; source: string;
   phase?: 'queued' | 'running' | null;
@@ -21,7 +24,7 @@ export interface AnswerReview {
   reason: string | null; advice: string | null; error: string | null;
   createdAt: string; evaluatedAt: string | null; evaluationDurationMs?: number | null;
 }
-export function ReviewHistory({ node, reviews, currentValue, onRetry, renderReviewValue, renderReviewActions, renderReviewDetails, teacherView = false }: { node: WorksheetQuestionNode; reviews: AnswerReview[]; currentValue?: unknown; onRetry?: (id: string) => void | Promise<void>; renderReviewValue?: (review: AnswerReview) => ReactNode; renderReviewActions?: (review: AnswerReview) => ReactNode; renderReviewDetails?: (review: AnswerReview) => ReactNode; teacherView?: boolean }) {
+export function ReviewHistory({ node, reviews, currentValue, onRetry, renderReviewValue, renderReviewActions, renderReviewDetails, teacherView = false, rewardInHeader = false }: { node: WorksheetQuestionNode; reviews: AnswerReview[]; currentValue?: unknown; onRetry?: (id: string) => void | Promise<void>; renderReviewValue?: (review: AnswerReview) => ReactNode; renderReviewActions?: (review: AnswerReview) => ReactNode; renderReviewDetails?: (review: AnswerReview) => ReactNode; teacherView?: boolean; rewardInHeader?: boolean }) {
   const accordionName = useId();
   const [retrying, setRetrying] = useState<string | null>(null);
   const retry = async (id: string) => {
@@ -34,18 +37,12 @@ export function ReviewHistory({ node, reviews, currentValue, onRetry, renderRevi
   if (!records.length) return null;
   const currentView = teacherView ? answerView(node, currentValue) : null;
   const currentAudioUrl = currentView?.kind === 'audio' ? currentView.url : null;
-  return <section className={styles.reviewHistory} aria-label="提交与评价记录">
-    <h4 className={styles.reviewHistoryHeading}>提交与评价记录 · {records.length} 条</h4>
-    {records.map((r, index) => <details key={r.id} name={accordionName} className={styles.reviewRevision} onToggle={event => {
-      if (event.currentTarget.open) event.currentTarget.parentElement?.querySelectorAll<HTMLDetailsElement>('details').forEach(item => { if (item !== event.currentTarget) item.open = false; });
-    }}>
-      <summary className={styles.reviewRevisionSummary}>
-        <span className={styles.reviewRevisionIdentity}><strong>{reviewSourceLabel(r.source)}{r.source === 'student' ? ` · 第 ${records.slice(index).filter(item => item.source === 'student').length} 次` : ''}</strong><time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('zh-CN')}</time></span>
-        <span className={styles.reviewRevisionResult}>{(r.status === 'succeeded' || r.status === 'superseded') ? <ReviewReward score={r.score} maxScore={r.maxScore} unit={r.unit} /> : r.status === 'pending' ? (r.phase === 'queued' ? '等待评价' : '正在评价') : r.status === 'submitted' ? '已提交' : '评价失败'}</span>
-        <span className={styles.reviewRevisionChevron} aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m9 5 7 7-7 7" /></svg></span>
-      </summary>
+  const result = (r: AnswerReview) => <span className={styles.reviewRevisionResult}>
+    {(r.status === 'succeeded' || r.status === 'superseded') ? <ReviewReward score={r.score} maxScore={r.maxScore} unit={r.unit} /> : r.status === 'pending' ? (r.phase === 'queued' ? '等待评价' : '正在评价') : r.status === 'submitted' ? '已提交' : '评价失败'}
+  </span>;
+  const body = (r: AnswerReview) => (
       <div className={styles.reviewRevisionBody}>
-      {r.evaluatedAt && <ReviewTiming review={r} />}
+      {!r.reason && !r.advice && r.evaluatedAt && <ReviewTiming review={r} />}
 
       {teacherView && (() => {
         const view = answerView(node, r.value);
@@ -56,11 +53,38 @@ export function ReviewHistory({ node, reviews, currentValue, onRetry, renderRevi
       {r.status === 'superseded' && <p role="status">{r.error || '历史结果，不计入当前成绩'}</p>}
       {renderReviewValue && <div className={styles.reviewRevisionValue}>{renderReviewValue(r)}</div>}
       <div className={styles.reviewEvaluation}><div className={styles.reviewEvaluationText}>
-      <AiReviewFeedback reason={r.reason} advice={r.advice} actions={r.status === 'submitted' ? undefined : renderReviewActions?.(r)}/>
+      <AiReviewFeedback review={r} reason={r.reason} advice={r.advice} actions={r.status === 'submitted' ? undefined : renderReviewActions?.(r)}/>
       </div></div>
       {renderReviewDetails?.(r)}
       {r.status === 'failed' && <ReviewFailure review={r} onRetry={onRetry && r.canRetry !== false && r.id === reviews.find(item => item.source === 'student')?.id ? () => retry(r.id) : undefined} retrying={retrying !== null} />}
       </div>
+  );
+  const single = teacherView && submitLimitFor(node, records[0].allowResubmit === true) === 1;
+  if (single) {
+    const review = records[0];
+    return <section aria-label="评价结果">
+      {!rewardInHeader && <div className={styles.reviewHistoryHeading}>{result(review)}</div>}
+      {body(review)}
+      {records.length > 1 && <details className={styles.reviewRevision}>
+        <summary className={styles.reviewRevisionSummary}>查看以往评价</summary>
+        {records.slice(1).map(row => <div key={row.id}>
+          {result(row)}
+          {body(row)}
+        </div>)}
+      </details>}
+    </section>;
+  }
+  return <section className={styles.reviewHistory} aria-label="提交与评价记录">
+    <h4 className={styles.reviewHistoryHeading}>提交与评价记录 · {records.length} 条</h4>
+    {records.map((r, index) => <details key={r.id} name={accordionName} className={styles.reviewRevision} onToggle={event => {
+      if (event.currentTarget.open) event.currentTarget.parentElement?.querySelectorAll<HTMLDetailsElement>('details').forEach(item => { if (item !== event.currentTarget) item.open = false; });
+    }}>
+      <summary className={styles.reviewRevisionSummary}>
+        <span className={styles.reviewRevisionIdentity}><strong>{reviewSourceLabel(r.source)}{r.source === 'student' ? ` · 第 ${records.slice(index).filter(item => item.source === 'student').length} 次` : ''}</strong><time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('zh-CN')}</time></span>
+        {result(r)}
+        <span className={styles.reviewRevisionChevron} aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m9 5 7 7-7 7" /></svg></span>
+      </summary>
+      {body(r)}
     </details>)}
   </section>;
 }
@@ -105,7 +129,7 @@ export function SubmissionHistory({ reviews, onRetry, renderReviewValue }: {
             </header>
             {renderReviewValue && <div className={styles.submissionWork}>{renderReviewValue(review)}</div>}
             {review.status === 'superseded' && <p className={styles.submissionNote} role="status">{review.error || '历史结果，不计入当前成绩'}</p>}
-            <AiReviewFeedback reason={review.reason} advice={review.advice} />
+            <AiReviewFeedback review={review} reason={review.reason} advice={review.advice} />
             {review.status === 'failed' && <ReviewFailure review={review} onRetry={onRetry && review.id === latestId && review.canRetry !== false ? () => retry(review.id) : undefined} retrying={retrying === review.id} />}
           </article>
         </li>;

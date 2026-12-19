@@ -1,4 +1,3 @@
-import { chineseStudentSurname } from './student-surname.ts';
 import { extractAnalysisProtocol, analysisProtocolJson } from '../../server/src/services/analysis-protocol.ts';
 
 /** 兼容历史报告里的显式姓名：正文隐藏，只有能唯一对应名单时提供悬停名单。 */
@@ -93,10 +92,21 @@ export function classReportContent(text: string, entries: readonly { studentId: 
   return { text: content, groups };
 }
 
-/** 中文姓名保留常见复姓；外文、混合名称用完整名称，避免臆造姓氏。 */
 export function reportStudentLabel(names: readonly string[]): string {
-  const name = names[0]?.trim() ?? '';
+  const name = names[0]?.trim();
   if (!name) return '相关同学';
-  const surname = chineseStudentSurname(name) ?? name;
-  return `${names.length}人 · ${surname}同学${names.length > 1 ? '等' : ''}`;
+  return names.length > 1 ? `${name}等${names.length}人` : name;
+}
+
+/** 只取报告中显式引用且能在当前任务名单中逐一核实的分组。 */
+export function sectionEvidenceIds(body: string, groups: readonly { id: string; studentIds: string[] }[],
+  entries: readonly { studentId: string }[]) {
+  const allowed = new Set(entries.map(e => e.studentId));
+  const ids = new Set<string>();
+  for (const match of body.matchAll(/\[[^\]\n]*\]\(#classnode-group-([\w-]+)\)/g)) {
+    const matches = groups.filter(g => g.id === match[1]);
+    if (matches.length !== 1 || !matches[0].studentIds.every(id => allowed.has(id))) continue;
+    for (const id of matches[0].studentIds) ids.add(id);
+  }
+  return [...ids];
 }

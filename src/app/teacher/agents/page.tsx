@@ -29,7 +29,7 @@ export default function AgentsPage() {
   const [toast, setToast] = useState<{ show: boolean; msg: string; type: 'success' | 'error' }>({ show: false, msg: '', type: 'success' });
   const toastTimerRef = useRef<number | null>(null);
   const [errorTip, setErrorTip] = useState<AgentErrorTipData | null>(null);
-  const [deleteBlocked, setDeleteBlocked] = useState<{ agentName: string; classrooms: RelatedClassroom[]; worksheets: RelatedWorksheet[] } | null>(null);
+  const [deleteBlocked, setDeleteBlocked] = useState<{ agent: AgentSummary; classrooms: RelatedClassroom[]; worksheets: RelatedWorksheet[] } | null>(null);
   const [agentSearch, setAgentSearch] = useState('');
   /**
    * ★ 2026-09-25：共享 API Token 的列表。
@@ -56,7 +56,7 @@ export default function AgentsPage() {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = window.setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
     },
-    onDeleteBlocked: (agent, classrooms, worksheets) => setDeleteBlocked({ agentName: agent.name, classrooms, worksheets }),
+    onDeleteBlocked: (agent, classrooms, worksheets) => setDeleteBlocked({ agent, classrooms, worksheets }),
   });
 
   useEffect(() => () => {
@@ -290,7 +290,7 @@ export default function AgentsPage() {
         <Pagination current={agentPage} total={filteredAgents.length} pageSize={agentPageSize} pageSizeOptions={[8, 12, 20, 40, 60]} onChange={setAgentPage} onPageSizeChange={setAgentPageSize} />
       )}
 
-      {deleteBlocked && <AgentDeleteBlockedDialog agentName={deleteBlocked.agentName} classrooms={deleteBlocked.classrooms} worksheets={deleteBlocked.worksheets} onClose={() => setDeleteBlocked(null)} />}
+      {deleteBlocked && <AgentDeleteBlockedDialog agentName={deleteBlocked.agent.name} onConfirm={() => { setDeleteBlocked(null); void deleteAgent(deleteBlocked.agent, true); }} classrooms={deleteBlocked.classrooms} worksheets={deleteBlocked.worksheets} onClose={() => setDeleteBlocked(null)} />}
       {relatedClassrooms && (
         <AgentRelatedClassroomsDialog
           agentName={relatedClassrooms.agent.name}

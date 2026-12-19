@@ -58,6 +58,7 @@ import {
   categorizeRemoveZone,
   choiceModePatch,
   contentReducer,
+  planTaskMove,
   createEmptyContent,
   createHistory,
   displayPoints,
@@ -3932,4 +3933,81 @@ test('主题底图随同主题调序保留，题目移到其他主题时清理�
   const removed = contentReducer(reordered, { kind: 'remove', id: question.id });
   assert.deepEqual(removed.present.nodes[0].data.themeLayout, { ...themeLayout, placements: [] });
   assert.deepEqual(contentReducer(removed, { kind: 'undo' }).present, reordered.present);
+});
+
+test('调序允许隔项引用，倒序时只解除冲突的引用，撤销恢复原顺序和全部关联', () => {
+  const b = node('b', '修改', { referenceTaskIds: ['p', 'a'] });
+  const before = contentOf(taskNode('t', '主题', [node('p'), node('a'), b, node('x')]));
+  const valid = planTaskMove(before, { kind: 'reorder', id: 'x', toIndex: 2 });
+  assert.deepEqual(valid.conflicts, []);
+  assert.equal(valid.moved.nodes[0].children[3], b);
+  const motion = { kind: 'reorder' as const, id: 'b', toIndex: 1 };
+  const plan = planTaskMove(before, motion);
+  assert.deepEqual(plan.conflicts, [{ source: 'a', target: 'b' }]);
+  assert.equal(plan.together, before);
+  const initial = createHistory(before);
+  assert.equal(contentReducer(initial, motion), initial);
+  const action = { kind: 'commitMove' as const, before, after: plan.moved };
+  const moved = contentReducer(initial, action);
+  assert.deepEqual(moved.present.nodes[0].children[1].data.referenceTaskIds, ['p']);
+  assert.equal(contentReducer(moved, action), moved);
+  assert.equal(contentReducer(moved, { kind: 'undo' }).present, before);
+});
+
+test('连锁关联向前、向后移动保留原序，跳过无关任务', () => {
+  const a = node('a');
+  const b = node('b', '', { referenceTaskIds: ['a'] });
+  const c = node('c', '', { referenceTaskIds: ['b'] });
+  const x = node('x');
+  const before = contentOf(taskNode('t', '', [a, x, b, c]));
+  const up = planTaskMove(before, { kind: 'reorder', id: 'c', toIndex: 0 });
+  assert.deepEqual(up.together?.nodes[0].children, [a, b, c, x]);
+  const down = planTaskMove(before, { kind: 'reorder', id: 'a', toIndex: 3 });
+  assert.deepEqual(down.together?.nodes[0].children, [x, a, b, c]);
+});
+
+test('整组调序保留主题边界，跨主题移动则只带必要任务，落点与关联一起撤销', () => {
+  const a = node('a');
+  const b = node('b', '', { referenceTaskIds: ['a'] });
+  const x = node('x');
+  const first = taskNode('t1', '', [a, x]);
+  const middle = taskNode('t2', '', []);
+  const last = taskNode('t3', '', [b]);
+  const before = contentOf(first, middle, last);
+  const grouped = planTaskMove(before, { kind: 'reorder', id: 't1', toIndex: 2 });
+  assert.deepEqual(grouped.together?.nodes, [middle, first, last]);
+  const plan = planTaskMove(before, {
+    kind: 'moveToTheme', id: 'a', fromId: 't1', toId: 't3',
+    layout: { version: 1, imageUrl: '/image.png', width: 800, height: 600, placements: [{ questionId: 'a', x: .2, y: .5 }] },
+  });
+  assert.ok(plan.together);
+  assert.deepEqual(plan.together.nodes[0].children, [x]);
+  assert.deepEqual(plan.together.nodes[2].children, [a, b]);
+  assert.ok(plan.together.nodes[2].data.themeLayout);
+  const moved = contentReducer(createHistory(before), { kind: 'commitMove', before, after: plan.together });
+  assert.equal(contentReducer(moved, { kind: 'undo' }).present, before);
+});
+
+test('任务反馈选项在保存后保留，其他任务的反馈和计分设置不受影响', () => {
+  const feedbackOptions = {template:'process', strategy:'explain', length:'long'};
+  const first = node('first', '方法', {aiScoringEnabled:true, aiScoringMaxScore:5});
+  const second = node('second', '结果');
+  const state = twoLevel(taskNode('t', '探究', [first, second]));
+  const changed = contentReducer(state, { kind: 'updateData', id:'first', patch:{ feedbackOptions } });
+  const saved = buildPayload('实验', '', SETTINGS, changed.present).content.nodes[0].children;
+  assert.deepEqual(saved[0].data, { ...first.data, feedbackOptions });
+  assert.deepEqual(saved[1], second);
+  assert.equal(contentReducer(changed, {kind:'undo'}).present, state.present);
+});
+
+test('连续评价条件失效后恢复自动匹配，撤销同时恢复条件与原手选模板', () => {
+  const question = newQuestion('short-answer');
+  const feedbackOptions = { template: 'progress', strategy: 'hint', length: 'long' };
+  question.data = { ...question.data, submitLimit: 3, feedbackOptions };
+  const start = createHistory(contentOf(question));
+  const off = contentReducer(start, { kind: 'updateData', id: question.id, patch: { submitLimit: 1 } });
+  assert.deepEqual(off.present.nodes[0].data.feedbackOptions, { ...feedbackOptions, template: null });
+  const on = contentReducer(off, { kind: 'updateData', id: question.id, patch: { submitLimit: 3 } });
+  assert.deepEqual(on.present.nodes[0].data.feedbackOptions, { ...feedbackOptions, template: null });
+  assert.deepEqual(contentReducer(off, { kind: 'undo' }).present, start.present);
 });

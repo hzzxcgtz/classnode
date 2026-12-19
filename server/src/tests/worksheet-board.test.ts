@@ -168,7 +168,7 @@ const SAMPLE_CONTENT = {
       //   ⚠️ 夹具里**必须真的建一份** —— 下面那条阳性对照会**遍历整个 `ANSWER_KEYS`**，
       //   要求每个键都在教师读端点上看得见；夹具里没有，那条对照就塌了，
       //   而「学生端搜不到」也就成了空判据（压根没有，当然搜不到）。
-      data: { evaluationText:'评价依据', evaluationImages:['/uploads/chat/chat-123e4567-e89b-42d3-a456-426614174000.png'], audioCriteria: '口头解释原因', audioReference: '参考观察依据', rubricText: '要点完整 3 分，能举出实例再加 2 分', rubricImageUrl: '/uploads/rubric/photosynthesis.png', analysisFocus: '重点关注证据与结论的联系', wordCloudRequirements: '提炼 5～7 个关键词', opinionCloudMode: 'auto', opinionCloudCategories: [{ id: 'c1', name: '观察方法', criteria: '提到如何观察' }, { id: 'c2', name: '观察发现', criteria: '提到观察到的现象' }], __analysisContext: '仅供教师分析的教学情境' },
+      data: { evaluationText:'评价依据', evaluationImages:['/uploads/chat/chat-123e4567-e89b-42d3-a456-426614174000.png'], audioCriteria: '口头解释原因', audioReference: '参考观察依据', rubricText: '要点完整 3 分，能举出实例再加 2 分', rubricImageUrl: '/uploads/rubric/photosynthesis.png', analysisFocus: '重点关注证据与结论的联系', wordCloudRequirements: '提炼 5～7 个关键词', opinionCloudEnabled: true, opinionCloudBlankId: 'formula', opinionCloudMode: 'auto', opinionCloudCategories: [{ id: 'c1', name: '观察方法', criteria: '提到如何观察' }, { id: 'c2', name: '观察发现', criteria: '提到观察到的现象' }], __analysisContext: '仅供教师分析的教学情境' },
       children: [],
     },
     {
@@ -314,15 +314,7 @@ test('安全：响应里**不存在 ANSWER_KEYS 中的任何一个键**，且不
         },
         explanation: '两个氢一个氧',
       },
-    }), fillCombinationSecurityFixture(), {
-      id: 'canvas-fixture', type: 'image-canvas', prompt: '图文示例', inputMode: 'keyboard', children: [],
-      data: { imageCanvas: { url: '/uploads/chat/chat-1.png', width: 100, height: 100, widgets: [
-        { id: 'canvas-note', kind: 'answer', mode: 'keyboard', x: 10, y: 10, width: 40, height: 20,
-          canvasEvaluation: { mode: 'ai', criteria: '图文题教师专用评价要求' } },
-        { id: 'region-1', kind: 'answer', mode: 'region-match', x: 55, y: 10, width: 40, height: 20,
-          matchConfig: { id: 'word-1', text: '珊瑚', correct: '答对', incorrect: '再看看' } },
-      ] } },
-    }]}},
+    }), fillCombinationSecurityFixture()]}},
   });
   const classroom = await db.prisma.classroom.create({ data: { code: '9002', title: '安全课堂', mode: 'standard' } });
   await db.prisma.classroomWorksheet.create({ data: { classroomId: classroom.id, worksheetId: worksheet.id } });

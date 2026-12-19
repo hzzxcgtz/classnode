@@ -1,7 +1,9 @@
 'use client';
 
-import { canvasReviewSections, formatReviewText } from '@/lib/worksheet-review-display';
-import { IconChevronDown, IconFileSearch } from '@tabler/icons-react';
+import { FeedbackHeading } from '../../classroom/worksheet/feedback-heading';
+import { ReviewRewardText } from '@/components/review-reward-text';
+import { reviewGroups, formatReviewAdvice, formatReviewText } from '@/lib/worksheet-review-display';
+import { IconFileSearch } from '@tabler/icons-react';
 import { ReviewPreviewButton } from './review-preview';
 import { StudentLecturePreview } from './student-lecture-preview';
 import { TeacherPendingText } from '@/components/teacher-pending-text';
@@ -18,7 +20,6 @@ import { activeWorksheetAnalysisTask, startWorksheetAnalysisTask, stopWorksheetA
 import { worksheetAnalysisProgressLabel } from '@/lib/worksheet-analysis-progress';
 import { localizeLegacyLabels } from '@/lib/worksheet-analysis-cells';
 import { AnalysisReport } from './analysis-report';
-import { canvasClassReportMarkdown } from '@/lib/worksheet-analysis-markdown';
 import { scoreParticipantMeta, sortAnalysisScores } from '@/lib/worksheet-analysis-score-display';
 import { RewardIcon } from '@/components/worksheet-reward-icon';
 import { pointsUnitLabel, REWARD_STYLE_OPTIONS } from '@/lib/worksheet-reward';
@@ -28,7 +29,6 @@ import { worksheetAnalysisActions } from '@/lib/worksheet-analysis-actions';
 
 export type AnalysisOperation = 'analyzing' | null;
 export type AnalysisRunStage = 'preparing' | 'sending' | 'analyzing' | 'finalizing' | null;
-type ReviewRegion = { id: string; title: string; reviewId: string; reason?: string; advice?: string };
 
 /**
  * 「AI 分析」的**取数 + 呈现**，抽成统一结果面板（★ 2026-09-28，规格 §6.2）。
@@ -206,7 +206,7 @@ export function useWorksheetAnalysis(
       }, 150);
     };
     const stopReview = on('worksheet-analysis-updated', data => {
-      if (data.worksheetId === worksheetId && (!data.sectionProgressQuestionId || data.sectionProgressQuestionId === questionId)) refresh();
+      if (data.worksheetId === worksheetId) refresh();
     });
     const stopBatches = on('worksheet-analysis-batches', data => {
       if (data.classroomId === classroomId && data.worksheetId === worksheetId && data.questionId === questionId) {
@@ -228,7 +228,7 @@ export function useWorksheetAnalysis(
     setRunElapsedSeconds(0);
     setRunMessage(null);
     setError(null);
-    if (!incremental && !only?.length) setPayload(previous => previous ? { ...previous, sectionProgress: undefined, batchProgress: undefined } : previous);
+    if (!incremental && !only?.length) setPayload(previous => previous ? { ...previous, batchProgress: undefined } : previous);
     try {
       const task = startWorksheetAnalysisTask({
         classroomId, worksheetId, questionId, regrade, incremental, analysisOnly,
@@ -291,7 +291,7 @@ export function AnalysisBanners({ state }: { state: WorksheetAnalysisState }) {
       {/* 「算完之后又有人交了」—— 服务端算的，必须显眼。否则教师会把一份不完整的名单当成当前的。 */}
       {!state.busy && state.payload?.stale && state.payload.narrative && (
         <div style={{ padding: '8px 18px', background: '#edf5ff', borderBottom: '1px solid #d7e5f4', color: '#315f8c', fontSize: '0.82rem', flex: '0 0 auto' }}>
-          {state.payload.canvasSectionOnly ? '作答或分析依据有更新，可重新生成各作答区的分析。' : '作答或分析依据有更新，重新生成班级分析后即可纳入总结。'}
+          作答或分析依据有更新，重新生成班级分析后即可纳入总结。
         </div>
       )}
       {state.error && (
@@ -307,7 +307,7 @@ export function AnalysisBanners({ state }: { state: WorksheetAnalysisState }) {
  * 正文（文档 / 联系表 / 解读 / 确认块）。
  * ⚠️ **从 `analysis-overlay.tsx` 原样搬过来**，行为一个字没改。
  */
-export function AnalysisBody({ state, classroomId, worksheetId, questionId, nameOf, compact = false }: {
+export function AnalysisBody({ node, state, classroomId, worksheetId, questionId, nameOf, compact = false }: {
   compact?: boolean;
   state: WorksheetAnalysisState;
   classroomId: string;
@@ -329,6 +329,7 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
    * ⚠️ 缺省不传时优先使用服务端随本次教师查询返回的 `participantNames`；这个映射
    * 只回到教师端，不会进入发给第三方 AI 的载荷。
    */
+  node?: import('@/lib/types').WorksheetQuestionNode | null;
   nameOf?: (participantId: string) => string | null;
   onOpenStudent?: (participantId: string) => void;
 }) {
@@ -336,19 +337,15 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
   const sheets = payload?.sheetLayouts ?? [];
   const batchProgress = payload?.batchProgress ?? [];
   const summaryOnly = payload?.aiScoring.enabled && !payload.rawClassAnalysis;
-  const sectionProgress = payload?.sectionProgress ?? [];
   const generatingReport = batchProgress.length > 0 || (state.busy && state.activeAction !== 'incremental');
-  const classSections = sectionProgress.length ? sectionProgress : generatingReport ? [] : payload?.sectionAnalysis ?? [];
+  const classSections = generatingReport ? [] : payload?.sectionAnalysis ?? [];
   const showClassReport = classSections.length > 0 || Boolean(payload?.narrative && !generatingReport);
-  const maxScore = payload?.canvasSectionOnly ? 0 : payload?.perStudent?.maxScore ?? 0;
+  const maxScore = payload?.perStudent?.maxScore ?? 0;
   const scoreUnit = payload?.perStudent?.unit;
   const reviewTitle = maxScore > 0 ? '全班 AI 评分明细' : '全班 AI 评价明细';
   const scoreRows = payload?.perStudent?.scores ?? [];
   const pendingIds = payload?.pendingReviewIds ?? [];
-  const canvasReviews = payload?.canvasStudentReviews ?? [];
-  const reviewRows = payload?.canvasSectionOnly
-    ? canvasReviews.map(({ studentId, reason, advice }) => ({ studentId, score: null, reason: reason ?? '', advice: advice ?? '' }))
-    : [...scoreRows, ...pendingIds.filter(id => !scoreRows.some(row => row.studentId === id))
+  const reviewRows: typeof scoreRows = [...scoreRows, ...pendingIds.filter(id => !scoreRows.some(row => row.studentId === id))
       .map(studentId => ({ studentId, score: null, reason: '', advice: '' }))];
   const pendingMessage = state.runMessage || (state.activeAction === 'incremental'
     ? '正在补评未评学生，请稍等…'
@@ -357,13 +354,10 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
   const [initialMode,setInitialMode]=useState<'answer'|'review'>('answer');
   const [taskStudent, setTaskStudent] = useState<string | null>(null);
-  const [taskRegion, setTaskRegion] = useState<ReviewRegion>();
-  const canvasReview = canvasReviews.find(row => row.studentId === taskStudent);
   const taskOpener = useRef<HTMLElement | null>(null);
   const taskOpenerGroup = useRef<string | null>(null);
-  const openTask = (participantId: string, mode: 'answer'|'review' = 'answer', region?: ReviewRegion) => {
+  const openTask = (participantId: string, mode: 'answer'|'review' = 'answer') => {
     setInitialMode(mode);
-    setTaskRegion(region);
     taskOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     taskOpenerGroup.current = taskOpener.current?.getAttribute('data-student-group') ?? null;
     setSelectedStudent(participantId); setTaskStudent(participantId);
@@ -405,14 +399,12 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
 
   return (
     <div className={`${styles.body} ${compact ? styles.compactBody : ''}`}>
-      {taskStudent && payload && <StudentLecturePreview initialMode={initialMode} key={`${classroomId}:${worksheetId}:${questionId}:${taskStudent}:${taskRegion?.id ?? ''}`}
+      {taskStudent && payload && <StudentLecturePreview initialMode={initialMode} key={`${classroomId}:${worksheetId}:${questionId}:${taskStudent}`}
         classroomId={classroomId} worksheetId={worksheetId} questionId={questionId} participantId={taskStudent}
         studentName={payload.participantNames?.[taskStudent] ?? nameOf?.(taskStudent) ?? '学生'}
-        reviewRegion={taskRegion}
-        reason={taskRegion ? taskRegion.reason : canvasReview ? canvasReview.reason : payload.perStudent?.scores.find(row => row.studentId === taskStudent)?.reason}
-        advice={taskRegion ? taskRegion.advice : canvasReview ? canvasReview.advice : payload.perStudent?.scores.find(row => row.studentId === taskStudent)?.advice || payload.feedback?.students.find(row => row.studentId === taskStudent)?.advice}
-        reviewAnnotationId={taskRegion ? `${classroomId}:${worksheetId}:${taskStudent}:${questionId}:${taskRegion.reviewId}:${taskRegion.id}`
-          : canvasReview ? `${classroomId}:${worksheetId}:${taskStudent}:${questionId}:${canvasReview.id}` : undefined}
+        feedbackLabels={payload.perStudent?.scores.find(row => row.studentId === taskStudent)?.feedbackLabels}
+        reason={payload.perStudent?.scores.find(row => row.studentId === taskStudent)?.reason}
+        advice={payload.perStudent?.scores.find(row => row.studentId === taskStudent)?.advice || payload.feedback?.students.find(row => row.studentId === taskStudent)?.advice}
         score={payload.perStudent?.scores.find(row => row.studentId === taskStudent)?.score}
         maxScore={payload.perStudent?.maxScore} unit={payload.perStudent?.unit}
         onClose={closeTask} />}
@@ -459,12 +451,10 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
             {sortAnalysisScores(reviewRows, payload.entries).map(item => {
               const name = payload.participantNames?.[item.studentId] ?? nameOf?.(item.studentId) ?? '未命名学生';
               const pending = pendingIds.includes(item.studentId);
-              const advice = item.advice || (!payload.canvasSectionOnly ? payload.feedback?.students.find(row => row.studentId === item.studentId)?.advice : null);
+              const advice = item.advice || (payload.feedback?.students.find(row => row.studentId === item.studentId)?.advice);
               const { number } = scoreParticipantMeta(payload.entries, item.studentId);
-              const review = canvasReviews.find(row => row.studentId === item.studentId);
-              const areas = review ? canvasReviewSections(item.reason, item.advice, review.regionIds ?? []) : [];
               return (
-                <div className={`${styles.scoreRow} ${selectedStudent === item.studentId ? styles.scoreRowSelected : ''}`} key={item.studentId} data-areas={areas.length > 0 || undefined}
+                <div className={`${styles.scoreRow} ${selectedStudent === item.studentId ? styles.scoreRowSelected : ''}`} key={item.studentId}
                   tabIndex={0} role="group" aria-label={`${name}的${maxScore > 0 ? '评分' : '评价'}`}
                   onClick={() => setSelectedStudent(item.studentId)}
                   onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setSelectedStudent(item.studentId); } }}>
@@ -484,28 +474,19 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
                       </span>;
                     })()}
                   </strong>}
-                  {!pending && review && areas.length > 0 ? <div className={styles.reviewAreas}>
-                    {areas.map(area => {
-                      const region = area.id ? { ...area, id: area.id, reviewId: review.id } : undefined;
-                      return <div key={area.key} className={styles.reviewArea}>
-                        <details>
-                          <summary><IconChevronDown size={16} aria-hidden="true" />{area.title}</summary>
-                          <div className={styles.reviewAreaBody}>
-                            {area.reason && <p>{formatReviewText(area.reason)}</p>}
-                            {area.advice && <div className={styles.scoreAdvice}><strong>支点博士的建议</strong><p>{formatReviewText(area.advice)}</p></div>}
-                          </div>
-                        </details>
-                        <div className={styles.reviewAreaActions}>
-                          {region && <button type="button" className={styles.answerShortcut} onClick={() => openTask(item.studentId, 'answer', region)}
-                            title="放大讲评本区作答" aria-label={`查看${name}的${area.title}作答`}><IconFileSearch size={18} stroke={1.7} aria-hidden="true" /></button>}
-                          <ReviewPreviewButton openExternally={region ? () => openTask(item.studentId, 'review', region) : undefined}
-                            annotationId={`${review.id}:${area.key}`} title={`${name} · ${area.title}`} studentName={name} sectionTitle={area.title} reason={area.reason} advice={area.advice} />
-                        </div>
-                      </div>;
-                    })}
-                  </div> : !pending && <div className={styles.scoreReason}>
+                  {!pending && <div className={styles.scoreReason}>
                     <div className={styles.scoreReasonHeading}>
-                      <span>{formatReviewText(item.reason || '智能体未补充简短评价')}</span>
+                      <div className={styles.scoreBlocks}>
+                        {reviewGroups(item.reason || (advice ? '' : '智能体未补充简短评价'), advice, item.feedbackLabels).map(group =>
+                          <div key={group.title}>
+                            {group.title && <strong>{group.title}</strong>}
+                            {group.blocks.map((block, index) =>
+                              <div className={styles.scoreBlock} key={index}>
+                                <FeedbackHeading title={block.title} icon={block.icon} advice={block.advice}/>
+                                <p>{block.advice ? formatReviewAdvice(block.text) : <ReviewRewardText text={formatReviewText(block.text)}/>}</p>
+                              </div>)}
+                          </div>)}
+                      </div>
                       <div className={styles.scoreReviewActions}>
                         <button type="button" className={styles.answerShortcut}
                           onClick={() => openTask(item.studentId)} title="放大讲评学生作答" aria-label={`查看${name}的本题作答`}>
@@ -514,17 +495,6 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
                         <ReviewPreviewButton openExternally={() => openTask(item.studentId, 'review')} annotationId={`${classroomId}:${worksheetId}:${questionId}:${item.studentId}`} title={`${name} · AI 评价与建议`} reason={item.reason} advice={advice} score={item.score} maxScore={maxScore} unit={scoreUnit} />
                       </div>
                     </div>
-                    {advice && (
-                      <div className={styles.scoreAdvice}>
-                        <strong className={styles.scoreAdviceHeading}>
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.9.6-1.5 1.5-1.5 2.5h-4c0-1-.6-1.9-1.5-2.5Z" />
-                          </svg>
-                          支点博士的建议
-                        </strong>
-                        <p>{formatReviewText(advice)}</p>
-                      </div>
-                    )}
                   </div>}
                 </div>
               );
@@ -535,27 +505,17 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
 
       {!loading && payload && payload.covered > 0 && showClassReport && (
         <section className={styles.resultCard} aria-label="全班分析结果">
-          {payload.canvasSectionOnly ? (
-            classSections.length ? <>
-              {!sectionProgress.length && payload.narrative && <p className={styles.analysisCoverage}>{localize(payload.narrative)?.replace(/^>\s*/, '')}</p>}
-              {classSections.map(section => <details open key={section.id} className={styles.answerArea}>
-                <summary className={styles.answerAreaTitle}><IconChevronDown size={18} aria-hidden="true" />{section.title}</summary>
-                <AnalysisReport onOpenStudent={openTask} className={styles.resultText} payload={payload}
-                  text={canvasClassReportMarkdown(localize(section.findings) ?? '')} />
-              </details>)}
-            </> : <p className={styles.analysisNotice}>这份分析使用旧版格式。点击「更新全班分析」可查看每个作答区的报告。</p>
-          ) : <>
-            <AnalysisReport onOpenStudent={openTask} className={styles.resultText} payload={payload} text={localize(payload.narrative) ?? ''} />
-            {Boolean(payload.sectionAnalysis?.length) && <h4 className={styles.reportSectionsTitle}>按作答区查看</h4>}
+            <AnalysisReport classroomId={classroomId} worksheetId={worksheetId} node={node} onOpenStudent={openTask} className={styles.resultText} payload={payload} text={localize(payload.narrative) ?? ''} />
+            {Boolean(payload.sectionAnalysis?.length) && <h4 className={styles.reportSectionsTitle}>逐空查看</h4>}
             {payload.sectionAnalysis?.map(section => <section key={section.id} className={styles.sectionProgressCard}>
               <h4>{section.title}</h4>
               <Markdown className={styles.resultText} allowImages={false}>{localize(section.findings) ?? ''}</Markdown>
               {section.students.length > 0 && <details className={styles.analysisSection}>
-                <summary>查看本区作答详情</summary>
+                <summary>查看本空作答详情</summary>
                 <div className={styles.analysisSectionStudents}>
                   {section.students.map(student => <details key={student.studentId}>
                     <summary>{payload.participantNames?.[student.studentId] ?? '学生'}{student.correct === null ? '' : student.correct ? ' · 正确' : ' · 待订正'}</summary>
-                    {student.value == null ? <p>本区没有已提交作答。</p> : <>
+                    {student.value == null ? <p>本空没有已提交作答。</p> : <>
                       <AnswerViewBody node={{ id: questionId, type: 'short-answer', prompt: section.title, inputMode: 'keyboard', data: {}, children: [] }}
                         value={student.value} neutral />
                       {section.mode === 'ai' && <p>{student.feedback ?? '本次未取得这位学生的分区反馈。'}</p>}
@@ -564,7 +524,6 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
                 </div>
               </details>}
             </section>)}
-          </>}
         </section>
       )}
 
@@ -573,8 +532,8 @@ export function AnalysisBody({ state, classroomId, worksheetId, questionId, name
         <TeacherPendingText>{pendingMessage}</TeacherPendingText>
       </div>}
 
-      {!loading && !state.busy && payload && payload.covered > 0 && !payload.narrative && !sectionProgress.length && !batchProgress.length && (
-        <div className={styles.analysisNotice}>{(scoreRows.length || canvasReviews.length) ? '学生个人评价已更新。需要了解全班情况时，可生成全班分析。' : '已收到学生作品。可生成全班分析，查看整体情况。'}</div>
+      {!loading && !state.busy && payload && payload.covered > 0 && !payload.narrative && !batchProgress.length && (
+        <div className={styles.analysisNotice}>{scoreRows.length ? '学生个人评价已更新。需要了解全班情况时，可生成全班分析。' : '已收到学生作品。可生成全班分析，查看整体情况。'}</div>
       )}
 
       {!loading && payload && payload.covered > 0 && (

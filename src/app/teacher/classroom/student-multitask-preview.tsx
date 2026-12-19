@@ -14,7 +14,6 @@ import { isMultipleChoice } from '@/lib/worksheet-questions';
 import { answerView } from '@/lib/worksheet-answer-view';
 import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
-import { canvasAutoReviewIds } from '@/lib/worksheet-image-canvas';
 import { getApiBaseUrl } from '@/lib/api-base';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import taskStyles from './student-task-preview.module.css';
@@ -103,7 +102,7 @@ function MultiTaskCard({ index, task, reviews, fontSize }: {
   const kind = answerView(node, value).kind;
   const promptImage = readPromptImage(node);
   const taskReviews = useMemo(() => reviews.filter(review => review.questionId === node.id), [reviews, node.id]);
-  const showHistory = node.type === 'image-canvas' ? canvasAutoReviewIds(node).length > 0 : aiEvaluationEnabled(node);
+  const showHistory = aiEvaluationEnabled(node);
   return <article className={styles.card} aria-label={`第 ${index + 1} 个任务：${label}`}>
     <header className={styles.cardHead}>
       <span className={styles.questionNumber}>第 {label} 题</span>

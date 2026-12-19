@@ -1629,6 +1629,7 @@ test('只更新全班分析：自动评价开关回传，模型返回的评分�
   const p = db.prisma;
   const agent = await makeAgent(p, 'coze', fake.base);
   const node = JSON.parse(JSON.stringify(DRAWING_AI));
+  node.data.classReportOptions = { template: 'thinking', focus: 'teaching', length: 'long' };
   node.data.studentAiReviewEnabled = true;
   const { worksheet, classroom } = await seed(p, { analysisAgentId: agent.id, node });
   const srv = await withServer(p);
@@ -1644,6 +1645,12 @@ test('只更新全班分析：自动评价开关回传，模型返回的评分�
   const run = await fetch(`${runUrl(srv.base, worksheet.id, 'q3', classroom.id)}&analysisOnly=true`, { method: 'POST' });
   assert.equal(run.status, 200, await run.clone().text());
   const result = await run.json();
+  assert.match(fake.messages[0], /思维分析 · 教学改进/);
+  assert.match(fake.messages[0], /600～1000字/);
+  assert.match(fake.messages[0], /### 启发追问/);
+  assert.equal(result.classReport.template, 'thinking');
+  const refreshed = await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id));
+  assert.deepEqual((await refreshed.json()).classReport, result.classReport);
   assert.match(result.narrative, /本次纳入 1 份/);
   assert.match(result.narrative, /整体分析已更新/);
   assert.deepEqual(result.feedback.students.map((row: { advice: string }) => row.advice), ['已有个人建议']);
@@ -1801,4 +1808,37 @@ test('课前文字样本保存时不调用 AI，看板生成时一次发送样�
   assert.equal(await prisma.worksheetResponse.count(), 0);
   assert.equal(await prisma.worksheetAnswer.count(), 0);
   assert.equal(await prisma.worksheetQuestionAnalysis.count(), 0);
+});
+
+test('进步追踪只使用当前提交之前的成功评价，首稿不虚构进步', async t => {
+  const { prisma, dir } = await openTempDb();
+  t.after(async () => { await prisma.$disconnect(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const agent = await makeAgent(prisma, 'coze', null);
+  const node = { id: 'q3', type: 'short-answer', inputMode: 'keyboard', prompt: '描述观察', data: { submitLimit: 3 }, children: [] };
+  const { worksheet, classroom } = await seed(prisma, { analysisAgentId: agent.id, node });
+  const answer = await prisma.worksheetAnswer.findFirstOrThrow();
+  const messages: string[] = [];
+  const srv = await withServer(prisma, async (_agent, message) => {
+    messages.push(message);
+    return { success: true, content: '### 下一步目标\n说清依据。' };
+  });
+  t.after(() => srv.close());
+  const submit = (reason: string, n: number) => prisma.worksheetAnswerReview.create({ data: {
+    answerId: answer.id, requestId: 'draft' + n, generation: 'g', status: 'succeeded', source: 'student',
+    maxScore: 5, unit: '分', reason, value: { format: 'text/v1', text: '第' + n + '次观察' },
+    question: { node }, createdAt: new Date(1000 * n),
+  } });
+  await submit('第一稿已有具体细节', 1);
+  const run = async () => {
+    await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' });
+    const response = await fetch(runUrl(srv.base, worksheet.id, 'q3', classroom.id) + '&analysisOnly=true', { method: 'POST' });
+    assert.equal(response.status, 200, await response.text());
+    return messages.at(-1)!;
+  };
+  assert.match(await run(), /### 本次起点/);
+  await submit('第二稿已说清原因', 2);
+  const prompt = await run();
+  assert.match(prompt, /### 本次变化/);
+  assert.match(prompt, /第一稿已有具体细节/);
+  assert.doesNotMatch(prompt, /第二稿已说清原因/);
 });

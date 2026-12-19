@@ -1,9 +1,11 @@
-import { submitLimitFor } from '../services/worksheet-submit-limit.js';
+import { resolveClassReport, reportGuide, needsReportHistory, reportTemplateError } from '../services/class-report.js';
+import { activeColumns, resolveFeedback, type FeedbackLabel } from '../services/worksheet-feedback.js';
+import { isMultiBlank, submitLimitFor } from '../services/worksheet-submit-limit.js';
 import { readThemeLayout } from '../services/worksheet-theme-layout.js';
 import multer from 'multer';
 import { exportWorksheetPackage, readWorksheetPackage, withWorksheetPackageAttachments, WorksheetPackageError, worksheetPackageLimit } from '../services/worksheet-package.js';
 import { preparedOpinionKey } from '../services/prepared-opinion-cloud.js';
-import { analysisSections, analyzeAnswerSections, runSectionAnalysis, type SectionReport } from '../services/worksheet-section-analysis.js';
+import { analysisSections, runSectionAnalysis, type SectionReport } from '../services/worksheet-section-analysis.js';
 import { cozeTokenLoad, runCozeFileRequest, runFileRequest, trackCozeRequest } from '../services/ai-file-queue.js';
 import { classBatchMedia, collectAnalysisBatches, splitClassBatches, type ScheduleAnalysisBatch } from '../services/analysis-batches.js';
 import { ReviewSummaryConflict } from '../services/review-summary.js';
@@ -16,7 +18,7 @@ import { readRatingAnswer, ratingSubmissionError, ratingScaleChanged, canRestore
 import { findFillAudioValueError, fillAudioSlots } from '../services/worksheet-fill-audio.js';
 import { answerGradeWithFillAudio } from '../services/analysis-scoring.js';
 import { collectAudioAnswerUrls, findAudioValueError, readAudioAnswer } from '../services/worksheet-audio.js';
-import { canvasAnswerFormatMatches, canvasAnswerMode, canvasAnswerWidgets, canvasAutoReviewIds, canvasDeskReviewSettings, canvasResponseKey, checkCanvasMatch, checkCanvasMatchAttempt, deskReviewSettings, isExpressionTask, readCanvasAnswers, readCanvasStarRating, readDeskRating, readImageCanvas, usesCanvasAnswers } from '../services/worksheet-image-canvas.js';
+import { deskReviewSettings, isExpressionTask, readDeskRating } from '../services/worksheet-expression.js';
 import { normalizeWorksheetCurriculum, worksheetCurriculumError, worksheetCurriculumContext } from '../services/worksheet-curriculum.js';
 import { referenceTaskErrors, readReferenceTaskIds, answerModeLabel } from '../services/worksheet-continuity.js';
 import { ANALYSIS_PROMPT_VERSION } from '../services/analysis-teaching-policy.js';
@@ -25,6 +27,7 @@ import { extractAnalysisProtocol } from '../services/analysis-protocol.js';
 import { readAnalysisUsage, recordAnalysisUsage } from '../services/analysis-usage.js';
 import { feedbackInstruction, parseAnalysisFeedback, readAnalysisFeedback, mergeAnalysisFeedback, wordCloudInstruction, wordCloudRequirementsOf } from '../services/analysis-feedback.js';
 import {
+  isOpinionCloudQuestion, opinionCloudBlank, opinionCloudAnswer,
   opinionCloudClassificationInstruction,
   opinionCloudClassificationVersion,
   opinionCloudAnalysisBasis,
@@ -100,7 +103,7 @@ import {
 } from '../services/analysis-payload.js';
 import { labelsRenderOk, renderSheets } from '../services/analysis-render.js';
 // ★ M7b：编排层的三个纯函数（平台闸门 / 消息构造 / 解读归一化）
-import { analysisGateOf, AUDIO_TRANSCRIPT_NOTE, buildAnalysisMessage, classReportGuide, DRAWING_STARTER_NOTE, normalizeNarrative } from '../services/analysis-agent.js';
+import { analysisGateOf, AUDIO_TRANSCRIPT_NOTE, buildAnalysisMessage, DRAWING_STARTER_NOTE, normalizeNarrative } from '../services/analysis-agent.js';
 import { hydrateAudioTranscripts, warmAudioTranscripts } from '../services/analysis-transcripts.js';
 import {
   aiScoringConfigOf, supportsAiScoring, mergeAiScoring, parseAiAnalysisResult,
@@ -124,39 +127,6 @@ function findPhotoValueError(value: unknown): string | null {
   return null;
 }
 
-function canvasPartError(node: QuestionNode, value: unknown, normalize = false): string | null {
-  const parts = readCanvasAnswers(value);
-  if (!parts || !Object.keys(parts).length) return '图文题的作答格式无效，请重新作答';
-  const regions = canvasAnswerWidgets(node);
-  const widgets = new Map(regions.map(widget => [canvasResponseKey(widget), widget]));
-  for (const [id, part] of Object.entries(parts)) {
-    const widget = widgets.get(id);
-    if (!widget || !canvasAnswerFormatMatches(canvasAnswerMode(node, widget), part)) return '作答区已变更，请刷新学习单后重试';
-    const mode = canvasAnswerMode(node, widget);
-    if (mode === 'region-match') {
-      const result = checkCanvasMatch(regions, id, (part as { targetId?: unknown }).targetId);
-      if (!result) return '配对区域已变更，请刷新学习单后重试';
-      if (normalize) parts[id] = result;
-      continue;
-    }
-    if (mode === 'star-rating') {
-      const rating = readCanvasStarRating(part);
-      if (!rating || rating.maxStars !== widget.maxStars) return '评星无效，请按当前的星数上限重新评价';
-      if (normalize) parts[id] = rating;
-      continue;
-    }
-    const deskReview = canvasDeskReviewSettings(node, widget);
-    const error = findPhotoValueError(part) || findAudioValueError(part) || findInkValueError(part);
-    if (error) return error;
-    const row = part as { text?: unknown; deskRating?: unknown; strokes?: unknown[]; texts?: unknown[] };
-    if (mode === 'keyboard' && (typeof row.text !== 'string' || !row.text.trim())) return '请输入作答内容';
-    if (mode === 'handwriting' && !row.strokes?.length && !row.texts?.length) return '请先完成手写作答';
-    if (row.deskRating !== undefined && (!readAudioAnswer(part) || readDeskRating(row.deskRating)?.maxStars !== deskReview?.maxStars || !deskReview)) {
-      return '评星无效，请按当前任务的星级重新评价';
-    }
-  }
-  return null;
-}
 
 /**
  * 学习单路由。
@@ -446,10 +416,7 @@ function normalizeNode(
   }
   const node = raw as Record<string, unknown>;
   const legacyOpen = node.type === 'open-ended';
-  const oldType = legacyOpen ? 'short-answer' : typeof node.type === 'string' ? node.type : '';
-  const rawData = node.data as Record<string, unknown> | undefined;
-  const canvas = isExpressionTask(oldType) || oldType === 'image-canvas' ? readImageCanvas(rawData?.imageCanvas) : null;
-  const type = canvas?.widgets.some(widget => widget.mode || widget.canvasEvaluation?.mode === 'ai') ? 'image-canvas' : oldType;
+  const type = legacyOpen ? 'short-answer' : typeof node.type === 'string' ? node.type : '';
   if (!QUESTION_TYPES.includes(type)) {
     errors.push(`${label}：作答形式「${type || '（空）'}」不受支持`);
     return null;
@@ -468,16 +435,11 @@ function normalizeNode(
   const data = (node.data && typeof node.data === 'object' && !Array.isArray(node.data))
     ? { ...node.data as Record<string, unknown> }
     : {};
-  if (!isExpressionTask(type) && type !== 'image-canvas') delete data.imageCanvas;
-  else if (canvas) {
-    delete canvas.matchChoices;
-    data.imageCanvas = canvas;
-  }
-  else if (type !== 'image-canvas' && data.imageCanvas !== undefined) errors.push(`${label}：请上传有效的图文题底图`);
+  delete data.imageCanvas;
   const deskReview = deskReviewSettings({ type, inputMode: typeof node.inputMode === 'string' ? node.inputMode : undefined, data });
   if (deskReview) data.deskReview = { ...deskReview, instruction: deskReview.instruction.trim() };
   else delete data.deskReview;
-  if (deskReview || type === 'image-canvas') {
+  if (deskReview) {
     data.evaluationVersion = 1;
     data.evaluationMode = 'collect';
     data.evaluationScored = false;
@@ -505,6 +467,11 @@ function normalizeNode(
       const score = item === data ? item.aiScoringMaxScore : item.maxScore;
       if (!Number.isInteger(score) || Number(score) < 1 || Number(score) > (item === data ? 100 : 99)) errors.push(`${label}：AI 满分超出允许范围`);
     }
+  }
+  const report = data.classReportOptions as { template?: string; custom: import('../services/worksheet-feedback.js').CustomFeedback } | undefined;
+  if (report?.template === 'custom') {
+    const error = reportTemplateError(report.custom);
+    if (error) errors.push(`${label}：${error}`);
   }
   if (data.analysisFocus !== undefined && (typeof data.analysisFocus !== 'string' || data.analysisFocus.length > 1200)) errors.push(`${label}：当前任务分析重点须为 1200 字以内的文字`);
   if (data.wordCloudRequirements !== undefined && (typeof data.wordCloudRequirements !== 'string' || data.wordCloudRequirements.length > 1200)) errors.push(`${label}：观点提炼要求须为 1200 字以内的文字`);
@@ -577,7 +544,7 @@ function normalizeNode(
     id,
     type: type as QuestionType,
     prompt: typeof node.prompt === 'string' ? node.prompt : '',
-    inputMode: (isExpressionTask(type) || type === 'image-canvas') && node.inputMode === 'audio' ? 'audio' : (isExpressionTask(type) || type === 'image-canvas' || type === 'drawing') && node.inputMode === 'photo'
+    inputMode: isExpressionTask(type) && node.inputMode === 'audio' ? 'audio' : (isExpressionTask(type) || type === 'drawing') && node.inputMode === 'photo'
       ? 'photo'
       : node.inputMode === 'handwriting' ? 'handwriting' : 'keyboard',
     // ⚠️ 只在**有值**时写这个键：`points: undefined` 落到 JSON 里是**整个键消失**
@@ -627,7 +594,7 @@ function parseContent(raw: unknown, draft = false): { ok: true; content: Workshe
     id: item.node.id,
     prompt: item.node.prompt,
     heading: item.heading,
-    data: item.node.data,
+    data: isMultiBlank(item.node) ? undefined : item.node.data,
   }))));
   for (const item of flattenAnswerable(nodes)) {
     const problems = opinionCloudCategoryErrors(item.node, { requireComplete: !draft });
@@ -1379,7 +1346,7 @@ router.delete('/classroom/:classroomId/answers', worksheetMutation(async (req, r
         aggregate: entriesToAggregate(entriesFromAggregate(analysis.aggregate).filter(entry => entry.studentId !== participantId)) as Prisma.InputJsonValue,
         computedAt: new Date(), narrative: null, analyzedAt: null,
         perStudent: { ...metadata, scores, missing: Array.isArray(metadata.missing) ? metadata.missing.filter(id => id !== participantId) : [],
-          analysisDurationMs: null, analysisEvidence: null, sectionAnalysis: null, sectionProgress: null,
+          analysisDurationMs: null, analysisEvidence: null, sectionAnalysis: null,
           ...(feedback ? { analysisFeedback: {
             ...feedback,
             students: feedback.students.filter(item => item.studentId !== participantId),
@@ -1643,7 +1610,7 @@ async function loadAnalysisKnobs(prisma: PrismaClient): Promise<SheetKnobs> {
 /** 题在 `content` 树里的位置（拍平序）—— 抬头那句「第 N 题」要用它。 */
 async function loadAnalysisTarget(
   prisma: PrismaClient, classroomId: string, worksheetId: string, questionId: string,
-): Promise<{ ok: true; node: QuestionNode; heading: string; scoringUnit: string; context: string } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; node: QuestionNode; heading: string; scoringUnit: string; context: string; settings: Record<string, unknown> } | { ok: false; status: number; error: string }> {
   const worksheet = await prisma.worksheet.findUnique({ where: { id: worksheetId }, select: { content: true, settings: true, title: true, description: true } });
   if (!worksheet) return { ok: false, status: 404, error: '学习单不存在' };
   // 与既有三处同形（:1288 / :1469 / :1806）：JSON 列的窄化要走 unknown。
@@ -1665,7 +1632,7 @@ async function loadAnalysisTarget(
     return { ok: false, status: 404, error: '这份学习单没有挂在当前课堂上' };
   }
   const settings = normalizeSettings((worksheet.settings ?? {}) as Record<string, unknown>) as Record<string, unknown>;
-  return { ok: true, node, heading, scoringUnit: aiScoringUnitForRewardStyle(settings.rewardStyle), context: analysisTaskContext((worksheet.content as unknown as WorksheetContent).nodes ?? [], questionId, worksheet.title, worksheet.description ?? '') + '\n' + worksheetCurriculumContext(settings) };
+  return { ok: true, node, heading, settings, scoringUnit: aiScoringUnitForRewardStyle(settings.rewardStyle), context: analysisTaskContext((worksheet.content as unknown as WorksheetContent).nodes ?? [], questionId, worksheet.title, worksheet.description ?? '') + '\n' + worksheetCurriculumContext(settings) };
 }
 
 /**
@@ -1831,17 +1798,16 @@ function analysisQuestionMeta(node: QuestionNode, heading: string, scoringUnit: 
 /** 保存报告的教学依据版本，重算统计不会让旧报告被误认为最新。 */
 function analysisBasisKey(payload: ReturnType<typeof buildAnalysisPayload>, wordCloudRequirements = '', node?: QuestionNode) {
   const opinionCloud = node ? opinionCloudAnalysisBasis(node) : undefined;
-  return crypto.createHash('sha256').update(JSON.stringify({ version: ANALYSIS_PROMPT_VERSION, ...(node && (isExpressionTask(node.type) || node.type === 'rating') ? { opinionPolicy: 3 } : {}), prompt: payload.prompt, details: payload.questionDetails, reference: payload.referenceAnswer, rubric: payload.rubricText, rubricImage: payload.rubricImageUrls ?? payload.rubricImageUrl, context: payload.context ?? '', focus: payload.analysisFocus ?? '', mode: payload.analysisMode, scoring: payload.aiScoring, ...(node && analysisSections(node).length ? { sections: analysisSections(node), background: node.type === 'image-canvas' ? readImageCanvas(node.data.imageCanvas)?.url : undefined } : {}), ...(node?.type === 'image-canvas' ? { canvasSectionReport: 1 } : {}), ...(wordCloudRequirements ? { wordCloudRequirements } : {}), ...(opinionCloud ? { opinionCloud } : {}) })).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify({ version: ANALYSIS_PROMPT_VERSION, classReportOptions: node?.data.classReportOptions, references: node && readReferenceTaskIds(node).length ? readReferenceTaskIds(node) : undefined, repeated: node && submitLimitFor(node, false) > 1 || undefined, ...(node && (isExpressionTask(node.type) || node.type === 'rating') ? { opinionPolicy: 3 } : {}), prompt: payload.prompt, details: payload.questionDetails, reference: payload.referenceAnswer, rubric: payload.rubricText, rubricImage: payload.rubricImageUrls ?? payload.rubricImageUrl, context: payload.context ?? '', focus: payload.analysisFocus ?? '', mode: payload.analysisMode, scoring: payload.aiScoring, ...(node && analysisSections(node).length ? { sections: analysisSections(node) } : {}), ...(wordCloudRequirements ? { wordCloudRequirements } : {}), ...(opinionCloud ? { opinionCloud } : {}) })).digest('hex');
 }
 
 function usesRawClassAnalysis(node: QuestionNode): boolean {
   return isExpressionTask(node.type) || node.type === 'rating' || node.type === 'drawing' || individualReviewSettings(node).enabled;
 }
 
-/** 观点云当前只支持表达题与开启文字感想的评分题；和题库里的 old wordCloud 支持范围一致。 */
 function hasOpinionCloudQuestion(node: QuestionNode): boolean {
-  return isExpressionTask(node.type)
-    || (node.type === 'rating' && Boolean(node.data.rating) && (node.data.rating as Record<string, unknown>).commentEnabled !== false);
+  return isOpinionCloudQuestion(node) && (node.type !== 'rating'
+    || Boolean(node.data.rating) && (node.data.rating as Record<string, unknown>).commentEnabled !== false);
 }
 
 /**
@@ -1864,7 +1830,6 @@ async function payloadResponse(
   labeled: boolean,
   stale: boolean,
   analysis: { narrative: string | null; analyzedAt: Date | null; perStudent: unknown; agentId: string | null; model: string | null },
-  snapshotAt?: Date,
 ): Promise<Record<string, unknown>> {
   // ★ M7b：**「现在能不能发」由服务端算** —— 它需要三件事，而那三件的数据都在这一侧：
   // 有没有指定智能体 · 那个智能体启没启用 · 平台收不收得了这份载荷的形态。
@@ -1911,7 +1876,7 @@ async function payloadResponse(
       const studentId = review.answer.response.participantId;
       if (review.status === 'pending') { pendingReviewIds.add(studentId); continue; }
       if (!latest.has(studentId) && review.maxScore === payload.aiScoring.maxScore && review.unit === payload.aiScoring.unit)
-        latest.set(studentId, { studentId, score: review.score, reason: review.reason ?? '', advice: review.advice ?? '' });
+        latest.set(studentId, { ...reviewLabels(review.question), studentId, score: review.score, reason: review.reason ?? '', advice: review.advice ?? '' });
     }
     if (latest.size) perStudent = mergeAiScoring(perStudent, { ...payload.aiScoring, scores: [...latest.values()] }, payload.entries.map(entry => entry.studentId));
   }
@@ -1944,6 +1909,10 @@ async function payloadResponse(
     }) };
   }
   const node = worksheet ? findQuestion(worksheet.content, payload.questionId) : null;
+  const cloudTarget = node && opinionCloudBlank(node);
+  if (cloudTarget && feedback && storedMetadata.cloudBlankId !== (cloudTarget.id ?? null)) {
+    feedback = { ...feedback, wordCloud: [] };
+  }
   // 观点云看的是提交快照里的逐生归类结果，不依赖这份报告是否算过、是否过期。
   const opinionCloud = node && hasOpinionCloudQuestion(node) && opinionCloudClassificationVersion(node)
     ? await (async () => {
@@ -1958,46 +1927,20 @@ async function payloadResponse(
     })()
     : undefined;
   const sections = node ? analysisSections(node) : [];
-  const canvasSectionOnly = node?.type === 'image-canvas' && sections.length > 0;
-  const canvasStudentReviews = canvasSectionOnly ? new Map<string, {
-    id: string; studentId: string; reason: string | null; advice: string | null; regionIds: string[];
-  }>() : undefined;
-  if (canvasStudentReviews && payload.entries.length) {
-    const reviews = await prisma.worksheetAnswerReview.findMany({
-      where: { status: 'succeeded', source: 'student', answer: { questionId: payload.questionId, status: 'submitted',
-        response: { classroomId, worksheetId, participantId: { in: payload.entries.map(entry => entry.studentId) } } } },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, value: true, question: true, reason: true, advice: true,
-        answer: { select: { value: true, response: { select: { participantId: true } } } } },
-    });
-    for (const review of reviews) {
-      const studentId = review.answer.response.participantId;
-      if (!canvasStudentReviews.has(studentId) && (review.reason || review.advice) && isDeepStrictEqual(review.value, review.answer.value)) {
-        const reviewedNode = (review.question as { node?: QuestionNode } | null)?.node;
-        const regionIds = reviewedNode?.type === 'image-canvas' && reviewedNode.data
-          ? analysisSections(reviewedNode).map(section => section.id) : [];
-        canvasStudentReviews.set(studentId, { id: review.id, studentId, reason: review.reason, advice: review.advice, regionIds });
-      }
-    }
-  }
   const canClearAiScores = node ? supportsAiScoring(node) : false;
   const resultMeta = analysis.perStudent && typeof analysis.perStudent === 'object' && !Array.isArray(analysis.perStudent) ? analysis.perStudent as Record<string, unknown> : {};
   const reviewSummaryStale = Boolean(analysis.analyzedAt && resultMeta.reviewSummary && await prisma.worksheetAnswerReview.count({where:{answer:{questionId:payload.questionId,response:{classroomId,worksheetId}},OR:[{createdAt:{gt:analysis.analyzedAt}},{evaluatedAt:{gt:analysis.analyzedAt}}]}}));
   const definitionStale = reviewSummaryStale || Boolean(analysis.narrative && resultMeta.analysisBasis
     && resultMeta.analysisBasis !== analysisBasisKey(payload, node ? wordCloudRequirementsOf(node) : '', node ?? undefined));
-  const partial = resultMeta.sectionProgress as { computedAt?: number; basis?: string; agentId?: string; sections?: Array<Omit<SectionReport, 'students'>> } | undefined;
-  const sectionProgress = node?.type === 'image-canvas' && !stale && partial?.computedAt === snapshotAt?.getTime()
-    && partial?.agentId === analysisAgentId && partial?.basis === analysisBasisKey(payload, '', node) && Array.isArray(partial.sections) ? partial.sections : undefined;
   const allowed = new Set(payload.entries.map(entry => entry.studentId));
-  const sectionAnalysis = analysis.narrative && (!canvasSectionOnly || resultMeta.canvasSectionReport === true) && Array.isArray(resultMeta.sectionAnalysis)
+  const sectionAnalysis = analysis.narrative && Array.isArray(resultMeta.sectionAnalysis)
     ? (resultMeta.sectionAnalysis as unknown as SectionReport[]).filter(section => section && typeof section.id === 'string'
       && typeof section.findings === 'string' && Array.isArray(section.students)).map(section => ({
       ...section, students: section.students.filter(student => student && allowed.has(student.studentId)),
     })) : undefined;
   return { ...payload, sectioned: sections.length > 0, rawClassAnalysis: Boolean(node && (sections.length > 0 || usesRawClassAnalysis(node))),
-    canvasSectionOnly, canvasStudentReviews: canvasStudentReviews && [...canvasStudentReviews.values()],
     ...readAnalysisBatches(prisma, analysisOperationKey(classroomId, worksheetId, payload.questionId)),
-    analysisEvidence: resultMeta.analysisEvidence, sectionAnalysis, sectionProgress, labeled, stale: stale || definitionStale, ...analysis, narrative: analysis.narrative === null ? null : extractAnalysisProtocol(analysis.narrative).narrative, analysisDurationMs, perStudent, pendingReviewIds: [...pendingReviewIds], feedback, ...(opinionCloud ? { opinionCloud } : {}), participantNames, analysisAgent, canSend, canClearAiScores };
+    classReport: analysis.narrative ? resultMeta.classReport : undefined, analysisEvidence: resultMeta.analysisEvidence, sectionAnalysis, labeled, stale: stale || definitionStale, ...analysis, narrative: analysis.narrative === null ? null : extractAnalysisProtocol(analysis.narrative).narrative, analysisDurationMs, perStudent, pendingReviewIds: [...pendingReviewIds], feedback, ...(opinionCloud ? { opinionCloud } : {}), participantNames, analysisAgent, canSend, canClearAiScores };
 }
 
 const preparedOpinionPath = '/:id/prepared-opinions/:questionId';
@@ -2204,7 +2147,7 @@ router.get('/:id/analysis/:questionId', async (req, res) => {
     const body = await payloadResponse(prisma, classroomId, worksheetId,
       payload,
       participants, await labelsRenderOk(), stale,
-      { narrative: row.narrative, analyzedAt: row.analyzedAt, perStudent: row.perStudent, agentId: row.agentId, model: row.model }, row.computedAt);
+      { narrative: row.narrative, analyzedAt: row.analyzedAt, perStudent: row.perStudent, agentId: row.agentId, model: row.model });
     res.json(body);
   } catch (error) {
     console.error('[worksheets] 读取分析载荷失败:', error);
@@ -2398,13 +2341,50 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
     const mediaReport = photoReport || audioReport || (classReportOnly && usesRawClassAnalysis(target.node));
     const readableIds = new Set(entries.filter(entry => entry.kind !== 'unknown').map(entry => entry.studentId));
     const coverage = `> 已提交 ${entries.length} 份作答，本次纳入 ${readableIds.size} 份。`;
+    const references = isMultiBlank(target.node) ? [] : readReferenceTaskIds(target.node);
+    const repeated = !isMultiBlank(target.node) && submitLimitFor(target.node, target.settings.allowResubmit === true) > 1;
+    const { profile } = resolveClassReport(target.node, target.settings, references.length > 0 || repeated);
+    const classReport = { ...profile, submitted: entries.length, included: readableIds.size };
+    let history: string | undefined;
+    if (!scoped && (profile.template === 'progress' || (profile.custom && needsReportHistory(profile.custom)))) {
+      const labels = new Map(payload.entries.map(e => [e.studentId, e.anonLabel]));
+      const timestamps = new Map(evidenceAnswers.filter(a => a.questionId === questionId && a.submittedAt)
+        .map(a => [a.participantId, Date.parse(a.submittedAt!)]));
+      const rows = await prisma.worksheetAnswerReview.findMany({
+        where: { status: 'succeeded', source: 'student', answer: {
+          questionId: { in: repeated ? [...references, questionId] : references },
+          response: { classroomId, worksheetId, participantId: { in: [...readableIds] } },
+        } },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true, reason: true, advice: true,
+          answer: { select: { questionId: true, response: { select: { participantId: true } } } } },
+      });
+      const previous = new Map<string, unknown>();
+      for (const row of rows) {
+        const id = row.answer.response.participantId;
+        const task = row.answer.questionId;
+        const key = JSON.stringify([id, task]);
+        if (previous.has(key) || !labels.has(id) || (!row.reason && !row.advice)
+          || row.createdAt.getTime() >= (timestamps.get(id) ?? 0)) continue;
+        previous.set(key, { student: labels.get(id), source: task === questionId ? '本题上次提交' : '前序任务' + (references.indexOf(task) + 1),
+          reason: row.reason?.slice(0, 160), advice: row.advice?.slice(0, 80) });
+      }
+      if (previous.size) history = JSON.stringify([...previous.values()]);
+    }
+    const guide = reportGuide(profile, history);
     const priorClassFeedback = (result: { perStudent: unknown; narrative: string | null } | null) =>
       readAnalysisFeedback(result?.perStudent, payload.entries.map(entry => entry.studentId))
       ?? (result?.narrative ? parseAnalysisFeedback(result.narrative, payload.entries).feedback : null);
     const cloudRequirements = wordCloudRequirementsOf(target.node);
-    const cloudInstruction = includeWordCloud ? wordCloudInstruction(cloudRequirements) : '';
+    const cloudBlank = opinionCloudBlank(target.node);
+    const cloudInstruction = includeWordCloud ? [
+      wordCloudInstruction(cloudRequirements),
+      cloudBlank ? `观点云只提炼第 ${cloudBlank.index + 1} 空的作答。其他空、题干和参考答案均不作为观点来源，未作答者不得列入。` : '',
+    ].join('\n') : '';
+    const cloudIds = cloudBlank && includeWordCloud ? new Set(analysisEvidence.filter(row =>
+      readableIds.has(row.participantId) && opinionCloudAnswer(target.node, row.value) !== null).map(row => row.participantId)) : readableIds;
     const sections = analysisSections(target.node);
-    const sectioned = !scoped && sections.length > 0 && (target.node.type === 'image-canvas' || req.query.analysisOnly === 'true');
+    const sectioned = !scoped && sections.length > 0 && req.query.analysisOnly === 'true';
     const signal = operation.controller.signal;
     const proxy = (req.app.get('analysisProxy') as typeof proxyAnalysisRequest | undefined) ?? proxyAnalysisRequest;
     const successfulCalls: Array<{ agentId: string; chars: number }> = [];
@@ -2501,32 +2481,11 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
         return { current, metadata };
       };
       const sectionBasis = analysisBasisKey(payload, cloudRequirements, target.node);
-      const completed: Array<Omit<SectionReport, 'students'>> = [];
-      const emitSectionUpdate = () => req.app.get('io')?.to(`teacher:${classroomId}`).emit('worksheet-analysis-updated', { worksheetId, sectionProgressQuestionId: questionId });
-      const saveSectionProgress = async () => {
-        await prisma.$transaction(async tx => {
-          const { metadata } = await validSectionSnapshot(tx);
-          await tx.worksheetQuestionAnalysis.update({ where: { id: row.id }, data: {
-            perStudent: { ...metadata, sectionProgress: {
-              computedAt: row.computedAt.getTime(), basis: sectionBasis, agentId: agent.id, sections: completed.filter(Boolean),
-            } } as unknown as Prisma.InputJsonValue,
-          } });
-          signal.throwIfAborted();
-        });
-        emitSectionUpdate();
-      };
-      if (target.node.type === 'image-canvas' && (row.perStudent as Record<string, unknown> | null)?.sectionProgress) {
-        await saveSectionProgress();
-      }
       const report = await runSectionAnalysis({
-        node: target.node, sections, entries, labels: new Map(payload.entries.map(entry => [entry.studentId, entry.anonLabel])),
+        reportInstructions: guide, node: target.node, sections, entries, labels: new Map(payload.entries.map(entry => [entry.studentId, entry.anonLabel])),
         transcriptByUrl,
         context: target.context, prompt: payload.prompt, knobs, signal, cloudInstruction,
         rubricText: payload.rubricText, analysisFocus: payload.analysisFocus,
-        onSectionComplete: target.node.type === 'image-canvas' ? async ({ id, title, mode, findings }, index) => {
-          completed[index] = { id, title, mode, findings };
-          await saveSectionProgress();
-        } : undefined,
         scheduleBatch,
         send: (message, images, audio) => scheduleBatch({ sectionId: '', title: '整题分析', index: 0, total: 0, responses: 0 }, async send => {
           const result = await send(message, images, audio);
@@ -2542,8 +2501,8 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
       if ('error' in report) return res.status(502).json({ error: report.error });
       const analyzedAt = new Date();
       const analysisDurationMs = Math.max(0, Date.now() - operation.startedAt);
-      const narrative = report.summary === null ? coverage : `${coverage}\n\n## 整题总结\n\n${report.summary}`;
-      const summaryFeedback = parseAnalysisFeedback(report.content, payload.entries, includeWordCloud).feedback;
+      const narrative = `${coverage}\n\n## 整题总结\n\n${report.summary}`;
+      const summaryFeedback = parseAnalysisFeedback(report.content, payload.entries, includeWordCloud, cloudIds).feedback;
       const feedback = await prisma.$transaction(async tx => {
         const { current, metadata } = await validSectionSnapshot(tx);
         const previous = priorClassFeedback(current);
@@ -2553,8 +2512,8 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
         for (const call of successfulCalls) analysisUsage = recordAnalysisUsage({ analysisUsage }, null, null, call.agentId, call.chars);
         await tx.worksheetQuestionAnalysis.update({ where: { id: row.id }, data: {
           narrative, analyzedAt, agentId: agent.id, model: agent.platform,
-          perStudent: { ...previousResult, analysisDurationMs, analysisBasis: sectionBasis,
-            analysisEvidence, analysisFeedback: next, sectionAnalysis: report.sections, sectionProgress: null, canvasSectionReport: report.summary === null,
+          perStudent: { ...previousResult, classReport, analysisDurationMs, analysisBasis: sectionBasis,
+            cloudBlankId: cloudBlank?.id ?? null, analysisEvidence, analysisFeedback: next, sectionAnalysis: report.sections,
             analysisUsage,
           } as unknown as Prisma.InputJsonValue,
         } });
@@ -2562,7 +2521,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
         return next;
       });
       req.app.get('io')?.to(`teacher:${classroomId}`).emit('worksheet-analysis-updated', { worksheetId });
-      return res.json({ narrative, sectionAnalysis: report.sections, sectionProgress: [], analyzedAt, analysisDurationMs, feedback, agentId: agent.id, model: agent.platform });
+      return res.json({ narrative, classReport, sectionAnalysis: report.sections, analyzedAt, analysisDurationMs, feedback, agentId: agent.id, model: agent.platform });
     }
     const frozenAnswers = await prisma.worksheetAnswer.findMany({ where: { questionId, response: { classroomId, worksheetId } }, include: { response: { select: { participantId: true } } } });
     const completedReviews = await prisma.worksheetAnswerReview.findMany({ where: { status: 'succeeded', answerId: { in: frozenAnswers.map(a => a.id) } }, orderBy: { evaluatedAt: 'desc' } });
@@ -2570,7 +2529,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
     const priorScores = new Map((previousScoring?.scores ?? []).map(r => [r.studentId, r]));
     for (const a of frozenAnswers) {
       const latest = completedReviews.find(r => r.answerId === a.id);
-      if (latest && latest.maxScore === payload.aiScoring.maxScore && latest.unit === payload.aiScoring.unit) priorScores.set(a.response.participantId, { studentId: a.response.participantId, score: latest.score, reason: latest.reason ?? '', advice: latest.advice ?? '' });
+      if (latest && latest.maxScore === payload.aiScoring.maxScore && latest.unit === payload.aiScoring.unit) priorScores.set(a.response.participantId, { ...reviewLabels(latest.question), studentId: a.response.participantId, score: latest.score, reason: latest.reason ?? '', advice: latest.advice ?? '' });
     }
     const forceRegrade = req.query.regrade === 'true';
     const protectedIds = mediaReport || automaticReview || req.query.analysisOnly === 'true' ? new Set(allEntries.map(e => e.studentId)) : forceRegrade ? new Set<string>() : new Set([...priorScores].filter(([,r]) => r.score !== null).map(([id]) => id));
@@ -2612,7 +2571,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
     const agentConfig = toAgentConfig(agent, agent.credential);
     signal.throwIfAborted();
     const result = await (async () => {
-      if (!mediaReport) return proxy(agentConfig, buildAnalysisMessage(payload, labeled, scoped ? 'supplement' : 'class', cloudInstruction, classReportOnly), images, signal, payload.audioAnswers);
+      if (!mediaReport) return proxy(agentConfig, buildAnalysisMessage(payload, labeled, scoped ? 'supplement' : 'class', cloudInstruction, classReportOnly, guide), images, signal, payload.audioAnswers);
 
       const readable = entries.filter(entry => entry.kind !== 'unknown');
       const batches = splitClassBatches(readable);
@@ -2627,7 +2586,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
         payload.drawingStarter ? DRAWING_STARTER_NOTE : '',
       ].filter(Boolean).join('\n');
       const reportInstructions = [
-        classReportGuide(payload.analysisMode),
+        guide,
         '区分无法辨认与未达标，不重新评分、不生成个人评价、不推断未覆盖的表现。',
         feedbackInstruction(payload.entries, false, true),
         cloudInstruction,
@@ -2680,7 +2639,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
     // ★ 2026-10-07：姓名只喂给**解析**这一侧（模型偶尔会只回姓名、丢掉 `#学号`）——
     //   不进载荷、不进 aggregate。名册用的就是上面构造载荷那一份，标签与姓名才是同一批人。
     const nameOfParticipant = new Map(participants.map((participant) => [participant.participantId, participant.name]));
-    const parsedFeedback = parseAnalysisFeedback(result.content ?? '', payload.entries, includeWordCloud, readableIds);
+    const parsedFeedback = parseAnalysisFeedback(result.content ?? '', payload.entries, includeWordCloud, cloudIds);
     const parsed = parseAiAnalysisResult(
       result.content ?? '',
       mediaReport || classReportOnly ? { ...payload.aiScoring, enabled: false } : payload.aiScoring,
@@ -2750,7 +2709,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
       for (const a of frozenAnswers) {
         const latest = freshReviews.find(r => r.answerId === a.id);
         if (latest && latest.maxScore === payload.aiScoring.maxScore && latest.unit === payload.aiScoring.unit) {
-          priorScores.set(a.response.participantId, { studentId: a.response.participantId, score: latest.score, reason: latest.reason ?? '', advice: latest.advice ?? '' });
+          priorScores.set(a.response.participantId, { ...reviewLabels(latest.question), studentId: a.response.participantId, score: latest.score, reason: latest.reason ?? '', advice: latest.advice ?? '' });
           if (!forceRegrade || (latest.evaluatedAt?.getTime() ?? 0) > analysisStartedAt) protectedIds.add(a.response.participantId);
         }
       }
@@ -2797,7 +2756,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
       let analysisUsage = readAnalysisUsage(existing?.perStudent, existing?.agentId ?? null, existing?.narrative ?? null);
       const calls = mediaReport ? successfulCalls : [{ agentId: agent.id, chars: (result.content ?? '').length }];
       for (const call of calls) analysisUsage = recordAnalysisUsage({ analysisUsage }, null, null, call.agentId, call.chars);
-      const storedResult = { ...(perStudent ?? previousResult), analysisDurationMs, ...(scoped ? {} : { sectionAnalysis: null, reviewSummary: null, analysisBasis: analysisBasisKey(payload, cloudRequirements, target.node), analysisEvidence }), analysisFeedback: feedback, analysisUsage };
+      const storedResult = { ...(perStudent ?? previousResult), analysisDurationMs, ...(scoped ? { classReport: (previousResult as Record<string, unknown>).classReport } : { classReport, sectionAnalysis: null, reviewSummary: null, analysisBasis: analysisBasisKey(payload, cloudRequirements, target.node), cloudBlankId: cloudBlank?.id ?? null, analysisEvidence }), analysisFeedback: feedback, analysisUsage };
       const analyzedAt = scoped ? row.analyzedAt : new Date();
       operation!.controller.signal.throwIfAborted();
       await tx.worksheetQuestionAnalysis.update({
@@ -2846,6 +2805,7 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
       narrative: scoped ? row.narrative : narrative,
       analyzedAt,
       analysisDurationMs,
+      ...(!scoped && { classReport }),
       perStudent,
       feedback,
       agentId: agent.id,
@@ -2915,7 +2875,6 @@ router.delete('/:id/analysis/:questionId/:kind', worksheetMutation(async (req, r
     metadata.analysisDurationMs = null;
     metadata.analysisFeedback = null;
     metadata.sectionAnalysis = null;
-    metadata.sectionProgress = null;
   }
   if (row) await prisma.worksheetQuestionAnalysis.update({ where: { id: row.id }, data: {
     perStudent: metadata as Prisma.InputJsonValue,
@@ -3437,7 +3396,7 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
     if (!review || review.status !== 'pending') return;
     const { classroomId, worksheetId, participantId } = review.answer.response;
     const questionId = review.answer.questionId;
-    const snapshot = review.question as unknown as { node: QuestionNode; heading: string; context?: string; agentId: string; additionalReviewAgentIds?: string[] };
+    const snapshot = review.question as unknown as { node: QuestionNode; heading: string; context?: string; curriculum?: ReturnType<typeof normalizeWorksheetCurriculum>; allowResubmit?: boolean; agentId: string; additionalReviewAgentIds?: string[] };
     const node = snapshot.node;
     if (!snapshot.agentId) throw new Error('请老师先在学习单设置中选择分析智能体');
     const agentIds = [snapshot.agentId, ...(snapshot.additionalReviewAgentIds ?? [])];
@@ -3489,7 +3448,7 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
       : undefined;
     // 跨任务参考：只取当前学生、当前学习单里、被本题显式关联的任务的最近一次成功 AI 评价。
     // 不自动沿引用链传递（C 只选了 B 时，不会自动把 B 的参考 A 也带进来）；这里也只传文字评价。
-    const referenceIds = review.source === 'student'
+    const referenceIds = review.source === 'student' && !isMultiBlank(node)
       ? readReferenceTaskIds(node).filter(id => id !== questionId)
       : [];
     const referenceReviews: LinkedReviewContext[] = [];
@@ -3532,11 +3491,18 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
         }
       }
     }
-    const payload = buildAnalysisPayload({ question: analysisQuestionMeta(node, snapshot.heading, review.unit, snapshot.context), entries, participants, knobs, total: 1, textLimit: 12000, previousReview: previousReviewContext, referenceReviews });
+    const curriculum = snapshot.curriculum ?? {};
+    const feedback = resolveFeedback(node.data.feedbackOptions, curriculum,
+      !isMultiBlank(node) && readReferenceTaskIds(node).length > 0, submitLimitFor(node, snapshot.allowResubmit === true) > 1);
+    const feedbackLabels = feedback.custom ? activeColumns(feedback.custom, {
+      linked: referenceReviews.length > 0, repeated: Boolean(previousReviewContext),
+    }).map(({ title, icon }) => ({ title, icon })) : undefined;
+    const payload = buildAnalysisPayload({ question: analysisQuestionMeta(node, snapshot.heading, review.unit, snapshot.context), entries, participants, knobs, total: 1, textLimit: 12000, previousReview: previousReviewContext, referenceReviews,
+      reviewProfile: { options: { template: feedback.custom ? 'custom' : feedback.template.id, custom: feedback.custom, strategy: feedback.strategy.id, length: feedback.length.id }, curriculum },
+    });
     const gate = analysisGateOf(payload, candidates[0].platform);
     if (!gate.ok) throw new Error(gate.reason);
     if (payload.scorableLabels.length !== 1) throw new Error('这份作品暂时无法读取，请重新上传或联系老师');
-    const canvasIds = new Set(canvasAutoReviewIds(node));
     const proxy = (req.app.get('analysisProxy') as typeof proxyAnalysisRequest | undefined) ?? proxyAnalysisRequest;
     const offset = nextReviewAgent++ % candidates.length;
     const ordered = [...candidates.slice(offset), ...candidates.slice(0, offset)].map(config => config.apiKey);
@@ -3560,36 +3526,6 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
     };
 
     const evaluate = async () => {
-      if (canvasIds.size) {
-        const feedbackFor = (reports: SectionReport[]) => ({
-          score: null,
-          reason: reports.map(report => `${report.title}\n${report.findings}`).join('\n\n'),
-          advice: reports.flatMap(report => {
-            const suggestion = report.students.find(student => student.studentId === participantId)?.feedback;
-            return suggestion ? [`${report.title}\n${suggestion}`] : [];
-          }).join('\n\n') || null,
-        });
-        const completed: SectionReport[] = [];
-        const { reports } = await analyzeAnswerSections({
-          node, sections: analysisSections(node).filter(section => canvasIds.has(section.id)), entries,
-          labels: new Map(payload.entries.map(entry => [entry.studentId, entry.anonLabel])),
-          transcriptByUrl,
-          context: snapshot.context ?? '', prompt: payload.prompt, knobs, previousReview: payload.previousReview, referenceReviews: payload.referenceReviews,
-          onSectionComplete: async (section, index) => {
-            completed[index] = section;
-            const { reason, advice } = feedbackFor(completed.filter(Boolean));
-            const updated = await prisma.worksheetAnswerReview.updateMany({
-              where: { id: reviewId, status: 'pending' }, data: { reason, advice },
-            });
-            if (updated.count) req.app.get('io')?.to(`participant:${classroomId}:${participantId}`)
-              .emit('worksheet-analysis-updated', { worksheetId, reviewProgress: true });
-          },
-          send: async (message, images, audio) => (await send(images.length > 0 || audio.length > 0,
-            config => proxy(config, message, images, undefined, audio))) ?? { success: false, error: '评价已停止' },
-        }, true);
-        return { scored: feedbackFor(reports) };
-      }
-
       const rubricImages = payload.rubricImageUrls ?? (payload.rubricImageUrl ? [payload.rubricImageUrl] : []);
       const needsUpload = rubricImages.length > 0 || payload.payloadKind !== 'text' || !!payload.audioAnswers?.length;
       const result = await send(needsUpload, async config => {
@@ -3634,7 +3570,7 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
       const currentNode = currentSheet && findQuestion(currentSheet.content, questionId);
       const latestSubmission = await tx.worksheetAnswerReview.findFirst({ where: { answerId: review.answerId }, orderBy: { createdAt: 'desc' } });
       const settings = currentSheet?.settings as Record<string, unknown> | null;
-      const mustMatchSubmission = review.source === 'teacher' || canvasIds.size > 0;
+      const mustMatchSubmission = review.source === 'teacher';
       const currentAnswer = mustMatchSubmission ? await tx.worksheetAnswer.findUnique({ where: { id: review.answerId } }) : null;
       const valid = (!mustMatchSubmission || (currentAnswer?.status === 'submitted' && isDeepStrictEqual(currentAnswer.value, review.value))) && currentNode && individualReviewSettings(currentNode).enabled
         && reviewConfigurationKey(currentNode) === reviewConfigurationKey(node)
@@ -3642,8 +3578,8 @@ async function evaluateIndividualReview(req: Request, reviewId: string) {
         && settings?.analysisAgentId === snapshot.agentId
         && aiScoringUnitForRewardStyle(readStudentSettings(settings).rewardStyle) === review.unit
         && latestSubmission?.id === reviewId;
-      await tx.worksheetAnswerReview.update({ where: { id: reviewId }, data: { status: valid ? 'succeeded' : 'superseded', question: { ...snapshot, ...(evidence ? { evaluationEvidence: evidence } : {}), evaluationUsage: { chars: usageChars } } as unknown as Prisma.InputJsonValue, score: scored.score, reason: scored.reason, advice: scored.advice, evaluatedAt: new Date(), evaluationDurationMs: Math.max(0, Date.now() - evaluationStartedAt), error: valid ? null : '作品或评分规则已更新，本结果仅保留为历史，不计入当前成绩' } });
-      if (!valid || canvasIds.size) return;
+      await tx.worksheetAnswerReview.update({ where: { id: reviewId }, data: { status: valid ? 'succeeded' : 'superseded', question: { ...snapshot, ...(feedbackLabels ? { feedbackLabels } : {}), ...(evidence ? { evaluationEvidence: evidence } : {}), evaluationUsage: { chars: usageChars } } as unknown as Prisma.InputJsonValue, score: scored.score, reason: scored.reason, advice: scored.advice, evaluatedAt: new Date(), evaluationDurationMs: Math.max(0, Date.now() - evaluationStartedAt), error: valid ? null : '作品或评分规则已更新，本结果仅保留为历史，不计入当前成绩' } });
+      if (!valid) return;
       const classRow = await tx.worksheetQuestionAnalysis.findUnique({ where: { classroomId_worksheetId_questionId: { classroomId, worksheetId, questionId } } });
       if (classRow) {
         const ids = entriesFromAggregate(classRow.aggregate).map(e => e.studentId);
@@ -3818,9 +3754,11 @@ async function evaluateOpinionClassification(req: Request, reviewId: string, exp
     const snapshot = review.question as unknown as { node?: QuestionNode; heading?: string; context?: string };
     const snapshotNode = snapshot.node;
     if (!snapshotNode) return;
+    const blank = opinionCloudBlank(currentNode);
+    const snapshotBlank = blank && opinionCloudBlank({ ...snapshotNode, data: { ...snapshotNode.data, opinionCloudBlankId: blank.id } });
     const selectedEntries = selectAnalyzeEntries(
-      [{ participantId, questionId, status: 'submitted', value: review.value }],
-      participants, questionId, snapshotNode,
+      [{ participantId, questionId, status: 'submitted', value: opinionCloudAnswer(currentNode, review.value, snapshotNode) }],
+      participants, questionId, blank ? undefined : snapshotNode,
     );
     const { entries } = await hydrateAudioTranscripts(prisma, selectedEntries, transcriptionFetch(req));
     const entry = entries.find(item => item.studentId === participantId);
@@ -3849,6 +3787,7 @@ async function evaluateOpinionClassification(req: Request, reviewId: string, exp
     const actualCategoryIds = new Map(categoryRefs.map((category, index) => [category.id, categories[index].id]));
     const prompt = [
       `题目：${questionTextFor(snapshotNode)}`,
+      snapshotBlank ? `只按第 ${snapshotBlank.index + 1} 空的作答归类。` : '',
       analysisQuestionDetails(snapshotNode) ? `题面材料：${analysisQuestionDetails(snapshotNode)}` : '',
       entry.kind === 'text' && entry.text ? `学生作答：\n${entry.text}` : '',
       entry.transcribedAudio ? AUDIO_TRANSCRIPT_NOTE : '',
@@ -3989,7 +3928,7 @@ async function supplementIndividualReviews(req: Request, classroomId: string, wo
       const review = await tx.worksheetAnswerReview.create({ data: {
         answerId: answer.id, requestId: crypto.randomUUID(), generation: currentGeneration,
         source: 'teacher', status: 'pending', value: toJsonValue(answer.value), maxScore: config.maxScore, unit,
-        question: { node, context, heading: flattenAnswerable((sheet.content as unknown as WorksheetContent).nodes ?? []).find(item => item.node.id === questionId)?.heading ?? questionId, agentId: settings.analysisAgentId ?? '', additionalReviewAgentIds: settings.additionalReviewAgentIds ?? [] } as unknown as Prisma.InputJsonValue,
+        question: { node, allowResubmit: settings.allowResubmit === true, curriculum: normalizeWorksheetCurriculum(sheet.settings), context, heading: flattenAnswerable((sheet.content as unknown as WorksheetContent).nodes ?? []).find(item => item.node.id === questionId)?.heading ?? questionId, agentId: settings.analysisAgentId ?? '', additionalReviewAgentIds: settings.additionalReviewAgentIds ?? [] } as unknown as Prisma.InputJsonValue,
       } });
       return review.id;
     });
@@ -4001,6 +3940,11 @@ async function supplementIndividualReviews(req: Request, classroomId: string, wo
   return { narrative: row?.narrative ?? null, analyzedAt: row?.analyzedAt ?? null, analysisDurationMs: null, perStudent: row?.perStudent ?? null, supplemented: jobs.length, failed: failures };
 }
 
+function reviewLabels(question: unknown) {
+  const feedbackLabels = (question as { feedbackLabels?: FeedbackLabel[] } | null)?.feedbackLabels;
+  return feedbackLabels?.length ? { feedbackLabels } : {};
+}
+
 router.get('/:id/reviews', async (req, res) => {
   try {
     const prisma: PrismaClient = req.app.get('prisma');
@@ -4010,7 +3954,7 @@ router.get('/:id/reviews', async (req, res) => {
     if (!(await isWorksheetInClassroom(prisma, classroomId, req.params.id))) return res.status(404).json({ error: '学习单不属于当前课堂' });
     const reviewId = typeof req.query.reviewId === 'string' ? req.query.reviewId : undefined;
     const rows = await prisma.worksheetAnswerReview.findMany({ where: { id: reviewId, answer: { response: { classroomId, worksheetId: req.params.id, participantId } } }, orderBy: { createdAt: 'desc' }, include: { answer: { select: { questionId: true } } } });
-    res.json({ reviews: rows.map(({ question, requestId: _requestId, generation: _generation, answer, ...row }) => ({ ...row, evidence: extractReviewEvidence(`<classnode-evidence>${JSON.stringify({students:[{student:row.id,...((question as Record<string,unknown> | null)?.evaluationEvidence as object ?? {})}]})}</classnode-evidence>`,[{studentId:row.id,anonLabel:row.id}]).byStudent.get(row.id) ?? null, questionId: answer.questionId, phase: row.status === 'pending' ? (runningReviews.has(row.id) ? 'running' : 'queued') : null })) });
+    res.json({ reviews: rows.map(({ question, requestId: _requestId, generation: _generation, answer, ...row }) => ({ ...row, allowResubmit: (question as { allowResubmit?: boolean } | null)?.allowResubmit, ...reviewLabels(question), evidence: extractReviewEvidence(`<classnode-evidence>${JSON.stringify({students:[{student:row.id,...((question as Record<string,unknown> | null)?.evaluationEvidence as object ?? {})}]})}</classnode-evidence>`,[{studentId:row.id,anonLabel:row.id}]).byStudent.get(row.id) ?? null, questionId: answer.questionId, phase: row.status === 'pending' ? (runningReviews.has(row.id) ? 'running' : 'queued') : null })) });
   } catch { res.status(500).json({ error: '读取提交历史失败' }); }
 });
 
@@ -4040,7 +3984,7 @@ router.get('/:id/answers/reviews', async (req, res) => {
         phase: status === 'pending' ? (runningReviews.has(r.id) ? 'running' : 'queued') : null,
         canRetry, retryBlockedReason: status === 'failed' && !compatible
           ? ((ctx.worksheet.settings as Record<string, unknown>)?.analysisAgentId ? '评分规则已更新，请按当前规则重新提交作品。' : '请老师先设置分析智能体，再重新提交作品。') : null,
-        source: r.source, score: r.score, maxScore: r.maxScore, unit: r.unit, reason: canReadFeedback ? r.reason : null, advice: canReadFeedback ? r.advice : null,
+        source: r.source, ...reviewLabels(snapshot), score: r.score, maxScore: r.maxScore, unit: r.unit, reason: canReadFeedback ? r.reason : null, advice: canReadFeedback ? r.advice : null,
         error: interruptedIds.has(r.id) ? '评价被中断，可重试' : r.error, createdAt: r.createdAt, evaluatedAt: r.evaluatedAt, evaluationDurationMs: r.evaluationDurationMs };
     }) });
   } catch (error) { console.error(error); res.status(500).json({ error: '读取评价记录失败' }); }
@@ -4259,28 +4203,6 @@ router.get('/:id/answers', worksheetMutation(async (req, res, database) => {
   }
 }, false));
 
-router.post('/:id/answers/match', worksheetMutation(async (req, res, database) => {
-  const ctx = await requireOwnWorksheet(req, res, database);
-  if (!ctx) return;
-  const { questionId, choiceId, targetId, generation } = req.body ?? {};
-  const node = typeof questionId === 'string' ? findQuestion(ctx.worksheet.content, questionId) : null;
-  const result = node && checkCanvasMatchAttempt(canvasAnswerWidgets(node), choiceId, targetId);
-  if (!result) return res.status(400).json({ error: '配对区域已变更，请刷新学习单' });
-  const current = await readAnswerGeneration(ctx.prisma, ctx.classroomId, ctx.worksheet.id, ctx.participantId);
-  if ((generation ?? '0:0') !== answerGenerationFor(current, questionId)) {
-    return res.status(409).json({ error: '老师已清除旧作答，请重新作答' });
-  }
-  if (ctx.answersLocked || !(await answerStepAllowed(ctx, questionId))) return res.status(409).json({ error: '当前任务暂时无法作答' });
-  if (!readStudentSettings(ctx.worksheet.settings).allowResubmit) {
-    const saved = await ctx.prisma.worksheetAnswer.findFirst({
-      where: { questionId, response: { classroomId: ctx.classroomId, worksheetId: ctx.worksheet.id, participantId: ctx.participantId } },
-      select: { status: true },
-    });
-    if (saved?.status === 'submitted') return res.status(409).json({ error: '老师已设置当前任务提交后不可修改' });
-  }
-  return res.json(result);
-}, false));
-
 /**
  * 保存单题（学生端防抖 1.5s 调一次）。**幂等**：同一个 `(参与者, 学习单, 题)`
  * 连打两次只留一行，`value` 是后一次（规格 §5.3）。
@@ -4329,15 +4251,10 @@ router.put('/:id/answers', worksheetMutation(async (req, res, database) => {
     const audioError = findAudioValueError(body.value);
     if (audioError) return res.status(400).json({ error: audioError });
     if (body.value && typeof body.value === 'object' && (body.value as { format?: string }).format === 'audio/v1'
-      && !isExpressionTask(node.type) && node.type !== 'image-canvas') return res.status(400).json({ error: '语音作答仅适用于表达题' });
+      && !isExpressionTask(node.type)) return res.status(400).json({ error: '语音作答仅适用于表达题' });
     const deskReview = deskReviewSettings(node);
-    if (body.value != null && (usesCanvasAnswers(node) || readCanvasAnswers(body.value))) {
-      if (!usesCanvasAnswers(node)) return res.status(400).json({ error: '作答区已变更，请刷新学习单后重试' });
-      const error = canvasPartError(node, body.value, true);
-      if (error) return res.status(400).json({ error });
-    }
     const rawAudio = body.value as { deskRating?: unknown } | null;
-    if (!ctx.individualStudent && (deskReview || canvasAnswerWidgets(node).some(widget => widget.mode === 'peer-audio'))) return res.status(403).json({ error: '请用个人身份完成同桌录音与评星' });
+    if (!ctx.individualStudent && deskReview) return res.status(403).json({ error: '请用个人身份完成同桌录音与评星' });
     if (rawAudio?.deskRating !== undefined) {
       const rating = readDeskRating(rawAudio.deskRating);
       const audio = readAudioAnswer(body.value);
@@ -4401,10 +4318,6 @@ router.put('/:id/answers', worksheetMutation(async (req, res, database) => {
         const submitCount = current.submitCount ?? 1;
         if (submitCount >= submitLimit) {
           return res.status(409).json({ error: `已达到允许提交次数（${submitLimit} 次）`, code: 'submit-limit-reached' });
-        }
-        // 整图任务保留旧契约：把同一份作品原样保存一次不算修改（不拨回 draft）。
-        if (node.type === 'image-canvas' && isDeepStrictEqual(current.value, body.value)) {
-          return res.json({ success: true, questionId, status: 'submitted' });
         }
       }
     }
@@ -4537,19 +4450,8 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
     });
     if (!answer) return res.status(400).json({ error: '请先作答再提交当前任务' });
     const deskReview = deskReviewSettings(node);
-    if (!ctx.individualStudent && (deskReview || canvasAnswerWidgets(node).some(widget => widget.mode === 'peer-audio'))) return res.status(403).json({ error: '请用个人身份完成同桌录音与评星' });
-    if (usesCanvasAnswers(node)) {
-      const parts = readCanvasAnswers(answer.value);
-      if (!parts || canvasPartError(node, answer.value) || canvasAnswerWidgets(node).some(widget => !Object.hasOwn(parts, canvasResponseKey(widget)))) {
-        return res.status(409).json({ error: '请完成底图上的所有作答区再提交', code: 'canvas-answers-required' });
-      }
-      if (canvasAnswerWidgets(node).some(widget => {
-        const review = canvasDeskReviewSettings(node, widget);
-        return review && readDeskRating((parts[widget.id] as { deskRating?: unknown }).deskRating)?.maxStars !== review.maxStars;
-      })) {
-        return res.status(409).json({ error: '请为同桌录音评星后再提交', code: 'desk-rating-required' });
-      }
-    } else if (deskReview) {
+    if (!ctx.individualStudent && deskReview) return res.status(403).json({ error: '请用个人身份完成同桌录音与评星' });
+    if (deskReview) {
       const rating = readDeskRating((answer.value as { deskRating?: unknown } | null)?.deskRating);
       if (!readAudioAnswer(answer.value) || !rating || rating.maxStars !== deskReview.maxStars) {
         return res.status(409).json({ error: '请先录下同桌的回答，再按当前任务要求评星', code: 'desk-rating-required' });
@@ -4577,12 +4479,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
     }
     // 每次有效提交都自动评价一次；失败重试与教师操作不占用额外次数。
     const evaluate = reviewSettings.enabled;
-    // 整图任务保留旧契约：已提交后要先改作答（保存会把 status 拨回 draft）才能再次提交。
     // 允许提交次数只负责最终上限；不改内容反复提交不算一次有效修改。
-    if (node.type === 'image-canvas' && answer.status === 'submitted') {
-      return res.status(409).json({ error: '这项任务已提交，修改作答后才能再次提交' });
-    }
-
 
     const now = new Date();
     const response = await ensureResponse(ctx, now);
@@ -4685,7 +4582,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
       const opinionVersion = hasOpinionCloudQuestion(node) ? opinionCloudClassificationVersion(node) : null;
       const review = await ctx.prisma.worksheetAnswerReview.create({ data: {
         answerId: answer.id, requestId, generation: answerGenerationFor(generation, questionId),
-        value: toJsonValue(answer.value), question: { node, context: analysisTaskContext((ctx.worksheet.content as unknown as WorksheetContent).nodes ?? [], questionId, ctx.worksheet.title, ctx.worksheet.description ?? '') + '\n' + worksheetCurriculumContext(ctx.worksheet.settings), heading: flattenAnswerable((ctx.worksheet.content as unknown as WorksheetContent).nodes ?? []).find(item => item.node.id === questionId)?.heading ?? questionId, agentId: settings.analysisAgentId ?? '', additionalReviewAgentIds: settings.additionalReviewAgentIds ?? [] } as unknown as Prisma.InputJsonValue,
+        value: toJsonValue(answer.value), question: { node, allowResubmit, curriculum: normalizeWorksheetCurriculum(ctx.worksheet.settings), context: analysisTaskContext((ctx.worksheet.content as unknown as WorksheetContent).nodes ?? [], questionId, ctx.worksheet.title, ctx.worksheet.description ?? '') + '\n' + worksheetCurriculumContext(ctx.worksheet.settings), heading: flattenAnswerable((ctx.worksheet.content as unknown as WorksheetContent).nodes ?? []).find(item => item.node.id === questionId)?.heading ?? questionId, agentId: settings.analysisAgentId ?? '', additionalReviewAgentIds: settings.additionalReviewAgentIds ?? [] } as unknown as Prisma.InputJsonValue,
         maxScore: config.maxScore, unit: scoringUnit, status: evaluate ? 'pending' : 'submitted',
         ...(opinionVersion ? {
           opinionClassification: { status: 'pending', categoryVersion: opinionVersion } as unknown as Prisma.InputJsonValue,
@@ -4711,7 +4608,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
     // 看板读 `gradeState`（✓ / ½ / ✗，`worksheet-drawer-state.ts` 的 `rowVerdict`）；
     // `isCorrect` 今天只在**未回填的旧行**上兜底。它仍不许改名，但理由换了（见 `rowVerdict`）。
     res.json({
-      ...(evaluate || node.type === 'image-canvas' || supportsAiScoring(node) ? { reviewId, reviewStatus } : {}),
+      ...(evaluate || supportsAiScoring(node) ? { reviewId, reviewStatus } : {}),
       isCorrect,
       gradeState,
       score,

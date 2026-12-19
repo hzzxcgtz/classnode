@@ -17,7 +17,7 @@ import { BlankDistribution, OrderDistribution } from './question-type-distributi
 import { QuestionContentPreview, QuestionTypeBadge } from './question-content-preview';
 import { OptionDistribution } from './question-option-distribution';
 import { useWorksheetAnalysis } from './analysis-panel';
-import { CollectionResults, isCollectionQuestion, isExpressionQuestion } from './collection-results';
+import { CollectionResults, isCollectionQuestion, supportsQuestionCloud } from './collection-results';
 import { QuestionAnalysisSection } from './question-analysis-section';
 
 /**
@@ -31,7 +31,7 @@ import { QuestionAnalysisSection } from './question-analysis-section';
  * 本浮层画在抽屉**之上**，因为它是从抽屉里点开的；关闭它回到题列表，教师不丢位置。
  *
  * ── 两块（规格 §6）──────────────────────────────────────────────────
- *   ① 本题统计（答案分布、课堂观察和作答过程）
+ *   ① 本题统计（答案分布和课堂观察）
  *   ② AI 分析：在统计下方展开统一结果面板，保持题目导航和统计可见。
  */
 
@@ -350,24 +350,10 @@ export function QuestionStatsOverlay({
                 </div>
               </div>
 
-              <Section title="作答过程" note="旧数据缺少过程记录时显示「—」">
-                <div className={styles.processStrip}>
-                  {[
-                    { label: '典型用时', value: stats.process.medianMs === null ? '—' : `${Math.round(stats.process.medianMs / 1000)} 秒` },
-                    { label: '典型修改', value: stats.process.medianSaves === null ? '—' : `${stats.process.medianSaves} 次` },
-                    { label: '尚未提交', value: `${stats.process.notSubmitted.length} ${unit}` },
-                  ].map((item) => (
-                    <div key={item.label} className={styles.processMetric}>
-                      <small>{item.label}</small>
-                      <strong>{item.value}</strong>
-                    </div>
-                  ))}
-                </div>
-              </Section>
             </>
           )}
 
-          {node && stats && rows && (collection || isExpressionQuestion(node)) && (
+          {node && stats && rows && (collection || supportsQuestionCloud(node)) && (
             <CollectionResults key={`${worksheetId}:${questionId}`} classroomId={classroomId} worksheetId={worksheetId} node={node} stats={stats} unit={unit} rewardStyle={rewardStyle}
               cloudOnly={!collection} rows={rows} analysisState={analysisState} onOpenStudent={onOpenStudent}
               renderMatrix={(data) => data.kind === 'match'
@@ -378,7 +364,7 @@ export function QuestionStatsOverlay({
           {/* AI 分析复用统一结果面板，在本题统计下原地展开。 */}
           {node && showsAgentAnalysis(node) && (
             <div className={styles.section}>
-              <QuestionAnalysisSection key={`${worksheetId}:${questionId}`} classroomId={classroomId}
+              <QuestionAnalysisSection node={node} key={`${worksheetId}:${questionId}`} classroomId={classroomId}
                 worksheetId={worksheetId} questionId={questionId} state={analysisState} onOpenStudent={onOpenStudent} initiallyExpanded={expandAnalysis}
                 analyzed={worksheet?.analyzedQuestionIds?.includes(questionId) ?? false}
                 analyzedAt={worksheet?.analysisTimes?.[questionId] ?? null} />

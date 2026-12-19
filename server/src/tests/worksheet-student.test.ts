@@ -166,7 +166,7 @@ const SAMPLE_CONTENT = {
       //   ⚠️ 夹具里**必须真的建一份** —— 红线用例的中间那层是「教师端读同一份时每个答案键都在」，
       //   它遍历的是整个 `ANSWER_KEYS`。夹具里没有 ⇒ 那层对照塌了，
       //   剩下的「学生端搜不到」就什么都证明不了（没有的东西当然搜不到）。
-      data: { evaluationText:'评价依据', evaluationImages:['/uploads/chat/chat-123e4567-e89b-42d3-a456-426614174000.png'], audioCriteria: '口头解释原因', audioReference: '参考观察依据', rubricText: '要点完整 3 分，能举出实例再加 2 分', rubricImageUrl: '/uploads/rubric/photosynthesis.png', analysisFocus: '重点关注证据与结论的联系', wordCloudRequirements: '提炼 5～7 个关键词', opinionCloudMode: 'auto', opinionCloudCategories: [{ id: 'c1', name: '观察方法', criteria: '提到如何观察' }, { id: 'c2', name: '观察发现', criteria: '提到观察到的现象' }], __analysisContext: '仅供教师分析的教学情境' },
+      data: { evaluationText:'评价依据', evaluationImages:['/uploads/chat/chat-123e4567-e89b-42d3-a456-426614174000.png'], audioCriteria: '口头解释原因', audioReference: '参考观察依据', rubricText: '要点完整 3 分，能举出实例再加 2 分', rubricImageUrl: '/uploads/rubric/photosynthesis.png', analysisFocus: '重点关注证据与结论的联系', wordCloudRequirements: '提炼 5～7 个关键词', opinionCloudEnabled: true, opinionCloudBlankId: 'formula', opinionCloudMode: 'auto', opinionCloudCategories: [{ id: 'c1', name: '观察方法', criteria: '提到如何观察' }, { id: 'c2', name: '观察发现', criteria: '提到观察到的现象' }], __analysisContext: '仅供教师分析的教学情境' },
       children: [],
     },
     {
@@ -382,15 +382,7 @@ test('红线：student-view 返回体里搜不到任何答案字段，而教师�
         },
         explanation: '两个氢一个氧',
       },
-    }), fillCombinationSecurityFixture(), {
-      id: 'canvas-fixture', type: 'image-canvas', prompt: '图文示例', inputMode: 'keyboard', children: [],
-      data: { imageCanvas: { url: '/uploads/chat/chat-1.png', width: 100, height: 100, widgets: [
-        { id: 'canvas-note', kind: 'answer', mode: 'keyboard', x: 10, y: 10, width: 40, height: 20,
-          canvasEvaluation: { mode: 'ai', criteria: '图文题教师专用评价要求' } },
-        { id: 'region-1', kind: 'answer', mode: 'region-match', x: 55, y: 10, width: 40, height: 20,
-          matchConfig: { id: 'word-1', text: '珊瑚', correct: '答对', incorrect: '再看看' } },
-      ] } },
-    }]}},
+    }), fillCombinationSecurityFixture()]}},
   });
   const { classroom, participant } = await seedClassroom(db.prisma, '9001');
   await db.prisma.classroomWorksheet.create({ data: { classroomId: classroom.id, worksheetId: worksheet.id } });
@@ -417,7 +409,7 @@ test('红线：student-view 返回体里搜不到任何答案字段，而教师�
   assert.equal(body.id, worksheet.id);
   assert.equal(body.title, '光合作用学习单');
   assert.equal(body.description, '第一课时');
-  assert.equal(body.content.nodes.length, 8, '各题应保留，含答案组合填空题和图文题');
+  assert.equal(body.content.nodes.length, 7, '各题应保留，含答案组合填空题');
   assert.equal(body.content.nodes[0].prompt, '光合作用需要哪些条件？');
   assert.deepEqual(
     body.content.nodes[0].data.options,

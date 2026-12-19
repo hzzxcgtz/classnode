@@ -80,19 +80,8 @@ export const COMPANION_MENU_ITEMS: ReadonlyArray<{ id: 'analysis' | 'settings'; 
   { id: 'settings', label: '设置', title: '学生端智能学伴页面的四项能力开关' },
 ];
 
-/**
- * ★ 2026-10-09：查看入口统一为「总览 / 按学生 / 按题目」，都进入同一个工作区；
- * 「逐题开放」仍放在最后，但用分隔线标明它是课堂控制动作。
- *
- * 教师原话：「题目开放方式有必要再增加一个……在教师看板页面中，找一个合适的位置和方式，
- * 帮我呈现控制界面」。落在这里的理由：前三项都是**按学习单看全班**的工具，而
- * 「逐题开放」是紧邻这些查看入口的控制动作；头部那一排已经有 8 个控件，
- * 再加一个按钮只会更挤（而它只在学习单是「手动逐题开放」那一档时才有用）。
- *
- * 🔴 **四项的顺序就是菜单里的顺序**：前三项是**看**，最后一项是**改课堂状态**
- *（它会当着全班改学生屏幕上有什么）。改的人要能一眼分清。
- */
-export const WORKSHEET_MENU_ITEMS: ReadonlyArray<{ id: 'overview' | 'student' | 'question' | 'open'; label: string; title: string }> = [
+/** 三个查看入口进入课堂工作区，编辑入口单独打开学习单。 */
+export const WORKSHEET_MENU_ITEMS: ReadonlyArray<{ id: 'overview' | 'student' | 'question' | 'edit'; label: string; title: string }> = [
   {
     id: 'overview',
     label: '学习单矩阵',
@@ -109,16 +98,11 @@ export const WORKSHEET_MENU_ITEMS: ReadonlyArray<{ id: 'overview' | 'student' | 
     title: '查看某一项任务的全班统计与具体作答',
   },
   {
-    id: 'open',
-    label: '任务控制',
-    title: '选择向学生开放的任务（学习单设为「教师控制开放」时生效）',
+    id: 'edit',
+    label: '编辑学习单',
+    title: '在新标签页中编辑学习单',
   },
 ];
-
-/** 只有当前课堂真的存在可按项控制的学习单时，才把课堂控制入口放进菜单。 */
-export function worksheetMenuItems(showRelease: boolean) {
-  return showRelease ? WORKSHEET_MENU_ITEMS : WORKSHEET_MENU_ITEMS.filter(item => item.id !== 'open');
-}
 
 /**
  * 忙态键。🔴 **只在这一份**：`runControlAction('answers-lock', …)` 那三个调用点写的是
@@ -258,9 +242,11 @@ export function headerControls(input: HeaderLayoutInput): HeaderControl[] {
   //（`page.tsx` 的全屏头部）—— 跟着这条一起改，否则跟随模式下它会**编造**一句
   //「全班都在智能学伴」。
   controls.push(build('fullscreen', 'global', '全屏', { title: '全屏显示学生面板' }));
-  controls.push(build('module-state', 'global', '学习模块', {
-    popup: 'menu', expanded: input.modulesOpen,
-  }));
+  if (input.hasWorksheet || input.hasWebapp || input.hasAgent) {
+    controls.push(build('module-state', 'global', '学习模块', {
+      popup: 'menu', expanded: input.modulesOpen,
+    }));
+  }
 
   // ── ③ 三个模块**各自的入口**（教师点名的第三组）。
   //

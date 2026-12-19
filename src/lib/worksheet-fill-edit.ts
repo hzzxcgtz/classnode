@@ -15,6 +15,8 @@ export function fillPromptPatch(node: WorksheetQuestionNode, previous: PromptRun
   const settings = fillSettingsFor(node, previous);
   const settingsById = new Map(before.map((slot, index) => [slot.id, settings[index]]));
   return {
+    ...(node.data.opinionCloudBlankId && !after.some(slot => slot.id === node.data.opinionCloudBlankId)
+      ? { opinionCloudBlankId: undefined, opinionCloudEnabled: false } : {}),
     ...reconcileFillCombinations(node.data.fillAnswerCombinations, after.map(slot => slot.id)),
     ...(removesTable ? { table: undefined } : {}),
     promptRuns: isPlainRuns(runs) ? undefined : runs,

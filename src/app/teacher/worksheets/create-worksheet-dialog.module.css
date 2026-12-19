@@ -1,0 +1,13 @@
+.dialog { width:min(480px,94vw); margin:auto; padding:0; border:1px solid #d5e1ef; border-radius:16px; color:#23364e; background:white; box-shadow:0 20px 70px #142a4633; }
+.dialog::backdrop { background:#162a4766; backdrop-filter:blur(3px); }
+.dialog header,.dialog footer { display:flex; align-items:center; gap:10px; padding:18px 24px; }
+.dialog header { background:#f3f7fc; border-bottom:1px solid #dee7ef; color:#41648c; }
+.dialog h2 { font-size:18px; font-weight:700; margin:0; color:#23364e; }
+.dialog header button { margin-left:auto; display:flex; padding:6px; background:transparent; color:inherit; border:0; cursor:pointer; }
+.dialog fieldset { margin:0; padding:24px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 14px; border:0; min-width:0; }
+.dialog label { display:grid; gap:8px; font-size:14px; font-weight:600; }
+.dialog label:first-child { grid-column:1/-1; }
+.dialog :is(input,select) { width:100%; min-width:0; height:42px; padding:0 10px; border:1px solid #c8d7e8; border-radius:8px; background:#f8fafc; color:#23364e; font:inherit; font-weight:400; }
+.dialog :is(input,select):focus { outline:2px solid #618bb8; }
+.dialog footer { justify-content:flex-end; padding-top:0; }
+.dialog p { margin:0 24px 14px; color:#a33939; }

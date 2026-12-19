@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classReportContent, reportStudentLabel } from './worksheet-class-report.ts';
+import { sectionEvidenceIds, classReportContent, reportStudentLabel } from './worksheet-class-report.ts';
 const entries = [{studentId:'a',anonLabel:'张伟#1'},{studentId:'b',anonLabel:'张伟#2'}];
 test('名单链接标题含完整学生标签时不生成嵌套链接或露出地址', () => {
   const report = classReportContent('优秀作答：[张伟#2](#classnode-group-g2)，方法清晰。', entries, {a:'张伟',b:'张伟'});
@@ -53,11 +53,11 @@ test('截图中评分协议与大段逐生 JSON 在姓名替换前隔离，旧�
   }
 });
 
-test('名单按钮单人显示实际姓氏，多人加等，复姓与外文名称不截错', () => {
-  assert.equal(reportStudentLabel(['张伟']),'1人 · 张同学');
-  assert.equal(reportStudentLabel(['张伟','李芳']),'2人 · 张同学等');
-  assert.equal(reportStudentLabel(['司马懿']),'1人 · 司马同学');
-  assert.equal(reportStudentLabel(['比尔·希恩斯']),'1人 · 比尔·希恩斯同学');
+test('名单按钮显示完整姓名，多人时在姓名后显示总人数', () => {
+  assert.equal(reportStudentLabel(['张伟']),'张伟');
+  assert.equal(reportStudentLabel(['张伟','李芳']),'张伟等2人');
+  assert.equal(reportStudentLabel(['司马懿']),'司马懿');
+  assert.equal(reportStudentLabel(['比尔·希恩斯']),'比尔·希恩斯');
 });
 
 test('同一全班链接被 AI 复用时，每处明确举例名单独立关联，单人不会展开全班', () => {
@@ -97,4 +97,18 @@ test('裸姓名列表也收拢，但不同发现与身份待核实链接不能�
   const source = '运动：[甲](#classnode-group-g1)，阅读：[乙](#classnode-group-g2)。\n[甲](#classnode-group-g1)、[待核实](#classnode-group-unknown)';
   const separate = classReportContent(source, entries, {a:'张伟',b:'李芳'}, [{id:'g1',studentIds:['a']},{id:'g2',studentIds:['b']}]);
   assert.equal(separate.text, source);
+});
+
+test('栏目证据只纳入显式链接，去重并拒绝不在名单内或重复的组', () => {
+  const groups = [{ id: 'g1', studentIds: ['a','b'] }, { id: 'g2', studentIds: ['a','x'] }];
+  const link = '[相关同学](#classnode-group-g1)';
+  assert.deepEqual(sectionEvidenceIds(link + link, groups, entries), ['a','b']);
+  assert.deepEqual(sectionEvidenceIds(link, [...groups, groups[0]], entries), []);
+  assert.deepEqual(sectionEvidenceIds('张伟 [未知](#classnode-group-g2)', groups, entries), []);
+});
+
+test('正文和底部依据重复引用同一学生时，关联作答只计一次', () => {
+  const content = '### 各层特点\n[学生](#classnode-group-g1)\n### 典型表现与作答依据\n[学生](#classnode-group-g2)';
+  const groups = [{ id: 'g1', studentIds: ['a','b'] }, { id: 'g2', studentIds: ['b'] }];
+  assert.deepEqual(sectionEvidenceIds(content, groups, entries), ['a','b']);
 });

@@ -1,4 +1,5 @@
 'use client';
+import { useEditorGuidance } from '../guidance/context';
 import { TableCellTextEditor } from '../table-cell-text-editor';
 import { cellTextRuns, setCellContent, tableCellBlankIds, cellAtSlot, tableBlankIds } from '@/lib/worksheet-table';
 import { BLANK_MARK_TEXT, TABLE_MARK_TEXT, insertBlank, recognizeBlanks, removePromptRange } from '@/lib/worksheet-prompt-marks';
@@ -26,6 +27,13 @@ export function TableBody({ node, onDataChange, onPromptChange, onBlankSelect, s
   selectedBlankId?: string | null;
   standalone?: boolean;
 }) {
+  const guide = useEditorGuidance();
+  function cellHint(row: number, column: number) {
+    const header = table?.headerRow !== false;
+    const name = header && row === 0;
+    const value = name ? guide?.headers[column] : guide?.rows[row - Number(header)]?.[column];
+    return value ? `例：${value}` : name ? '表头' : '点击填写';
+  }
   const [selected, setSelected] = useState<{ row: number; col: number } | null>(null);
   const textRangeRef = useRef<{row:number;col:number;from:number;to:number} | null>(null);
   const [note, setNote] = useState('');
@@ -182,7 +190,7 @@ export function TableBody({ node, onDataChange, onPromptChange, onBlankSelect, s
           <label><input type="checkbox" aria-label="无边框排版" checked={table.borderless === true} onChange={event => onDataChange({table:{...table,borderless:event.target.checked || undefined}})}/>无边框排版</label>
           <label><input type="checkbox" aria-label="首行为表头" checked={table.headerRow !== false} onChange={event => onDataChange({ table: { ...table, headerRow: event.target.checked } })} />首行为表头</label>
         </div></details>
-      <div className="worksheet-editor-live-table-footer"><button type="button" className="btn btn-ghost worksheet-editor-add-item" disabled={!canAddTableRow(table)} onClick={() => changeStructure(insertTableRow(table, answers, base, table.rows.length))}>＋ 添加一行</button><span>已设 {tableBlankCount(table)} 个填空 / 最多 {MAX_TABLE_BLANKS} 个</span></div>    <details className="worksheet-editor-table-paste"><summary>粘贴表格</summary><textarea className="input" rows={3} aria-label="粘贴表格内容" placeholder="从 Excel / Word 复制表格后粘贴到这里" value={paste} onChange={event => setPaste(event.target.value)} /><button type="button" className="btn btn-secondary" disabled={!paste.trim()} onClick={() => void pasteTable()}>使用这张表格</button></details>
+      <div className="worksheet-editor-live-table-footer"><button type="button" className="btn btn-ghost worksheet-editor-add-item" disabled={!canAddTableRow(table)} onClick={() => changeStructure(insertTableRow(table, answers, base, table.rows.length))}>＋ 添加一行</button><span>已设 {tableBlankCount(table)} 个填空 / 最多 {MAX_TABLE_BLANKS} 个</span></div>    <details className="worksheet-editor-table-paste"><summary>粘贴表格</summary><textarea className="input" rows={3} aria-label="粘贴表格内容" placeholder={guide?.tablePaste ?? "从 Excel / Word 复制表格后粘贴到这里"} value={paste} onChange={event => setPaste(event.target.value)} /><button type="button" className="btn btn-secondary" disabled={!paste.trim()} onClick={() => void pasteTable()}>使用这张表格</button></details>
         {note && <p className="worksheet-editor-table-note" role="status">{note}</p>}
   </>;
   return <div ref={rootRef} className={`worksheet-editor-live-table${standalone ? ' is-standalone' : ''}${table?.borderless ? ' is-borderless-layout' : ''}`} onKeyDown={event=>event.stopPropagation()} onBeforeInput={event=>event.stopPropagation()} onInput={event=>event.stopPropagation()} onPaste={event=>event.stopPropagation()} onCompositionStart={event=>event.stopPropagation()} onCompositionEnd={event=>event.stopPropagation()} onFocusCapture={event => { const target=event.target as HTMLElement; setActive(!target.closest('.worksheet-editor-table-structure-tools')); setTableActive(Boolean(target.closest('td') || railRef.current?.contains(target) || toolsRef.current?.contains(target))); }} onPointerDown={event => { const target=event.target as HTMLElement; setActive(!target.closest('.worksheet-editor-table-structure-tools')); setTableActive(Boolean(target.closest('td') || railRef.current?.contains(target) || toolsRef.current?.contains(target))); }}>
@@ -196,7 +204,7 @@ export function TableBody({ node, onDataChange, onPromptChange, onBlankSelect, s
         return <td key={c} data-table-row={r} data-table-col={c} rowSpan={item.rowSpan} colSpan={item.colSpan} style={{textAlign:item.align ?? 'left',verticalAlign:item.verticalAlign}} className={`${r === 0 && table.headerRow !== false ? 'is-heading' : ''} ${cellActive ? 'is-active' : ''}`}>
           <TableCellFrame cell={item}>
           {item.blank ? <button type="button" className="worksheet-editor-table-blank-line" style={{justifyContent:item.align === 'center' ? 'center' : item.align === 'right' ? 'flex-end' : 'flex-start', textAlign:item.align ?? 'left'}} aria-label={`设置第 ${number} 空，${cellLabel(r, c)}`} aria-pressed={cellActive} onClick={() => { setSelected({ row: r, col: c }); onBlankSelect?.(item.blank); }}><span>{number}</span>{(node.data.fillBlankSettings as Record<string, {mode?:string}>)?.[item.blank]?.mode === 'audio' ? <small>语音作答</small> : <i aria-hidden="true" style={fixedBlankWidth(settings[number-1]) !== undefined ? {width:`${fixedBlankWidth(settings[number-1])}em`} : undefined} />}</button>
-            : <TableCellTextEditor cell={item} label={`${cellLabel(r,c)}的内容`} placeholder={r === 0 && table.headerRow !== false ? '表头' : '点击填写'} onSelect={range => {textRangeRef.current={row:r,col:c,...range};setSelected({row:r,col:c});onBlankSelect?.('');}} onChange={text=>changeCellText(r,c,text)} onRichChange={(text,runs)=>apply({table:setCellContent(table,r,c,text,runs)})} onBlankSelect={id=>{setSelected({row:r,col:c});onBlankSelect?.(id);}} numberOf={id=>slots.findIndex(slot=>slot.id===id)+1} />}
+            : <TableCellTextEditor cell={item} label={`${cellLabel(r,c)}的内容`} placeholder={cellHint(r, c)} onSelect={range => {textRangeRef.current={row:r,col:c,...range};setSelected({row:r,col:c});onBlankSelect?.('');}} onChange={text=>changeCellText(r,c,text)} onRichChange={(text,runs)=>apply({table:setCellContent(table,r,c,text,runs)})} onBlankSelect={id=>{setSelected({row:r,col:c});onBlankSelect?.(id);}} numberOf={id=>slots.findIndex(slot=>slot.id===id)+1} />}
 
           </TableCellFrame>
         </td>;

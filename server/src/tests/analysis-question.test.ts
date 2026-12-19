@@ -216,3 +216,29 @@ test('🔴 底稿的画板工具必须与**题目当前**的画板一致（串�
     抄一份回落等于在服务端再养一份会漂的拷贝 —— 本仓反复防的就是那个。
   */
 });
+
+test('手工填空的 AI 评价只引用对应空的参考答案', () => {
+  const question = node('fill-blank', {
+    answers: [['短边', '宽'], ['另一空']],
+    fillBlankSettings: {
+      a: { mode: 'text', evaluationVersion: 1, evaluationMode: 'ai', evaluationText: '解释理由' },
+      b: { mode: 'text', evaluationVersion: 1, evaluationMode: 'collect' },
+    },
+  });
+  const rubric = analysisRubric(question).text;
+  assert.match(rubric, /解释理由/);
+  assert.match(rubric, /短边 \/ 宽/);
+  assert.doesNotMatch(rubric, /另一空/);
+});
+
+test('关闭学生评价后，班级分析仍可使用文字和图片标准', () => {
+  const image = '/uploads/chat/chat-abcd.png';
+  const standard = { evaluationVersion: 1, evaluationMode: 'collect', evaluationText: '观察思路', evaluationImages: [image] };
+  const question = node('short-answer', standard);
+  assert.equal(analysisRubric(question).text, '观察思路');
+  assert.deepEqual(analysisRubric(question).imageUrls, [image]);
+  const blanks = node('fill-blank', { answers: [[], ['原答案']], fillBlankSettings: {
+    a: standard, b: { ...standard, evaluationMode: 'answer', evaluationText: '检查单位', evaluationImages: [] },
+  } });
+  assert.equal(analysisRubric(blanks).text, '第 1 空：观察思路；本空图片依据：附件 1\n第 2 空：检查单位');
+});

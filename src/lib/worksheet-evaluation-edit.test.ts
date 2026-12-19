@@ -84,3 +84,37 @@ test('标准答案仅启用对应文字空的判分，清除后保留其他空�
   assert.equal(result[1].evaluationMode, 'ai');
   assert.equal(fillGradingTotals(result).total, 4);
 });
+
+test('手工填空开启 AI 后仍能编辑参考答案，关闭后按最新答案判分', () => {
+  const question = fixture();
+  question.data.fillScoring = 'per-blank';
+  question.data.answers = [[], []];
+  question.autoGrade = false;
+  let state = createHistory({ schemaVersion: 1, nodes: [question] });
+  const runs = readPromptRuns(question.data.promptRuns, question.prompt);
+  const edit = (patch: Record<string, unknown>) => {
+    state = contentReducer(state, { kind: 'updateData', id: 'q', patch });
+    return state.present.nodes[0];
+  };
+  const toggle = (enabled: boolean) => {
+    const current = state.present.nodes[0];
+    const settings = updateFillEvaluation(fillSettingsFor(current, runs), 0, {
+      evaluationVersion: 1, evaluationMode: enabled ? 'ai' : 'collect', evaluationScored: enabled,
+      gradingMode: enabled ? 'ai' : 'none', maxScore: 3, evaluationText: '说明理由',
+    });
+    return edit({ fillBlankSettings: writeFillSettings(current, runs, settings) });
+  };
+  edit({ answers: [['甲'], []] });
+  assert.deepEqual(toggle(true).data.answers, [['甲'], []]);
+  const ai = edit({ answers: [['乙'], []] });
+  assert.equal(fillSettingsFor(ai, runs)[0].evaluationMode, 'ai');
+  assert.equal(ai.autoGrade, false);
+  const restored = toggle(false);
+  assert.deepEqual(restored.data.answers, [['乙'], []]);
+  assert.equal(restored.autoGrade, true);
+  assert.equal(fillSettingsFor(restored, runs)[0].evaluationMode, 'answer');
+  assert.equal(fillGradingTotals(fillSettingsFor(restored, runs)).total, 3);
+  toggle(true);
+  edit({ answers: [[], []] });
+  assert.equal(fillSettingsFor(toggle(false), runs)[0].evaluationMode, 'collect');
+});

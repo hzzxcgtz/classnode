@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useRotatedImageSource } from '@/components/use-image-rotation';
 import { isAudioNode } from '@/lib/worksheet-answer-value';
 import type { RewardStyle } from '@/lib/worksheet-reward';
@@ -11,7 +11,7 @@ import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 // 🔴 **只包「教师写的原文」**：本文件里 `view.text`（问答）/ `blank.text`（填空）/
 //    排序那个 `{text}` 都是**学生填的答案**，一律**不**包（裁定 ④）。
 import { PromptText } from '@/lib/worksheet-prompt-text';
-import { api } from '@/lib/api';
+import { TileAudioAnswer } from './tile-audio-answer';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import type { TileAnswer } from './worksheet-tile-state';
 import { InkPreview } from './ink-preview';
@@ -76,41 +76,6 @@ function Line({ children, color = MUTED }: { children: React.ReactNode; color?: 
   return <div style={{ fontSize: "0.75rem", color, lineHeight: 1.35 }}>{children}</div>;
 }
 
-type AudioView = Extract<AnswerView, { kind: 'audio' }>;
-
-/** 看板小格里的录音条：转写已存在时只读显示，不在这里发起转写或计费。 */
-function TileAudioAnswer({ view }: { view: AudioView }) {
-  const [transcript, setTranscript] = useState('');
-  useEffect(() => {
-    let alive = true;
-    setTranscript('');
-    if (!view.url.startsWith('/uploads/')) return () => { alive = false; };
-    api.transcribeRecording(view.url).then(({ result }) => {
-      if (alive && result?.text.trim()) setTranscript(result.text.trim());
-    }).catch(() => {});
-    return () => { alive = false; };
-  }, [view.url]);
-  return <>
-    <div style={{
-      display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', gap: 4,
-      padding: '2px 5px', background: '#edf6f2', border: '1px solid #cee3d9',
-      borderRadius: 5, color: '#36725b', lineHeight: 1.2,
-    }}>
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></svg>
-      <span style={{ fontSize: '.66rem', fontWeight: 500 }}>已录音 · {Math.ceil(view.durationMs / 1000)} 秒</span>
-    </div>
-    {transcript && <div data-tile-transcript aria-label="语音转写" style={{
-      alignSelf: 'stretch', marginTop: 1, padding: '5px 7px 6px 8px',
-      borderLeft: '2px solid #b9d9ca', borderRadius: '0 5px 5px 0', background: '#f8fcfa',
-      fontSize: '.69rem', lineHeight: 1.42, color: '#405e53',
-      whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-    }}>
-      <span style={{ display: 'block', marginBottom: 1, fontSize: '.6rem', fontWeight: 600, color: '#749287' }}>语音转写</span>
-      {transcript}
-    </div>}
-  </>;
-}
-
 export function TileAnswerBody({ answer, rewardStyle }: { answer: TileAnswer; rewardStyle?: RewardStyle }) {
   // ⚠️ memo：`answerView` 每次调用都返回新对象，而这一格每 30 秒会因快照更新重渲染一次。
   const view = useMemo((): AnswerView => {
@@ -146,7 +111,7 @@ function TilePhoto({ url }: { url: string }) {
 /** 分类题里的条目：图片条目直接显示很小的缩略图，文字条目仍走公式渲染。 */
 function CategorizeTileItems({ items }: { items: ReadonlyArray<{ text: string; imageUrl?: string }> }) {
   return (
-    <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 2, verticalAlign: 'middle' }}>
+    <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 5, marginBlock: '3px 5px' }}>
       {items.map((item, index) => (
         <span key={index} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
           {item.imageUrl
@@ -157,7 +122,7 @@ function CategorizeTileItems({ items }: { items: ReadonlyArray<{ text: string; i
               style={{ display: 'block', width: 18, height: 18, objectFit: 'contain', borderRadius: 3, border: '1px solid #dbe3ea', background: '#fff', flex: 'none' }}
             />
             : <PromptText text={item.text} placeholder="" />}
-          {index < items.length - 1 && <span aria-hidden="true">、</span>}
+          {!item.imageUrl && items[index + 1] && !items[index + 1].imageUrl && <span aria-hidden="true">、</span>}
         </span>
       ))}
     </span>
@@ -167,11 +132,6 @@ function CategorizeTileItems({ items }: { items: ReadonlyArray<{ text: string; i
 function renderCompact(view: AnswerView, node: WorksheetQuestionNode): React.ReactNode {
   switch (view.kind) {
     // 未作答：一句短的。**不画空框** —— 空框与「他写了但读不出来」长得一样。
-    case 'image-canvas':
-      return <>{view.regions.map(region => <div key={region.id}>
-        <Line>{region.label}</Line>
-        {renderCompact(region.view, node)}
-      </div>)}</>;
     case 'none':
       return <Line color={FAINT}>{isAudioNode(node) ? '尚未收到录音' : '还没开始写'}</Line>;
 
@@ -195,7 +155,7 @@ function renderCompact(view: AnswerView, node: WorksheetQuestionNode): React.Rea
       );
 
     case 'audio':
-      return <TileAudioAnswer view={view} />;
+      return <TileAudioAnswer key={view.url} url={view.url} durationMs={view.durationMs} />;
 
     case 'ink':
       /*
@@ -294,6 +254,12 @@ function renderCompact(view: AnswerView, node: WorksheetQuestionNode): React.Rea
     case 'categorize':
       return (
         <>
+          {view.loose.length > 0 && (
+            <Line color={FAINT}>
+              {/* ★ 2026-09-30：`loose` 是教师条目原文里没归进任何框的那些 ⇒ 认公式。 */}
+              未归类：<CategorizeTileItems items={view.loose} />
+            </Line>
+          )}
           {view.zones.filter((zone) => zone.items.length > 0).map((zone) => (
             <Line key={zone.id}>
               {/* ★ 2026-09-30：框名是教师原文 ⇒ 认公式。 */}
@@ -305,12 +271,6 @@ function renderCompact(view: AnswerView, node: WorksheetQuestionNode): React.Rea
               </span>
             </Line>
           ))}
-          {view.loose.length > 0 && (
-            <Line color={FAINT}>
-              {/* ★ 2026-09-30：`loose` 是教师条目原文里没归进任何框的那些 ⇒ 认公式。 */}
-              未归类：<CategorizeTileItems items={view.loose} />
-            </Line>
-          )}
         </>
       );
 

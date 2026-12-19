@@ -1,5 +1,7 @@
 'use client';
 
+import { useEditorGuidance } from '../guidance/context';
+import { EditorIcon } from '../editor-icons';
 import { IconArrowBackUp, IconSelector } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,7 +14,8 @@ import { newItemId, readBlankAnswers } from '../worksheet-editor-core';
 import { ChoiceBreakText } from './fill-blanks-body';
 import styles from './fill-combinations-editor.module.css';
 
-function AnswerCell({ answers, label, onChange }: { answers: string[]; label: string; onChange: (answers: string[]) => void }) {
+function AnswerCell({ index, answers, label, onChange }: { index: number; answers: string[]; label: string; onChange: (answers: string[]) => void }) {
+  const guide = useEditorGuidance();
   const canonical = choiceBreakEditorText(answers.join(' | '));
   const [text, setText] = useState(canonical);
   const current = useRef(text);
@@ -20,7 +23,7 @@ function AnswerCell({ answers, label, onChange }: { answers: string[]; label: st
   useEffect(() => {
     if (JSON.stringify(splitChoiceText(choiceBreakValueText(current.current))) !== JSON.stringify(answers)) setText(canonical);
   }, [canonical, answers]);
-  return <textarea className={styles.answer} rows={2} aria-label={label} placeholder="填写答案" value={text}
+  return <textarea className={`input ${styles.answer}`} rows={2} aria-label={label} placeholder={guide?.answers[index] ? `例：${guide.answers[index]}` : "填写答案"} value={text}
     onKeyDown={event => {
       if (event.key === 'Enter' && event.shiftKey) {
         event.preventDefault();
@@ -83,7 +86,7 @@ export function FillCombinationsEditor({ node, onDataChange }: { node: Worksheet
   const hasLegacyRules = settings.some(setting => setting.conditionalAnswer);
   const wholeScore = fillWholeScore(node.data) !== undefined
     || (node.data.fillScoring === 'whole' && !hasExplicitFillGrading(settings));
-  if (!rows.length || (rows.length < 2 && !enabled)) return null;
+  if (rows.length < 2 && !enabled) return null;
   const primary = { id: 'base', answers: Object.fromEntries(slots.map((slot, i) => [slot.id, base[i] ?? []])) };
   const columns = [primary, ...extra];
   const capacity = columns.length < MAX_FILL_ANSWER_COMBINATIONS;
@@ -114,15 +117,15 @@ export function FillCombinationsEditor({ node, onDataChange }: { node: Worksheet
   };
   return <section className={`${styles.panel} worksheet-editor-fill-combinations`} id={`fill-combinations-${node.id}`} aria-label="正确答案组合">
     <header className={styles.header}>
-      <div><h4>正确答案组合 {enabled && <span>{columns.length} 组</span>}</h4>
-        <p>{enabled ? wholeScore
+      <div><h4 className="worksheet-editor-setting-title"><EditorIcon kind="answer" />正确答案组合 {enabled && <span>{columns.length} 组</span>}</h4>
+        <p>{!rows.length ? '当前没有参与组合判分的空。原有组合已保留。' : enabled ? wholeScore
           ? '整题计分。任意一组全部答对，即可获得整题分值。'
           : '逐空计分。每组单独计算，取最高得分。'
-          : '需要接受多套完整答案时，可在这里设置。'}</p></div>
+          : '为整题设置多套完整答案。语音作答和 AI 评价的空不参与组合判分。'}</p></div>
       {enabled ? <button type="button" className={styles.modeSwitch} onClick={() => void disable()}><IconArrowBackUp size={17} aria-hidden="true" />{extra.length ? '仅保留组合 1' : '返回逐空设置'}</button>
         : <button type="button" className={styles.primary} onClick={() => void enable()}>设置多组答案</button>}
     </header>
-    {enabled && <>
+    {enabled && rows.length > 0 && <>
       <div className={styles.toolbar}>
         <button type="button" className="btn btn-secondary worksheet-editor-add-item" disabled={!capacity} onClick={() => save([...extra, {
           id: newItemId(), answers: Object.fromEntries(rows.map(row => [row.id, []])),
@@ -144,7 +147,7 @@ export function FillCombinationsEditor({ node, onDataChange }: { node: Worksheet
             };
             return <td key={column.id}>{choices !== undefined
               ? <ChoiceAnswerCell answers={answers} choices={choices} label={label} onChange={update} />
-              : <AnswerCell answers={answers} label={label} onChange={update} />}</td>;
+              : <AnswerCell index={row.index} answers={answers} label={label} onChange={update} />}</td>;
           })}
         </tr>)}</tbody>
       </table></div>

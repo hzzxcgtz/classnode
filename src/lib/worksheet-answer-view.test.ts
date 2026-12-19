@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_PROMPT_STYLE } from './worksheet-prompt-marks.ts';
 import type { WorksheetQuestionNode } from './types.ts';
-import { answerView, matchLineGeometry } from './worksheet-answer-view.ts';
+import { answerView, canCompareCategories, matchLineGeometry } from './worksheet-answer-view.ts';
 
 /**
  * 教师抽屉里「逐题型的作答呈现」（★ 2026-09-28，教师：「看到的答题信息过于简单……
@@ -340,4 +340,25 @@ test('连线几何：某一端不在栏里（教师改题删了那个条目）�
     { rowHeight: 30, gap: 6, gutter: 46 },
   );
   assert.deepEqual(lines, [], '画一条指向空处的线会让教师找一个屏幕上不存在的东西');
+});
+
+test('归类题没有有效标准答案或仅收集作答时，已放入的图片不标对错', () => {
+  const base = {
+    items: [{ id: 'a', text: '', imageUrl: '/uploads/a.webp' }],
+    zones: [{ id: 'box', label: '拖到这里' }],
+    placement: { a: 'box' },
+  };
+  const draft = { format: 'categorize/v1', assignment: { a: 'box' } };
+  for (const question of [
+    node('categorize', { ...base, placement: {} }),
+    node('categorize', { ...base, placement: { a: 'deleted' } }),
+    node('categorize', { ...base, evaluationMode: 'collect' }),
+    node('categorize', { ...base, choiceAnswerEnabled: false }),
+    node('categorize', base, { autoGrade: false }),
+  ]) {
+    assert.equal(canCompareCategories(question), false);
+    const view = answerView(question, draft);
+    assert.equal(view.kind, 'categorize');
+    if (view.kind === 'categorize') assert.equal(view.zones[0].items[0].ok, null);
+  }
 });

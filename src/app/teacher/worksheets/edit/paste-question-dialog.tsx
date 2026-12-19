@@ -1,5 +1,6 @@
 'use client';
 
+import { useEditorGuidance } from './guidance/context';
 import { useMemo, useState } from 'react';
 
 import type { WorksheetQuestionNode } from '@/lib/types';
@@ -81,6 +82,7 @@ export function PasteQuestionDialog({ text, node, onTextChange, onCancel, onConf
    *（`parsed.firstLineAsStem` 就是判据给的默认），一勾一放就固定成教师说的那个。
    */
   const [firstLineAsStem, setFirstLineAsStem] = useState<boolean | null>(null);
+  const guide = useEditorGuidance();
   const isOrder = node.type === 'order';
   const isChoice = isChoiceQuestion(node);
   /** 有「题干 + 选项/条目」这一档的只有选择题与排序题。 */
@@ -143,13 +145,10 @@ export function PasteQuestionDialog({ text, node, onTextChange, onCancel, onConf
             value={text}
             autoFocus
             onChange={event => onTextChange(event.target.value)}
-            placeholder={isOrder
-              ? '例如：\n请按事情发展顺序排列。\n1. 放学走出校门\n2. 看见路边落叶\n3. 拿起扫帚扫地'
-              : isChoice
-                ? '例如：\n下列哪个是首都？\nA. 北京\nB. 上海\nC. 广州\nD. 深圳'
-                : node.type === 'true-false'
-                  ? '例如：\n地球是绕太阳转的。'
-                  : '例如：\n植物进行光合作用需要____，动物呼吸需要（   ）。'}
+            placeholder={guide ? '例如：\n' + guide.prompt(node, true)
+              : isOrder ? '任务描述\n1. 第一步\n2. 第二步\n3. 第三步'
+              : isChoice ? '任务描述\nA. 选项一\nB. 选项二'
+              : isFill ? '请在____中填入答案。' : '粘贴需要判断的句子。'}
           />
         </label>
         <p className="worksheet-editor-paste-hint" role="status">
@@ -274,7 +273,7 @@ export function PasteQuestionDialog({ text, node, onTextChange, onCancel, onConf
             {(parsed?.poolLoose ?? 0) > 0 && (
               <li>
                 有 {parsed?.poolLoose} 处括号里只有空格分隔 —— 按<strong>待选词</strong>处理了。
-                如果那本来是一个词（例如 <code>New York</code>），请把它改回任务描述。
+                如果那本来是一个完整的词组，请把它改回任务描述。
               </li>
             )}
             {isFill && <li>正确答案<strong>不会</strong>从粘贴里识别，请粘完之后自己填。</li>}

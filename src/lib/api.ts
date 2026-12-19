@@ -1,3 +1,4 @@
+import type { SavedFeedback } from '../../server/src/services/worksheet-feedback';
 import type { OpinionPhrase } from './opinion-views';
 import { getApiBaseUrl } from './api-base';
 import { HttpError } from './http-error';
@@ -129,6 +130,18 @@ function preparedOpinionsPath(worksheetId: string, questionId: string) {
 }
 
 export const api = {
+  getFeedbackTemplates: () => request<SavedFeedback[]>('/api/settings/feedback/templates'),
+  saveFeedbackTemplate: (item: SavedFeedback) => request<SavedFeedback>(
+    '/api/settings/feedback/templates' + (item.id ? '/' + encodeURIComponent(item.id) : ''),
+    { method: item.id ? 'PUT' : 'POST', body: JSON.stringify(item) }),
+  deleteFeedbackTemplate: (id: string) => request<{ ok: boolean }>(
+    '/api/settings/feedback/templates/' + encodeURIComponent(id), { method: 'DELETE' }),
+  getClassReportTemplates: () => request<SavedFeedback[]>('/api/settings/class-report/templates'),
+  saveClassReportTemplate: (item: SavedFeedback) => request<SavedFeedback>(
+    '/api/settings/class-report/templates' + (item.id ? '/' + encodeURIComponent(item.id) : ''),
+    { method: item.id ? 'PUT' : 'POST', body: JSON.stringify(item) }),
+  deleteClassReportTemplate: (id: string) => request<{ ok: boolean }>(
+    '/api/settings/class-report/templates/' + encodeURIComponent(id), { method: 'DELETE' }),
   getPreparedOpinions: (worksheetId: string, questionId: string) =>
     request<PreparedOpinions | null>(preparedOpinionsPath(worksheetId, questionId)),
   savePreparedOpinions: (worksheetId: string, questionId: string, samples: string, enabled: boolean) =>
@@ -185,7 +198,7 @@ export const api = {
     formRequest<AgentSummary>('/api/agents', 'POST', data),
   updateAgent: (id: string, data: FormData) =>
     formRequest<AgentSummary>(`/api/agents/${id}`, 'PUT', data),
-  deleteAgent: (id: string) => request(`/api/agents/${id}`, { method: 'DELETE' }),
+  deleteAgent: (id: string, detach = false) => request(`/api/agents/${id}${detach ? '?detach=true' : ''}`, { method: 'DELETE' }),
   // ⚠️ `used` / `classroomCount` / `groupCount` 是**删除守卫的判据**，口径不要动。
   //    `classrooms` 是新增的清单：两个维度（classroomAgent + classroomGroup）**去重后**
   //    的结果，所以它的长度可能小于 `classroomCount + groupCount` —— 高级模式建的课堂
@@ -414,9 +427,6 @@ export const api = {
   },
   getImageOrientation: (url: string) => request<{ url: string; version: string }>(`/api/upload/image-orientation?url=${encodeURIComponent(url)}`, { cache: 'no-store' }),
   saveImageOrientation: (url: string, degrees: number, version: string) => request<{ url: string; version: string }>('/api/upload/image-orientation', { method: 'POST', body: JSON.stringify({ url, degrees, version }) }),
-  checkWorksheetMatch: (worksheetId: string, questionId: string, choiceId: string, targetId: string | null, generation: string, signal: AbortSignal) =>
-    request<import('./worksheet-image-canvas').CanvasMatchResult | import('./worksheet-image-canvas').CanvasMatchMiss>(`/api/worksheets/${encodeURIComponent(worksheetId)}/answers/match`,
-      { method: 'POST', body: JSON.stringify({ questionId, choiceId, targetId, generation }), signal }, 10_000),
   uploadWorksheetImage: (file: File, needsWebp = false) => {
     const formData = new FormData();
     formData.append('file', file);

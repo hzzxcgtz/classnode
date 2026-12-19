@@ -67,13 +67,6 @@ export function AnswerViewBody({ node, value, transcription = true, transcriptio
 
 function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription: boolean, transcriptionActions: boolean, autoOpenTranscript: boolean, neutral: boolean) {
   switch (view.kind) {
-    case 'image-canvas':
-      return <div style={{ display: 'grid', gap: 12 }}>
-        {view.regions.map(region => <section key={region.id}>
-          <strong>{region.label}</strong>
-          {renderView(node, region.view, transcription, transcriptionActions, autoOpenTranscript, neutral)}
-        </section>)}
-      </div>;
     case 'none':
       return <Empty />;
 
@@ -292,7 +285,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
                       // ⚠️ 这条注释只能用 `//`：这里是箭头函数的**表达式体**，
                       // `{/* … */}` 是 JSX **子元素**位置的语法，放这儿是语法错。
                       <span key={index} style={{
-                        ...chip(neutral ? '#547a9e' : item.ok ? OK : BAD),
+                        ...chip(neutral || item.ok === null ? '#e2e8f0' : item.ok ? OK : BAD),
                         ...(item.imageUrl ? { flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', padding: 3 } : null),
                       }}>
                         <CategorizeItemContent item={item} />
@@ -306,19 +299,15 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
               （`answerView` 的 `isDraftEmpty`），所以走到这里说明至少归了一条 ——
               这一行说的是「剩下这些他留在了外面」，而不是「他什么都没做」。 */}
           {view.loose.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, fontSize: '0.75rem', color: WARN }}>
-              {/* ★ 2026-09-30：`loose` 是**教师的条目原文**里没被归进任何框的那些。 */}
-              <span>未归类：</span>
-              {view.loose.map((item, index) => (
-                <span key={index} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  {item.imageUrl
-                    ? <span style={{ display: 'inline-flex', padding: 2, border: '1px solid #e2e8f0', borderRadius: 4, background: '#fff' }}>
-                      <CategorizeItemContent item={item} />
-                    </span>
-                    : <CategorizeItemContent item={item} />}
-                  {index < view.loose.length - 1 && <span aria-hidden="true">、</span>}
-                </span>
-              ))}
+            <div style={{ fontSize: '0.75rem', color: WARN }}>
+              <div style={{ marginBottom: 4 }}>未归类</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {view.loose.map((item, index) => (
+                  <span key={index} style={{ ...chip('#e2e8f0'), flex: '0 1 auto', display: 'inline-flex', alignItems: 'center', padding: item.imageUrl ? 3 : '4px 7px' }}>
+                    <CategorizeItemContent item={item} />
+                  </span>
+                ))}
+              </div>
             </div>
           )}
         </div>

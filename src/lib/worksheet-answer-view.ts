@@ -1,7 +1,6 @@
 import { selectFillCombination, readFillAnswerCombinations } from './worksheet-fill-combinations.ts';
 import { ratingAnswerText } from './worksheet-rating.ts';
-import { canvasAnswerEntries } from './worksheet-image-canvas.ts';
-import type { DeskRating } from './worksheet-image-canvas.ts';
+import type { DeskRating } from './worksheet-expression.ts';
 import { readPromptRuns } from './worksheet-prompt-marks.ts';
 import { blankSlots, fillSettingsFor } from './worksheet-fill-modes.ts';
 // ⚠️ **相对路径 + `.ts` 后缀**：本文件要被 `node --test` 直接跑（与 `worksheet-table.ts` /
@@ -97,7 +96,8 @@ export interface MatchLinkView {
 export interface CategorizeItemView {
   text: string;
   imageUrl?: string;
-  ok: boolean;
+  /** 未启用判分或条目没有有效标准答案时，不标对错。 */
+  ok: boolean | null;
 }
 
 export interface CategorizeLooseItemView {
@@ -106,7 +106,6 @@ export interface CategorizeLooseItemView {
 }
 
 export type AnswerView =
-  | { kind: 'image-canvas'; regions: Array<{ id: string; label: string; view: AnswerView }> }
   /** 没有可显示的东西（未作答 / 读不出来的值）。 */
   | { kind: 'none' }
   | { kind: 'text'; text: string }
@@ -169,6 +168,14 @@ export function readPairs(node: WorksheetQuestionNode): Array<{ leftId: string; 
       rightId: typeof item.rightId === 'string' ? item.rightId : '',
     }))
     .filter((pair) => pair.leftId !== '' && pair.rightId !== '');
+}
+
+export function canCompareCategories(node: WorksheetQuestionNode): boolean {
+  if (node.type !== 'categorize' || node.autoGrade === false || node.data.choiceAnswerEnabled === false
+    || node.data.evaluationMode === 'collect') return false;
+  const placement = readPlacement(node);
+  const zoneIds = new Set(readCategorizeZones(node).map(zone => zone.id));
+  return readCategorizeItems(node).some(item => zoneIds.has(placement[item.id]));
 }
 
 /** 读归类题的正确答案（`data.placement`：条目 id → 框 id）。 */
@@ -260,11 +267,6 @@ export function answerView(node: WorksheetQuestionNode, value: unknown): AnswerV
     const text = ratingAnswerText(node.data, value);
     return text ? { kind: 'text', text } : { kind: 'none' };
   }
-  const entries = canvasAnswerEntries(node, value);
-  if (entries) return entries.length ? {
-    kind: 'image-canvas',
-    regions: entries.map(entry => ({ ...entry, view: answerView({ ...node, type: 'short-answer', data: {} }, entry.value) })),
-  } : { kind: 'none' };
   const draft = draftFromValue(node, value);
 
   // ⚠️ 「未作答」的判据是 `isDraftEmpty`（与提交那一侧**同一个函数**）：它知道
@@ -374,6 +376,7 @@ export function answerView(node: WorksheetQuestionNode, value: unknown): AnswerV
     const items = readCategorizeItems(node);
     const placement = readPlacement(node);
     const zoneIds = new Set(zones.map((zone) => zone.id));
+    const compare = canCompareCategories(node);
     const placed: string[] = [];
     const views = zones.map((zone, zoneIndex) => ({
       id: zone.id,
@@ -385,7 +388,7 @@ export function answerView(node: WorksheetQuestionNode, value: unknown): AnswerV
           return {
             text: textOf(items, item.id),
             ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
-            ok: placement[item.id] === zone.id,
+            ok: compare && zoneIds.has(placement[item.id]) ? placement[item.id] === zone.id : null,
           };
         }),
     }));

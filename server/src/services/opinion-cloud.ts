@@ -70,7 +70,37 @@ const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
 export function isOpinionCloudQuestion(node: OpinionCloudNode): boolean {
-  return node.type === 'short-answer' || node.type === 'open-ended' || node.type === 'rating';
+  return node.type === 'short-answer' || node.type === 'open-ended' || node.type === 'rating'
+    || node.type === 'fill-blank' || node.type === 'choice-blank';
+}
+
+function cloudBlankIds(node: OpinionCloudNode): string[] {
+  const ids = Object.keys(object(node.data?.fillBlankSettings));
+  const runs = node.data?.promptRuns;
+  if (ids.length || node.data?.table || !Array.isArray(runs)) return ids;
+  return [...new Set(runs.map(run => object(run).blank).filter((id): id is string => typeof id === 'string' && !!id))];
+}
+
+/** 填空题的云只取一个稳定 ID。旧题没有指定时沿用第一空。 */
+export function opinionCloudBlank(node: OpinionCloudNode) {
+  if (node.type !== 'fill-blank' && node.type !== 'choice-blank') return null;
+  const ids = cloudBlankIds(node);
+  const saved = node.data?.opinionCloudBlankId;
+  const id = typeof saved === 'string' ? saved : ids[0];
+  return { id, index: id ? ids.indexOf(id) : 0 };
+}
+
+/** 重新归类时从提交快照按 ID 找原位置，避免插空、调序后读到另一空。 */
+export function opinionCloudAnswer(node: OpinionCloudNode, value: unknown, snapshot = node): unknown {
+  const target = opinionCloudBlank(node);
+  if (!target) return value;
+  const index = snapshot !== node && target.id ? cloudBlankIds(snapshot).indexOf(target.id) : target.index;
+  if (index < 0 || target.index < 0) return null;
+  const raw = object(value);
+  const audios = object(raw.audios);
+  if (target.id && Object.prototype.hasOwnProperty.call(audios, target.id)) return audios[target.id];
+  const text = Array.isArray(raw.texts) ? raw.texts[index] : index === 0 ? raw.text : undefined;
+  return typeof text === 'string' && text.trim() ? { format: 'text/v1', text } : null;
 }
 
 export function readOpinionCloudMode(node: OpinionCloudNode): OpinionCloudMode {
@@ -115,6 +145,7 @@ export function opinionCloudCategoryErrors(
   if (!readOpinionCloudEnabled(node)) return [];
   const requireComplete = options.requireComplete !== false;
   const data = node.data ?? {};
+  if (requireComplete && opinionCloudBlank(node)?.index === -1) return ['请选择要统计的填空'];
   const rawMode = data[OPINION_CLOUD_MODE_FIELD];
   if (rawMode === undefined || rawMode === 'auto') return [];
   if (rawMode !== 'categories') return ['观点云开关状态无效'];
@@ -174,7 +205,8 @@ export function opinionCloudCategoriesForAnalysis(node: OpinionCloudNode): Opini
  */
 export function opinionCloudAnalysisBasis(node: OpinionCloudNode): unknown | undefined {
   if (!readOpinionCloudEnabled(node)) return undefined;
-  return { mode: readOpinionCloudMode(node) === 'categories' ? 'categories' : 'auto' };
+  const blank = opinionCloudBlank(node);
+  return { mode: readOpinionCloudMode(node), ...(blank ? { blank } : {}) };
 }
 
 /**
@@ -187,6 +219,7 @@ export function opinionCloudClassificationVersion(node: OpinionCloudNode): strin
   if (opinionCloudCategoryErrors(node).length > 0) return null;
   return JSON.stringify({
     v: OPINION_CLOUD_CLASSIFICATION_PROTOCOL,
+    blank: opinionCloudBlank(node) ?? undefined,
     categories: readOpinionCloudCategories(node).map(category => ({
       id: category.id,
       name: category.name.trim(),

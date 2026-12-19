@@ -270,7 +270,7 @@
   transition: background-color .15s, border-color .15s;
 }
 
-/* 不支持移至图上的题型（图文题 / 绘图题 / 评价题）：留在图外，不给拖动与放置。 */
+/* 不支持移至图上的题型（绘图题 / 评价题）：留在图外，不给拖动与放置。 */
 .row[data-unsupported] {
   opacity: .72;
   background: #f4f6f9;

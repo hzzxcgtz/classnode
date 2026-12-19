@@ -134,8 +134,8 @@ test('段落空与表格空共用评价开关，选词空只设置答案', () =>
   assert.match(code, /const slots = blankSlots\(node, runs\)/);
   assert.match(code, /canUseAI && <EvaluationSettings singleSwitch/);
   assert.match(code, /setting.mode === 'text' \|\| setting.mode === 'audio'/);
-  assert.match(code, /const canSetAnswer = setting.mode !== 'audio' && mode !== 'ai'/);
-  assert.match(code, /const canUseAI = !needsConversion && mode !== 'answer'/);
+  assert.match(code, /const canSetAnswer = setting.mode !== 'audio';/);
+  assert.doesNotMatch(code, /const canUseAI = .*mode !== 'answer'/);
 });
 
 test('只有参与逐空判分时才显示这个空的分值', () => {
@@ -247,4 +247,23 @@ test('③ 每空答案 / 参考答案共用的那个列表输入已接「粘贴�
   const evaluation = fs.readFileSync(path.join(HERE,'..','evaluation-settings.tsx'),'utf8');
   assert.match(evaluation, /<textarea[\s\S]*onPaste=[\s\S]*normalizePastedText/);
 
+});
+
+test('详细设置中按选中空展示答案、评价和云，整题组合与单空专属设置独立', () => {
+  const source = body(CARD);
+  const details = source.indexOf('worksheet-editor-detail-settings-head');
+  const combinations = source.indexOf('<FillCombinationsEditor');
+  const answers = source.indexOf('<ChoiceBlankSetup section="answers"');
+  const setup = body(BODY);
+  const evaluation = setup.indexOf('<EvaluationSettings singleSwitch blankIndex');
+  const cloud = source.indexOf('<OpinionCloudSettings');
+  assert.ok(evaluation >= 0 && cloud > source.indexOf('其它设置</h3>'));
+  assert.match(setup.slice(evaluation), /selectedIndex === index/);
+  assert.match(source, /blank=\{cloudBlank \? \{ slots, id: cloudBlank.id \} : undefined\}/);
+  const limit = source.indexOf('<SubmitLimitSettings');
+  const continuity = source.indexOf('<ContinuitySettings');
+  assert.ok(details >= 0 && details < answers && answers < combinations && combinations < limit && limit < continuity);
+  assert.match(source, /showLimit && <SubmitLimitSettings/);
+  assert.match(source, /!isBlankType \|\| singleBlank/);
+  assert.match(body(BODY), /<EvaluationSettings singleSwitch blankIndex/);
 });

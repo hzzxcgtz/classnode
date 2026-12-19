@@ -5,25 +5,14 @@ import { useRouter } from 'next/navigation';
 import { IconUpload } from '@tabler/icons-react';
 import { Pagination, TeacherEmptyState, TeacherLoadingState, TeacherPageHeader, Toast } from '@/lib/components';
 import type { WorksheetSummary, WorksheetUsage } from '@/lib/types';
-import { discardNewWorksheetDraft } from '@/lib/worksheet-draft';
+import { CreateWorksheetDialog } from './create-worksheet-dialog';
 import { WorksheetCard } from './worksheet-card';
 import { WorksheetDeleteBlockedDialog, WorksheetUsageDialog } from './worksheet-overlays';
 import { useWorksheetList } from './use-worksheet-list';
 
-/**
- * 编辑器地址。`id` 缺省 ⇒ 空白编辑器（「新建」与「编辑」是**同一个页面**）。
- *
- * 🔴 `id` 走**查询参数**，不是路径段。本项目是 `output: 'export'` 静态导出、
- * `trailingSlash: true`，`find src/app -name '[*]'` 为空 —— **没有任何动态路由**，
- * `/teacher/worksheets/edit/<id>` 这种地址在导出的静态站里根本不存在。全仓同类跳转
- * 都是这个写法（`classroom/new/page.tsx:354` 的 `/teacher/classroom?id=`）。
- *
- * ⚠️ 编辑页属于 **C2**，本任务不实现它。今天点过去是 404，这是**已知且可接受**的：
- * 两个跳转目标（`?id=…` 与不带参数）与 C2 的 brief 逐字一致，C2 落地后自动接上，
- * 届时不需要改这一页的任何一行。
- */
-function editorHref(id?: string): string {
-  return id ? `/teacher/worksheets/edit/?id=${encodeURIComponent(id)}` : '/teacher/worksheets/edit/';
+// 静态导出使用查询参数，创建后与已有学习单共用同一编辑入口。
+function editorHref(id: string): string {
+  return `/teacher/worksheets/edit/?id=${encodeURIComponent(id)}`;
 }
 
 /**
@@ -70,21 +59,8 @@ export default function WorksheetsPage() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
   }, []);
 
-  /**
-   * 「新建学习单」= 全空白。
-   *
-   * 🔴 新建草稿（`worksheet-draft:new`）只有一份槽位：上一次点「新建」后写了一半就离开，
-   * 再点「新建」时编辑器会把那份草稿恢复出来 —— 屏幕上就是上一次的内容。这里在跳转前
-   * 主动丢弃它。刷新编辑页仍会恢复草稿（那是崩溃/误刷的保护），只有主动点「新建」才丢弃。
-   */
-  function startNewWorksheet() {
-    try {
-      discardNewWorksheetDraft(window.localStorage);
-    } catch {
-      // 连 localStorage 都拿不到时直接进空白编辑器。
-    }
-    router.push(editorHref());
-  }
+  const [creating, setCreating] = useState(false);
+  const startNewWorksheet = () => setCreating(true);
 
   /**
    * 「没有学习单」与「筛没了」是两件事，文案必须分开 —— 后者是教师自己搜出来的，
@@ -94,6 +70,7 @@ export default function WorksheetsPage() {
 
   return (
     <div>
+      {creating && <CreateWorksheetDialog onClose={() => setCreating(false)} onCreated={id => router.push(editorHref(id))} />}
       <TeacherPageHeader title="学习单" description="学生课上作答、当堂提交，作答进度会实时汇总到课堂看板。" actions={<>
         <input ref={importInputRef} type="file" accept=".classworksheet" hidden onChange={event => {
           const file = event.currentTarget.files?.[0];

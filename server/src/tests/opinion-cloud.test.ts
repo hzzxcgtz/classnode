@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  opinionCloudAnalysisBasis,
+  opinionCloudAnalysisBasis, opinionCloudAnswer, opinionCloudBlank,
   opinionCloudClassificationVersion,
   opinionCloudClassificationInstruction,
   opinionCloudCategoriesForAnalysis,
@@ -12,7 +12,7 @@ import {
   type OpinionCloudCategory,
 } from '../services/opinion-cloud.js';
 import { parseOpinionCloudClassification } from '../services/opinion-cloud-classification.js';
-import { mergeAnalysisFeedback, parseAnalysisFeedback, readAnalysisFeedback } from '../services/analysis-feedback.js';
+import { wordCloudRequirementsOf, mergeAnalysisFeedback, parseAnalysisFeedback, readAnalysisFeedback } from '../services/analysis-feedback.js';
 
 const categories: OpinionCloudCategory[] = [
   { id: 'sport', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
@@ -159,4 +159,28 @@ test('单生归类使用短编号；错编号或不明确的结果必须失败�
   assert.throws(() => parseOpinionCloudClassification(block({
     opinionGroups: [{ categoryId: 'C1', students: ['张伟#1'] }], opinionUnclassified: ['张伟#1'],
   }), refs, '张伟#1'), /同时判为/);
+});
+
+test('填空题的观点提炼要求和分类规则按整题读取', () => {
+  for (const type of ['fill-blank', 'choice-blank']) {
+    const question = { type, data: { ...node.data, wordCloudRequirements: ' 合并同义观点 ' } };
+    assert.deepEqual(opinionCloudCategoryErrors(question), []);
+    assert.ok(opinionCloudClassificationVersion(question));
+    assert.equal(wordCloudRequirementsOf(question), '合并同义观点');
+  }
+});
+
+test('填空云只读取指定空，按提交快照定位，切换空后不复用旧分析和分类', () => {
+  const first = { type: 'fill-blank', data: { ...node.data, fillBlankSettings: { a: {}, b: {} } } };
+  const second = { ...first, data: { ...first.data, opinionCloudBlankId: 'b' } };
+  const answer = { texts: ['甲', '乙'] };
+  assert.deepEqual(opinionCloudBlank(first), { id: 'a', index: 0 });
+  assert.deepEqual(opinionCloudAnswer(second, answer), { format: 'text/v1', text: '乙' });
+  assert.deepEqual(opinionCloudAnswer(second, answer, { ...first, data: { fillBlankSettings: { b: {}, a: {} } } }), { format: 'text/v1', text: '甲' });
+  assert.equal(opinionCloudAnswer(second, { texts: ['甲', ' '] }), null);
+  const audio = { format: 'audio/v1', url: '/sample', durationMs: 900 };
+  assert.equal(opinionCloudAnswer(second, { audios: { b: audio } }), audio);
+  assert.equal(opinionCloudAnswer(node, answer), answer);
+  assert.notDeepEqual(opinionCloudAnalysisBasis(second), opinionCloudAnalysisBasis(first));
+  assert.notEqual(opinionCloudClassificationVersion(second), opinionCloudClassificationVersion(first));
 });

@@ -1,10 +1,12 @@
 'use client';
 
+import { useEditorGuidance } from '../guidance/context';
+import { EditorIcon } from '../editor-icons';
 import combinationStyles from './fill-combinations-editor.module.css';
 import { reconcileFillCombinations } from '@/lib/worksheet-fill-combinations';
 import { needsWholeFillConversion, convertWholeFillSettings, fillBlankEvaluationMode, updateFillEvaluation } from '@/lib/worksheet-evaluation-edit';
 import { AnswerVisibilitySwitch, EvaluationSettings } from '../evaluation-settings';
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type ClipboardEvent as ReactClipboardEvent } from 'react';
 
 import { EditorRewardUnit } from '../editor-reward-unit';
 import type { RewardStyle } from '@/lib/worksheet-reward';
@@ -203,8 +205,10 @@ export function SymbolListInput({ values, split, placeholder, onChange, shuffle 
  *   · 关闭总开关只隐藏设置，不删除 `fillBlankSettings` 与答案；重新开启后原值恢复。
  *   · 原来那两句说明（「每个空可以填多个可接受答案…」与「逐空给分」的算术）跟着搬到列表下方。
  */
-export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUnit = '分', rewardStyle, selectedBlankId, onSelectBlank, onAppendEvaluationImages, section }: {
+export function ChoiceBlankSetup({ node, feedback, report, onDataChange, fullPoints = 0, pointsUnit = '分', rewardStyle, selectedBlankId, onSelectBlank, onAppendEvaluationImages, section }: {
   section: 'layout' | 'answers';
+  feedback?: (reward: ReactNode) => ReactNode;
+  report?: ReactNode;
   onAppendEvaluationImages?: (urls:string[], blankId?:string) => void;
   selectedBlankId?: string | null;
   onSelectBlank?: (id: string) => void;
@@ -216,6 +220,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
   pointsUnit?: string;
   rewardStyle?: RewardStyle;
 }) {
+  const guide = useEditorGuidance();
   const runs = readPromptRunsFor(node);
   // ★ 2026-09-28（教师反馈）：清单走 `blankSlots` —— **题干里的空与表格里的空是同一批**。
   // 原来只遍历 `promptRuns` ⇒ 一道表格题在这里显示「题干中还没有填空域」，
@@ -243,7 +248,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
   };
   const renderAnswer = (index: number) => {
     const usesLegacyRule = settings[index].mode === 'pool' && Boolean(settings[index].conditionalAnswer);
-    if (combinationMode || usesLegacyRule) return (
+    if ((combinationMode && fillBlankEvaluationMode(node, settings[index]) !== 'ai') || usesLegacyRule) return (
       <div className={combinationStyles.answerNotice}>
         <span>{combinationMode ? '此空的标准答案在组合表中设置。' : '此空沿用旧版答案。如需调整，请使用答案组合。'}</span>
         <button type="button" className={combinationStyles.answerLink} onClick={() => {
@@ -256,7 +261,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
       <SymbolListInput
         values={answerSets[index] ?? []}
         split={splitChoiceText}
-        placeholder="本空的答案"
+        placeholder={guide?.answers[index] ? `本空的答案，如${guide.answers[index]}` : "本空的答案"}
         onChange={items => onDataChange({
           blanks: undefined,
           answers: Array.from(
@@ -322,7 +327,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
   return (
     <div className="worksheet-editor-choice-blank-setup">
       {layoutOnly && <div className="worksheet-editor-inspector-head">
-        <h4>填空设置</h4>
+        <h4 className="worksheet-editor-setting-title"><EditorIcon kind="answer" />填空设置</h4>
         {slots.length > 0 && <label>选择填空
           <select className="input" value={selectedIndex >= 0 ? selectedBlankId ?? '' : ''} onChange={event => onSelectBlank?.(event.target.value)}>
             <option value="">请选择</option>
@@ -331,7 +336,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
         </label>}
       </div>}
       {layoutOnly && slots.length > 0 && selectedIndex < 0 && <p className="worksheet-editor-inspector-hint">点击题面中的横线，或从上方选择一个空。</p>}
-      {!layoutOnly && selectedIndex >= 0 && <h4 className="worksheet-editor-blank-detail-heading">第 {selectedIndex + 1} 空 · 答案与评价</h4>}
+      {!layoutOnly && selectedIndex >= 0 && <h4 className="worksheet-editor-blank-detail-heading worksheet-editor-setting-title"><EditorIcon kind="grading" />第 {selectedIndex + 1} 空 · 答案与评价</h4>}
       {!layoutOnly && needsConversion && <div className="worksheet-editor-compact-note worksheet-editor-fill-legacy-note">
         <span>{node.autoGrade === false ? '当前仅收集作答，不计分。转换后默认仍不计分，可再逐空设置评价。' : <>当前按整题给分，全对得 {inheritScore} {pointsUnit}。如需逐空或 AI 评价，请先转换：每空 {inheritScore} {pointsUnit}，转换后整题满分 {inheritScore * slots.length} {pointsUnit}。转换前总分保持不变。</>}</span>
         <button type="button" className="btn btn-secondary" onClick={()=>updateSettings(convertWholeFillSettings(node,settings,inheritScore))}>改成逐空给分</button>
@@ -348,8 +353,8 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
             const setting = settings[index];
             const mode = fillBlankEvaluationMode(node, setting);
             const showAnswer = openAnswerId === slot.id;
-            const canSetAnswer = setting.mode !== 'audio' && mode !== 'ai';
-            const canUseAI = !needsConversion && mode !== 'answer'
+            const canSetAnswer = setting.mode !== 'audio';
+            const canUseAI = !needsConversion
               && (setting.mode === 'text' || setting.mode === 'audio');
             return (
             // key 用空的身份（不是下标）：题干里插一个空时，后面那些卡不会整排重挂载
@@ -397,38 +402,27 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
                 </label>}
               </div>
               </> : <>
-              {settings[index].evaluationMode === 'ai' && <div className="worksheet-evaluation-help">
-                <p>此处的评价要求只用于本空。</p>
-                {index > 0 && settings[index - 1].evaluationMode === 'ai' && <button type="button" className="btn btn-secondary"
-                  onClick={() => updateSettings(updateFillEvaluation(explicitSettings(), index, {
-                    evaluationText: settings[index - 1].evaluationText ?? '',
-                    evaluationImages: settings[index - 1].evaluationImages ?? [],
-                  }))}>复制上一空的评价标准</button>}
-              </div>}
-              {canUseAI && <EvaluationSettings singleSwitch
-                rewardStyle={rewardStyle} onImagesUploaded={urls => onAppendEvaluationImages?.(urls, slot.id)}
-                unit={pointsUnit} data={setting as unknown as Record<string, unknown>} legacyMode={mode}
-                legacyScored={mode === 'ai'} maxScore={setting.maxScore ?? inheritScore}
-                onTriggerChange={onDataChange} onChange={(patch, trigger) => updateSettings(updateFillEvaluation(explicitSettings(), index, {
-                  ...patch, gradingMode: patch.evaluationMode === 'ai' ? 'ai' : 'none',
-                }), { ...trigger, ...(patch.evaluationMode === 'ai' && patch.evaluationScored === true
-                  ? { fillWholeScore: undefined, fillScoring: 'per-blank' } : {}) })} />}
               {settings[index].mode === 'inline' && (
                 <label className="worksheet-editor-field worksheet-editor-inline-word-field">
                   <span>这一空的待选词</span>
                   <SymbolListInput
                     values={settings[index].choices}
                     split={splitChoiceText}
-                    placeholder="例如：唐 | 宋 | 元"
+                    placeholder={guide ? `例如：${guide.words}` : "选词之间用 | 分隔"}
                     shuffle
                     onChange={words => setInlineChoices(index, words)}
                   />
                 </label>
               )}
-              {canSetAnswer && <>
-                <AnswerVisibilitySwitch checked={showAnswer} onChange={checked => setOpenAnswerId(checked ? slot.id : null)} />
+              {canSetAnswer && <div className="worksheet-evaluation-card worksheet-evaluation-card-answer">
+                <div className="worksheet-editor-sheet-section-head">
+                  <h3><EditorIcon kind="answer" />设置答案</h3>
+                  <div className="worksheet-editor-answer-switches worksheet-evaluation-switch-inline">
+                    <AnswerVisibilitySwitch checked={showAnswer} hideLabel onChange={checked => setOpenAnswerId(checked ? slot.id : null)} />
+                  </div>
+                </div>
                 {showAnswer && <div className="worksheet-editor-fill-answer-field">
-                  <span>答案</span>
+                  <span>{mode === 'ai' ? '参考答案' : '答案'}</span>
                   <div className="worksheet-editor-fill-answer-editor">{renderAnswer(index)}</div>
                   {mode === 'answer' && perBlankScoreShown && <label className="worksheet-editor-fill-score-input worksheet-editor-fill-answer-score">
                     <span>{pointsUnit === '分' ? '分值' : '奖励数量'}</span>
@@ -437,7 +431,25 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
                     <EditorRewardUnit style={rewardStyle} unit={pointsUnit} />
                   </label>}
                 </div>}
-              </>}
+              </div>}
+              {canUseAI && <EvaluationSettings singleSwitch blankIndex={index}
+                report={report} feedback={feedback}
+                studentHelp={<div className="worksheet-evaluation-help">
+                <p>{setting.mode === 'text' ? '本空按评价要求评分，填写的答案仅供 AI 参考。关闭学生评价后，有答案的空恢复按答案判分。' : '此处的评价要求只用于本空。'}</p>
+                {index > 0 && settings[index - 1].evaluationMode === 'ai' && <button type="button" className="btn btn-secondary"
+                  onClick={() => updateSettings(updateFillEvaluation(explicitSettings(), index, {
+                    evaluationText: settings[index - 1].evaluationText ?? '',
+                    evaluationImages: settings[index - 1].evaluationImages ?? [],
+                  }))}>复制上一空的评价标准</button>}
+              </div>}
+                rewardStyle={rewardStyle} onImagesUploaded={urls => onAppendEvaluationImages?.(urls, slot.id)}
+                unit={pointsUnit} data={setting as unknown as Record<string, unknown>} legacyMode={mode}
+                legacyScored={mode !== 'collect'} maxScore={setting.maxScore ?? inheritScore}
+                onTriggerChange={onDataChange} onChange={(patch, trigger) => updateSettings(updateFillEvaluation(explicitSettings(), index, {
+                  ...patch, gradingMode: patch.evaluationMode === 'ai' ? 'ai' : patch.evaluationMode === 'answer' ? 'auto' : 'none',
+                }), { ...trigger, ...(patch.evaluationMode === 'ai' && patch.evaluationScored === true
+                  ? { fillWholeScore: undefined, fillScoring: 'per-blank' } : {}) })} />}
+              {selectedIndex === index && !canUseAI && report}
               </>}
             </section>
           );})}
@@ -461,7 +473,7 @@ export function ChoiceBlankSetup({ node, onDataChange, fullPoints = 0, pointsUni
           <SymbolListInput
             values={poolChoices}
             split={splitChoiceText}
-            placeholder="例如：阳光 | 水分 | 空气"
+            placeholder={guide ? `例如：${guide.pool}` : "词库条目用 | 分隔"}
             shuffle
             singleLine
             onChange={words => onDataChange({ fillChoicePool: words })}

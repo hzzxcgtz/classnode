@@ -93,7 +93,7 @@ test('audio answer end-to-end: configure, upload, save, submit, restore and anal
   const call = (method: string, suffix: string, body?: unknown, token?: string) => fetch(`${base}/api/worksheets${suffix}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : { Cookie: cookie }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const agent = await db.agent.create({ data: { name: '评价', purpose: 'analysis', platform: 'coze', apiKey: 'unused', botId: 'test' } });
   const secondary = await db.agent.create({ data: { name: '第二个评价智能体', purpose: 'analysis', platform: 'coze', apiKey: 'second-token', botId: 'second' } });
-  const created = await call('POST', '', { title: '口头表达', content: { schemaVersion: 1, nodes: [{ id: 'q', type: 'short-answer', prompt: '说说观察到的现象', inputMode: 'audio', data: {}, children: [] }] }, settings: { allowResubmit: true, answerMode: 'open', analysisAgentId: agent.id, additionalReviewAgentIds: [secondary.id] } });
+  const created = await call('POST', '', { title: '口头表达', content: { schemaVersion: 1, nodes: [{ id: 'q', type: 'short-answer', prompt: '说说观察到的现象', inputMode: 'audio', data: { opinionCloudEnabled: true }, children: [] }] }, settings: { allowResubmit: true, answerMode: 'open', analysisAgentId: agent.id, additionalReviewAgentIds: [secondary.id] } });
   assert.equal(created.status, 200); const sheet = await created.json(); assert.equal(sheet.content.nodes[0].inputMode, 'audio');
   const room = await db.classroom.create({ data: { status: 'active', mode: 'standard' } });
   await db.classroomWorksheet.create({ data: { classroomId: room.id, worksheetId: sheet.id } });
@@ -127,7 +127,7 @@ test('audio answer end-to-end: configure, upload, save, submit, restore and anal
   const persisted = await (await call('GET', `/${sheet.id}/analysis/q?classroomId=${room.id}`)).json();
   assert.deepEqual(persisted.feedback.wordCloud, cloud);
   assert.equal((await call('PUT', `/${sheet.id}/answers`, { questionId: 'q', value: { ...value, url: 'https://elsewhere/audio.ogg' } }, token)).status, 400);
-  await db.worksheet.update({ where: { id: sheet.id }, data: { content: { schemaVersion: 1, nodes: [{ id: 'q', type: 'short-answer', inputMode: 'audio', prompt: '说说发现', data: { aiScoringEnabled: true, studentAiReviewEnabled: true, aiScoringMaxScore: 10, rubricText: '说清楚观察到的变化' }, children: [] }] } } });
+  await db.worksheet.update({ where: { id: sheet.id }, data: { content: { schemaVersion: 1, nodes: [{ id: 'q', type: 'short-answer', inputMode: 'audio', prompt: '说说发现', data: { opinionCloudEnabled: true, aiScoringEnabled: true, studentAiReviewEnabled: true, aiScoringMaxScore: 10, rubricText: '说清楚观察到的变化' }, children: [] }] } } });
   let releaseBusy!: () => void;
   const busy = new Promise<void>(resolve => { releaseBusy = resolve; });
   const otherRequest = trackCozeRequest('unused', () => busy);

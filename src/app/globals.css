@@ -4439,7 +4439,6 @@ tr:hover td {
   color: #3f7a5e;
 }
 
-.worksheet-editor-question-actions .worksheet-editor-question-remove,
 .worksheet-editor-theme-actions .worksheet-editor-theme-remove {
   flex: 0 0 auto;
   width: 26px;
@@ -5660,7 +5659,6 @@ tr:hover td {
 .worksheet-editor-type-option-icon[data-question-type='categorize'] { --question-icon-color: #146e67; --question-icon-background: #e5f6f1; }
 .worksheet-editor-type-option-icon[data-question-type='short-answer'] { --question-icon-color: #aa3977; --question-icon-background: #fcecf5; }
 .worksheet-editor-type-option-icon[data-question-type='rating'] { --question-icon-color: #926000; --question-icon-background: #fff4d5; }
-.worksheet-editor-type-option-icon[data-question-type='image-canvas'] { --question-icon-color: #434fba; --question-icon-background: #edf0ff; }
 .worksheet-editor-type-option-icon[data-question-type='drawing'] { --question-icon-color: #bd4441; --question-icon-background: #fff0ee; }
 
 .worksheet-editor-type-option-icon svg {
@@ -6673,7 +6671,23 @@ tr:hover td {
   font-weight: 600;
 }
 
+.worksheet-editor-outline-connections {
+  color: var(--outline-tree-line);
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.worksheet-editor-outline-list > .worksheet-editor-outline-slot:not(.is-task) {
+  margin-left: 18px;
+}
 .worksheet-editor-outline-list {
+  --outline-number-color: #64748b;
+  --outline-tree-line: #d3e0ec;
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -6833,8 +6847,8 @@ tr:hover td {
   border-radius: 999px;
   background: linear-gradient(to bottom,
     transparent,
-    #d3e0ec 10%,
-    #d3e0ec 90%,
+    var(--outline-tree-line) 10%,
+    var(--outline-tree-line) 90%,
     transparent);
 }
 
@@ -6916,6 +6930,30 @@ tr:hover td {
   box-shadow: inset 0 0 0 1px #a9c5dc;
 }
 
+.worksheet-editor-outline-delete {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  margin-right: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: #a64139;
+  background: transparent;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .worksheet-editor-outline-question:not(:hover):not(:focus-within) .worksheet-editor-outline-delete {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.worksheet-editor-outline-delete:is(:hover, :focus-visible) {
+  color: #a52d26;
+  background: #fce6e4;
+}
+
 .worksheet-editor-outline-placement {
   flex: 0 0 auto;
   display: grid;
@@ -6964,7 +7002,7 @@ tr:hover td {
 .worksheet-editor-outline-number {
   flex: 0 0 auto;
   width: 16px;
-  color: #64748b;
+  color: var(--outline-number-color);
   font-size: 0.72rem;
   font-weight: 700;
   text-align: center;
@@ -7308,13 +7346,6 @@ tr:hover td {
   margin-top: 16px;
   padding-top: 16px;
   border-top: 1px solid #eef2f6;
-}
-
-.worksheet-continuity-settings {
-  padding-inline: 16px;
-}
-@media (max-width: 760px) {
-  .worksheet-continuity-settings { padding-inline: 12px; }
 }
 
 .worksheet-editor-block-head {
@@ -7821,9 +7852,19 @@ tr:hover td {
   font-size: .8125rem;
 }
 
-.worksheet-editor-blank-answers .worksheet-editor-answer-switch {
-  justify-self: start;
-  align-self: flex-start;
+.worksheet-editor-blank-answers .worksheet-editor-fill-mode-list,
+.worksheet-editor-blank-answers .worksheet-editor-fill-mode-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.worksheet-editor-blank-answers .worksheet-evaluation-card-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
 .worksheet-editor-question-section > .worksheet-editor-field {
@@ -10952,7 +10993,7 @@ tr:hover td {
 .worksheet-editor-question.is-focused:is([data-question-type='drawing'], [data-question-type='short-answer']) > .worksheet-editor-question-form:not(.worksheet-editor-question-sheet) .worksheet-editor-image-upload { min-height: 30px; color: #475569; }
 
 /* 每层用一个 gap 管理区块间距，避免外边距和内边距叠加。 */
-.worksheet-editor-question.is-focused > .worksheet-editor-question-form { margin-top: var(--worksheet-section-gap, 8px); }
+.worksheet-editor-question.is-focused > .worksheet-editor-question-form:not(:first-child) { margin-top: var(--worksheet-section-gap, 8px); }
 .worksheet-editor-question.is-focused:not(:is([data-question-type='drawing'], [data-question-type='short-answer'])) .is-prompt {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -11041,10 +11082,10 @@ tr:hover td {
   background: #f8fafc;
 }
 
-.worksheet-editor-question-sheet .is-prompt > .worksheet-editor-fill-combinations {
-  margin: 0 var(--worksheet-sheet-padding) 14px;
-  border-color: #dce5ee;
-  border-radius: 8px;
+.worksheet-editor-detail-settings > .worksheet-editor-fill-combinations {
+  min-width: 0;
+  border-color: var(--worksheet-line);
+  border-radius: 10px;
 }
 
 .worksheet-editor-question.is-focused .worksheet-editor-question-sheet .worksheet-editor-rating-settings {
@@ -11068,40 +11109,23 @@ tr:hover td {
   background: var(--primary);
 }
 
-.worksheet-editor-question-sheet .worksheet-editor-analysis-settings .worksheet-evaluation {
+.worksheet-editor-question-sheet :is(.worksheet-editor-analysis-settings, .worksheet-editor-blank-answers) .worksheet-evaluation {
   gap: 12px;
 }
 
-.worksheet-editor-question-sheet .worksheet-editor-analysis-settings .worksheet-editor-sheet-section-head {
+.worksheet-editor-question-sheet :is(.worksheet-editor-analysis-settings, .worksheet-editor-blank-answers) .worksheet-editor-sheet-section-head {
   margin-bottom: 0;
 }
 
-.worksheet-editor-question-sheet .worksheet-editor-analysis-settings .worksheet-evaluation-option {
+.worksheet-editor-question-sheet :is(.worksheet-editor-blank-answers, .worksheet-editor-analysis-settings) .worksheet-evaluation-option,
+.worksheet-editor-detail-settings .worksheet-evaluation-options > .worksheet-evaluation-option {
   padding: 0;
   border: 0;
   background: transparent;
 }
 
-.worksheet-editor-question-sheet > .is-compact-scoring {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 8px 18px;
-}
-
-.worksheet-editor-question-sheet > .is-compact-scoring > .worksheet-editor-sheet-section-head {
-  min-height: 32px;
-  margin-bottom: 0;
-}
-
 .worksheet-editor-question-sheet > .worksheet-editor-question-section.is-grading .worksheet-editor-score-settings {
   grid-template-columns: minmax(0, 1fr);
-}
-
-@media (max-width: 600px) {
-  .worksheet-editor-question-sheet > .is-compact-scoring {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .worksheet-editor-question-sheet .worksheet-editor-sheet-section-head {
@@ -11973,7 +11997,7 @@ tr:hover td {
   min-width: 0;
   padding: 3px 6px;
   border-color: transparent;
-  color: #263e58;
+  color: var(--worksheet-ink);
   font-size: 1rem;
 }
 
@@ -12192,7 +12216,7 @@ tr:hover td {
 .worksheet-editor-fill-answer-modes { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .worksheet-editor-fill-answer-modes .worksheet-editor-segmented-radio-option > span { min-width: 0; padding-inline: 4px; }
 .worksheet-editor-blank-detail-panel .worksheet-editor-blank-width { margin-top: 10px; padding-top: 10px; }
-.worksheet-editor-blank-answers { padding: 16px; border: 1px solid #d7e3ed; border-radius: 12px; background: #f8fafc; }
+.worksheet-editor-blank-answers { min-width: 0; }
 .worksheet-editor-blank-answers:empty { display: none; }
 .worksheet-editor-inline-table-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .worksheet-editor-inline-table-footer button { color: #a24040; }
@@ -12207,10 +12231,18 @@ tr:hover td {
 .worksheet-editor-blank-answers .worksheet-editor-inline-word-field { margin-top: 0; }
 .worksheet-editor-question-section.is-wide-fill .worksheet-editor-fill-workspace { grid-template-columns: minmax(0, 1fr) clamp(184px, 20%, 208px); align-items: stretch; }
 .worksheet-editor-question-section.is-wide-fill .worksheet-editor-blank-detail-panel {
-  contain: size;
-  min-height: 0;
   padding-inline: 12px;
-  overflow: auto;
+}
+.is-wide-fill .worksheet-editor-standalone-prompt { align-items: stretch; }
+.is-wide-fill .worksheet-editor-standalone-prompt > .worksheet-editor-visual-content,
+.is-wide-fill .worksheet-editor-standalone-prompt .worksheet-editor-rich-field,
+.is-wide-fill .worksheet-editor-standalone-prompt .worksheet-editor-rich-box {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.is-wide-fill .worksheet-editor-standalone-prompt :is(.worksheet-editor-rich-field, .worksheet-editor-rich-box, .worksheet-editor-prompt-input) {
+  flex: 1 0 auto;
 }
 .worksheet-editor-question-section.is-wide-fill .worksheet-editor-blank-detail-panel .worksheet-editor-inspector-head { margin: 0 0 2px; padding-bottom: 12px; border-bottom: 1px solid #e2ebf3; }
 .worksheet-editor-question-section.is-wide-fill .worksheet-editor-fill-workspace .worksheet-editor-live-table.is-standalone { --worksheet-table-rail-inset: 1; padding-right: 76px; }
@@ -12596,7 +12628,12 @@ tr:hover td {
 @media (prefers-reduced-motion: reduce) { .student-availability-spinner { animation: none; } }
 
 /* Worksheet editor form controls: one size and type scale across question types. */
-.worksheet-editor, .worksheet-settings-dialog {
+.worksheet-editor, .worksheet-editor-dialog, .worksheet-editor-math-modal, .worksheet-editor-table-picker {
+  --worksheet-ink: #1e293b;
+  --worksheet-muted: #64748b;
+  --worksheet-line: #d8e4ef;
+  --worksheet-surface: #f8fafc;
+  --worksheet-focus: #6087b5;
   --worksheet-editor-control-height: 44px;
   --worksheet-editor-control-radius: 8px;
   --worksheet-editor-action-height: 40px;
@@ -12791,56 +12828,52 @@ tr:hover td {
   border-radius: 7px 7px 0 0;
   background: var(--worksheet-sheet-header-bg);
 }
-.worksheet-editor-detail-settings > :is(.is-grading, .worksheet-editor-analysis-settings),
-.worksheet-editor-question.is-focused > .worksheet-editor-question-sheet.worksheet-editor-detail-settings > :is(.is-grading, .worksheet-editor-analysis-settings) {
+.worksheet-editor-detail-settings > .worksheet-editor-analysis-settings,
+.worksheet-editor-question.is-focused > .worksheet-editor-question-sheet.worksheet-editor-detail-settings > .worksheet-editor-analysis-settings {
   margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation {
   gap: 12px;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation-card {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-card,
+.worksheet-editor-question.is-focused .worksheet-editor-detail-settings > .is-grading.worksheet-evaluation-card {
   min-width: 0;
   padding: 14px 16px;
-  border: 1px solid #d6e0ea;
+  border: 1px solid var(--worksheet-line);
   border-radius: 10px;
   background: #fff;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation-card-submit > .worksheet-evaluation-options {
-  margin: 0;
-  padding: 0;
-  border-top: 0;
-}
-.worksheet-editor-question-form.worksheet-editor-detail-settings + .worksheet-continuity-settings {
-  margin-top: 12px;
+.worksheet-editor-detail-settings .worksheet-continuity-settings {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 详细设置里的分隔线与字段底色沿用上方「基本设置」的色板。 */
-.worksheet-editor-detail-settings .worksheet-evaluation-card {
-  border-color: #d8e4ef;
-}
-.worksheet-editor-detail-settings .worksheet-evaluation-options {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-options {
   border-top-color: #eef2f6;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation-options > .worksheet-evaluation-option > span {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-options > .worksheet-evaluation-option > span {
   color: #475569;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation-options label {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-options label {
   color: #1e293b;
   font-size: .8125rem;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation-requirements strong {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) :is(.worksheet-evaluation-requirements strong, .worksheet-feedback-heading) {
   color: #1e293b;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation-requirements-header > div > span,
-.worksheet-editor-detail-settings .worksheet-evaluation-scoring-hint {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-requirements-header > div > span,
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-scoring-hint {
   color: #475569;
 }
-.worksheet-editor-question-sheet.worksheet-editor-detail-settings .worksheet-evaluation-requirements textarea.input,
-.worksheet-editor-detail-settings .worksheet-evaluation-number input {
+.worksheet-editor-question-sheet:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-requirements textarea.input,
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-number input {
   border-color: #d8e4ef;
   background: #f8fafc;
 }
@@ -12851,7 +12884,7 @@ tr:hover td {
 .worksheet-editor-detail-settings-head h3 {
   font-size: 1rem;
 }
-.worksheet-editor-detail-settings .worksheet-evaluation-requirements strong {
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) :is(.worksheet-evaluation-requirements strong, .worksheet-feedback-heading) {
   font-size: .875rem;
 }
 
@@ -12860,12 +12893,202 @@ tr:hover td {
   margin-inline-start: 10px;
 }
 
-.worksheet-editor-detail-settings .worksheet-evaluation-card-submit .worksheet-editor-sheet-section-head {
-  margin-bottom: 8px;
+:is(.worksheet-editor-detail-settings, .worksheet-editor-blank-answers) .worksheet-evaluation-card-submit .worksheet-editor-sheet-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 0;
 }
 
 /* 「任务描述」「学生作答」等共用 sheet-section-head 的一级标题，压过 block-head h4 的 0.875 覆盖。 */
 .worksheet-editor-question.is-focused .worksheet-editor-sheet-section-head :is(h3, h4),
 .worksheet-editor-question.is-focused:is([data-question-type='drawing'], [data-question-type='short-answer']) .worksheet-editor-sheet-section-head :is(h3, h4) {
   font-size: 1rem;
+}
+
+/* 编辑器与挂载到 body 的编辑弹窗共用色板，不覆盖学生预览及富文本内的自选色。 */
+.worksheet-editor :is(.worksheet-editor-question-heading-copy > strong, .worksheet-editor-task-desc-label,
+  .worksheet-editor-detail-settings-head h3, .worksheet-editor-sheet-section-head :is(h3, h4),
+  .worksheet-editor-section-head h3, .worksheet-editor-block-head h4, .drawing-zone-heading),
+:is(.worksheet-editor-dialog, .worksheet-editor-table-picker, .worksheet-editor-math-modal, .worksheet-editor dialog) :is(h2, h3) {
+  color: var(--worksheet-ink);
+  font-weight: 700;
+  line-height: 1.5;
+}
+.worksheet-editor .worksheet-editor-task-desc-label { font-size: .875rem; }
+:is(.worksheet-editor-dialog, .worksheet-editor-table-picker, .worksheet-editor-math-modal, .worksheet-editor dialog) :is(h2, h3) {
+  font-size: 1rem;
+}
+.worksheet-editor dialog,
+.teacher-editor-dialog:is(.worksheet-editor-dialog, .worksheet-editor-table-picker, .worksheet-editor-math-modal) {
+  background: #fff !important;
+  color: var(--worksheet-ink);
+  border: 1px solid var(--worksheet-line);
+  border-radius: 14px !important;
+  box-shadow: 0 20px 56px rgba(38, 51, 63, .16);
+}
+
+:is(.worksheet-editor .worksheet-editor-question, .worksheet-editor .worksheet-editor-theme-overview, .worksheet-editor .worksheet-editor-heading,
+  .worksheet-editor-dialog, .worksheet-editor-table-picker, .worksheet-editor-math-modal, .worksheet-editor dialog)
+:is(input.input, textarea.input, select.input, .worksheet-editor-title, .worksheet-editor-task-title, .worksheet-editor-task-desc,
+  .worksheet-editor-fill-score-input input, .worksheet-editor-math-source, .worksheet-editor-order-answer-text):not(:disabled, [aria-invalid="true"]) {
+  color: var(--worksheet-ink);
+  border: 1px solid var(--worksheet-line);
+  border-radius: var(--worksheet-editor-control-radius);
+  background: var(--worksheet-surface);
+  font-family: inherit;
+}
+:is(.worksheet-editor, .worksheet-editor-dialog, .worksheet-editor-table-picker, .worksheet-editor-math-modal)
+:is(.input, .worksheet-editor-title, .worksheet-editor-task-title, .worksheet-editor-task-desc,
+  .worksheet-editor-fill-score-input input, .worksheet-editor-math-source, .worksheet-editor-order-answer-text):hover:not(:disabled, [aria-invalid="true"]) {
+  --worksheet-line: #aabccd;
+}
+:is(.worksheet-editor, .worksheet-editor-dialog, .worksheet-editor-table-picker, .worksheet-editor-math-modal)
+:is(.input, .worksheet-editor-title, .worksheet-editor-task-title, .worksheet-editor-task-desc,
+  .worksheet-editor-fill-score-input input, .worksheet-editor-math-source, .worksheet-editor-order-answer-text):focus:not(:disabled, [aria-invalid="true"]) {
+  --worksheet-surface: #fff;
+  --worksheet-line: var(--worksheet-focus);
+  box-shadow: 0 0 0 1px var(--worksheet-focus);
+  outline: none;
+}
+:is(.worksheet-editor, .worksheet-editor-dialog, .worksheet-editor-table-picker, .worksheet-editor-math-modal)
+:is(.input, .worksheet-editor-title, .worksheet-editor-task-title, textarea)::placeholder {
+  color: var(--worksheet-muted);
+  opacity: 1;
+}
+.worksheet-editor .worksheet-editor-question.is-focused .worksheet-editor-rich-box {
+  border-color: var(--worksheet-line);
+  border-radius: var(--worksheet-editor-control-radius);
+  background: #f1f5f9;
+}
+.worksheet-editor .worksheet-editor-question.is-focused .worksheet-editor-rich-box:focus-within {
+  border-color: var(--worksheet-focus);
+  box-shadow: 0 0 0 1px var(--worksheet-focus);
+}
+.worksheet-editor .worksheet-editor-rich-box .worksheet-editor-prompt-input {
+  color: var(--worksheet-ink);
+  background: var(--worksheet-surface);
+  font-size: .875rem;
+}
+.worksheet-editor .worksheet-editor-rich-box .worksheet-editor-prompt-input:focus { background: #fff; }
+.worksheet-editor .worksheet-editor-prompt-input[data-empty='1']::before { color: var(--worksheet-muted); }
+
+.student-board-mode .board-module-picker {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  gap: 6px;
+  margin-left: 4px;
+  font-size: .75rem;
+  color: var(--text-muted);
+}
+.student-board-mode .board-module-picker select {
+  appearance: none;
+  min-height: 30px;
+  padding: 3px 28px 3px 10px;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: var(--primary-dark);
+  font-family: inherit;
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.board-module-picker::after {
+  content: '';
+  position: absolute;
+  right: 11px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--primary-dark);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+.student-board-mode .board-module-picker select:hover { background: #e5edf6; }
+
+/* 非画布题的题型专属设置与任务描述、作答评价共用标题层级。 */
+.worksheet-editor-question-sheet .worksheet-editor-setting-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  min-height: 28px;
+  color: var(--worksheet-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.worksheet-editor-blank-answers .worksheet-editor-choice-blank-setup { gap: 12px; }
+.worksheet-editor-blank-answers .worksheet-editor-blank-detail-heading { margin: 0; }
+.worksheet-editor-question-sheet .worksheet-editor-sheet-answer :is(.worksheet-editor-block-label, .worksheet-editor-match-head) {
+  margin-bottom: 8px;
+  color: var(--worksheet-ink);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.worksheet-editor .worksheet-editor-question-sheet .worksheet-editor-pair-picker > summary {
+  min-height: var(--worksheet-editor-control-height);
+  border: 1px solid var(--worksheet-line);
+  border-radius: var(--worksheet-editor-control-radius);
+  background: var(--worksheet-surface);
+  color: var(--worksheet-ink);
+  font-size: .875rem;
+}
+.worksheet-editor .worksheet-editor-question-sheet .worksheet-editor-pair-picker[open] > summary,
+.worksheet-editor .worksheet-editor-question-sheet .worksheet-editor-pair-picker > summary:focus {
+  border-color: var(--worksheet-focus);
+  background: #fff;
+  outline: 1px solid var(--worksheet-focus);
+}
+/* 文字下方有换行标记层，背景由外框绘制。 */
+.worksheet-editor-question-sheet .worksheet-choice-break-editor { background: var(--worksheet-surface); }
+.worksheet-editor-question-sheet .worksheet-choice-break-editor:focus-within { background: #fff; }
+.worksheet-editor .worksheet-editor-question-sheet .worksheet-choice-break-editor > .input:not(.worksheet-choice-break-mirror) {
+  --worksheet-surface: transparent;
+}
+
+.worksheet-edit-link {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #334155;
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.worksheet-edit-link:is(:hover, :focus-visible) { background: #edf3fa; color: #345e8c; }
+.worksheet-edit-link small { display: block; font-weight: 400; color: #64748b; overflow-wrap: anywhere; }
+
+.worksheet-evaluation-requirements-header > .worksheet-evaluation-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  gap: 8px 18px;
+}
+:is(.worksheet-evaluation-header-actions, .worksheet-evaluation-card-submit) .worksheet-evaluation-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: .84rem;
+  color: #344e67;
+}
+.worksheet-editor :is(.worksheet-evaluation-header-actions, .worksheet-evaluation-card-submit) .worksheet-evaluation-reward input.input {
+  box-sizing: border-box;
+  width: 62px;
+  height: 32px;
+  min-height: 32px;
+  padding: 3px 7px;
+  font-size: .875rem;
+  border: 1px solid #d8e4ef;
+  border-radius: 7px;
+  background: #f8fafc;
 }

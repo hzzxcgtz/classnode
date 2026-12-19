@@ -590,15 +590,13 @@ export interface WorksheetAnalysisSection {
 }
 
 export interface WorksheetAnalysisPayload {
+  classReport?: import('../../server/src/services/class-report').ClassProfile & { submitted: number; included: number };
   analysisEvidence?: Array<{ participantId: string; value: unknown }>;
   batchProgress?: AnalysisBatchProgress[];
   batchRunStartedAt?: number;
   rawClassAnalysis?: boolean;
   sectioned?: boolean;
-  canvasSectionOnly?: boolean;
-  canvasStudentReviews?: Array<{ id: string; studentId: string; reason: string | null; advice: string | null; regionIds?: string[] }>;
   sectionAnalysis?: WorksheetAnalysisSection[];
-  sectionProgress?: Array<Omit<WorksheetAnalysisSection, 'students'>>;
   /** 只有主观题允许清除 AI 评分，客观题的直接打分必须保留。 */
   canClearAiScores?: boolean;
   /** 正在进行个人 AI 评价的参与者。保留上次有效评分，直到新评价完成。 */
@@ -657,7 +655,7 @@ export interface WorksheetAnalysisPayload {
     maxScore: number;
     unit: string;
     criteria: string;
-    scores: Array<{ studentId: string; score: number | null; reason: string; advice: string }>;
+    scores: Array<{ studentId: string; score: number | null; reason: string; advice: string; feedbackLabels?: import('../../server/src/services/worksheet-feedback').FeedbackLabel[] }>;
     /**
      * ★ 2026-10-07：**还没有分的学生**（模型漏了 / 分数越界 / 缺评价或建议）。
      * 面板据此显示「本次只拿到 X/Y，缺：…」—— 40 人班上模型几乎不会一次评全。

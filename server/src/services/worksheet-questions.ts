@@ -1,7 +1,6 @@
 import { isValidSubmitLimit, submitLimitFor } from './worksheet-submit-limit.js';
 import { readThemeLayout } from './worksheet-theme-layout.js';
 import { ratingConfig } from './worksheet-rating.js';
-import { canvasAutoReviewIds, canvasMatchChoices, readImageCanvas } from './worksheet-image-canvas.js';
 import { aiEvaluationEnabled, hasEvaluation, countsEvaluation } from './worksheet-evaluation.js';
 import { fillAudioSlots } from './worksheet-fill-audio.js';
 import { bestFillCombination, normalizeFillText, readFillAnswerCombinations, MAX_FILL_ANSWER_COMBINATIONS } from './fill-answer-combinations.js';
@@ -35,7 +34,7 @@ import { isInkFormat } from './worksheet-ink.js';
  * 同一个校验器（`correctKeys` 恰好一个），差别只在单选多一条 `options.length >= 2`。
  */
 export const QUESTION_TYPES = [
-  'single-choice', 'true-false', 'multi-choice', 'fill-blank', 'short-answer', 'open-ended', 'image-canvas', 'rating',
+  'single-choice', 'true-false', 'multi-choice', 'fill-blank', 'short-answer', 'open-ended', 'rating',
   'order', 'match', 'categorize',
   // ★ M4b：绘图题。**不判分**（`graded: false`）—— 学生画图，教师人眼看。
   // 🔴 它同时收口一个真实存在过的窗口：前端 A2 已把 `drawing` 加进
@@ -345,8 +344,8 @@ export function flattenQuestions(content: WorksheetContent): QuestionNode[] {
 export const ANSWER_KEYS = [
   'correctKeys', 'answers', 'explanation', 'correctOrder', 'pairs', 'placement', 'conditionalAnswer', 'fillAnswerCombinations',
   // 评价与分析要求只供教师与 AI 使用，不能随学生版学习单下发。
-  'evaluationText', 'evaluationImages', 'rubricText', 'rubricImageUrl', 'analysisFocus', '__analysisContext', 'audioCriteria', 'audioReference',
-  'wordCloudRequirements', 'opinionCloudMode', 'opinionCloudEnabled', 'opinionCloudCategories', 'canvasEvaluation', 'matchConfig',
+  'classReportOptions', 'feedbackOptions', 'evaluationText', 'evaluationImages', 'rubricText', 'rubricImageUrl', 'analysisFocus', '__analysisContext', 'audioCriteria', 'audioReference',
+  'wordCloudRequirements', 'opinionCloudBlankId', 'opinionCloudMode', 'opinionCloudEnabled', 'opinionCloudCategories',
 ] as const;
 
 /**
@@ -384,17 +383,12 @@ export function stripAnswers(content: WorksheetContent): WorksheetContent {
     return out;
   };
   const stripNode = (node: QuestionNode): QuestionNode => {
-    const canvas = readImageCanvas(node.data.imageCanvas);
-    const data = canvas?.widgets.some(widget => widget.mode === 'region-match')
-      ? { ...node.data, imageCanvas: { ...canvas, matchChoices: canvasMatchChoices(canvas) } }
-      : node.data;
-    const studentData = stripValue(data) as Record<string, unknown>;
+    const studentData = stripValue(node.data) as Record<string, unknown>;
     if (node.data.themeLayout !== undefined) {
       const layout = readThemeLayout(node);
       if (layout) studentData.themeLayout = layout;
       else delete studentData.themeLayout;
     }
-    if (node.type === 'image-canvas') studentData.studentAiReviewEnabled = canvasAutoReviewIds(node).length > 0;
     return { ...node, data: studentData, children: (node.children ?? []).map(stripNode) };
   };
   return { ...content, nodes: (content.nodes ?? []).map(stripNode) };
@@ -1368,7 +1362,6 @@ const JUDGES: Record<QuestionType, (data: Record<string, unknown>, value: unknow
   'choice-blank': judgeFillBlank,
   'short-answer': () => null,
   'rating': () => null,
-  'image-canvas': () => null,
   'open-ended': () => null,
   order: judgeOrder,
   match: judgeMatch,
@@ -1944,24 +1937,6 @@ const VALIDATORS: Record<QuestionType, (node: QuestionNode, errors: string[]) =>
     if (Array.isArray(raw?.dimensions) && raw.dimensions.some((d: { parentId?: unknown }, i: number) => d?.parentId !== undefined && d.parentId !== config.dimensions[i]?.parentId)) errors.push('评价维度最多三级，上级维度须存在且不能循环引用');
     if (config.dimensions.some(d => !d.text.trim())) errors.push('请填写评价维度名称');
     if (node.data.evaluationMode !== 'collect' || node.data.evaluationScored === true || node.data.aiScoringEnabled === true) errors.push('评价题仅收集评价，不计分');
-  },
-  'image-canvas': (node, errors) => {
-    const canvas = readImageCanvas(node.data.imageCanvas);
-    if (!canvas) errors.push('请上传有效的图文题底图');
-    else if (!canvas.widgets.some(widget => widget.kind === 'answer')) errors.push('请至少添加一个作答区');
-    else {
-      const usedIds = new Set(canvas.widgets.map(widget => widget.id));
-      canvas.widgets.filter(widget => widget.kind === 'answer').forEach((widget, index) => {
-        if (widget.mode === 'region-match') {
-          if (!widget.matchConfig?.text.trim()) errors.push(`作答区 ${index + 1}：请填写配对词语`);
-          else if (usedIds.has(widget.matchConfig.id)) errors.push(`作答区 ${index + 1}：配对词语标识重复`);
-          else usedIds.add(widget.matchConfig.id);
-        }
-        if (widget.canvasEvaluation?.mode === 'ai' && !widget.canvasEvaluation.criteria.trim()) {
-          errors.push(`作答区 ${index + 1}：请填写本区评价标准`);
-        }
-      });
-    }
   },
   'short-answer': () => {
     // 主观题**只有题干**要校验，而题干在上面的 `validateQuestion` 里已经查过 —— 所以

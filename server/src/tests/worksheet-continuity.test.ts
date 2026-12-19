@@ -67,6 +67,5 @@ test('作答方式标签覆盖照片、语音、手写、绘图与普通文字',
   assert.equal(answerModeLabel({ type: 'short-answer', inputMode: 'audio' }), '语音作答');
   assert.equal(answerModeLabel({ type: 'drawing', inputMode: 'handwriting' }), '手写作答');
   assert.equal(answerModeLabel({ type: 'drawing' }), '绘图');
-  assert.equal(answerModeLabel({ type: 'image-canvas' }), '图文作答');
   assert.equal(answerModeLabel({ type: 'short-answer', inputMode: 'keyboard' }), '文字作答');
 });

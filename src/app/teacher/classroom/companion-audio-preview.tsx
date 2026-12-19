@@ -1,4 +1,5 @@
 'use client';
+import { TileAudioAnswer } from './tile-audio-answer';
 import {VoiceAnswerPlayer} from '@/components/voice-answer-player';
 import {worksheetAssetUrl} from '@/lib/worksheet-presentation';
 export function companionAudioUrls(value:string|null|undefined):string[]{
@@ -13,8 +14,12 @@ export function CompanionAudioPreview({ urls, showTopSpacing }: { urls: string[]
       onKeyDown={event => event.stopPropagation()}
     >
       {urls.map(url => (
-        <VoiceAnswerPlayer key={url} src={worksheetAssetUrl(url)} durationMs={0} title="学生语音"
-          compact review tone="blue" autoOpenTranscript preload="metadata" />
+        <div key={url} style={{ display: 'grid', minWidth: 0, gap: 3 }}>
+          <TileAudioAnswer url={url} controls={
+            <VoiceAnswerPlayer src={worksheetAssetUrl(url)} durationMs={0} title="学生语音"
+              compact review transcription={false} preload="metadata" />
+          } />
+        </div>
       ))}
     </div>
   );

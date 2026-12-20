@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync, globSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { requireRuntime } from './lib/project.mjs';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,7 +35,12 @@ if (suite === 'server' && process.platform === 'win32') {
 const logDirectory = path.join(project, '.dev/logs');
 mkdirSync(logDirectory, { recursive: true });
 const log = createWriteStream(path.join(logDirectory, `test-${suite}.log`));
-const child = spawn(process.execPath, ['--test', '--test-timeout=600000', ...process.argv.slice(3), patterns[suite]], {
+// Client tests import TS sources across both workspaces, including server ESM .js specifiers.
+// --import needs a file URL for absolute Windows paths.
+const loaderArgs = suite === 'client'
+  ? ['--import', pathToFileURL(createRequire(path.join(project, 'server/package.json')).resolve('tsx')).href]
+  : [];
+const child = spawn(process.execPath, [...loaderArgs, '--test', '--test-timeout=600000', ...process.argv.slice(3), patterns[suite]], {
   cwd,
   env,
   stdio: ['inherit', 'pipe', 'pipe'],

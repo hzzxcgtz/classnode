@@ -108,6 +108,8 @@ classnode-v*.tar.gz
 # 本地验收报告、截图和临时 PDF
 /output/
 /tmp/
+# 本地图表改造小样（不随应用发布）
+/design/chart-redesign-2026-12/
 
 # Local source for the two portal sites
 /myportal/

@@ -108,7 +108,8 @@ const tones = {
 } as const;
 
 export function FeedbackHeading({ title, icon, advice = false }: { icon?: keyof typeof pictures; title: string; advice?: boolean }) {
-  const picture = icon && Object.hasOwn(pictures, icon) ? icon : Object.hasOwn(headings, title) ? headings[title as keyof typeof headings] : advice ? 'bulb' : 'star';
+  const own = (value: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(value, key);
+  const picture = icon && own(pictures, icon) ? icon : own(headings, title) ? headings[title as keyof typeof headings] : advice ? 'bulb' : 'star';
   const [ink, paper] = colors[tones[picture]];
   return <strong style={{ color: ink }}>
     <svg width="32" height="32" viewBox="-3 -3 38 38" aria-hidden="true" fill="none"

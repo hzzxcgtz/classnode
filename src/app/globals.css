@@ -6949,7 +6949,7 @@ tr:hover td {
     pointer-events: none;
   }
 }
-.worksheet-editor-outline-delete:is(:hover, :focus-visible) {
+.worksheet-editor-outline-delete:is(:hover, :focus) {
   color: #a52d26;
   background: #fce6e4;
 }
@@ -13062,7 +13062,7 @@ tr:hover td {
   font-weight: 600;
   text-decoration: none;
 }
-.worksheet-edit-link:is(:hover, :focus-visible) { background: #edf3fa; color: #345e8c; }
+.worksheet-edit-link:is(:hover, :focus) { background: #edf3fa; color: #345e8c; }
 .worksheet-edit-link small { display: block; font-weight: 400; color: #64748b; overflow-wrap: anywhere; }
 
 .worksheet-evaluation-requirements-header > .worksheet-evaluation-header-actions {

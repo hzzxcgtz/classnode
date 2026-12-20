@@ -1,7 +1,7 @@
 import { completedReviewIds, missingReviewIds } from './worksheet-review-completion.ts';
-import type { WorksheetAnalysisPayload } from './types';
+import type { WorksheetAnalysisPayload, WorksheetAnalysisSource } from './types';
 
-type RunOptions = { only?: string[]; regrade?: boolean; analysisOnly?: boolean };
+type RunOptions = { only?: string[]; regrade?: boolean; analysisOnly?: boolean; source?: WorksheetAnalysisSource };
 
 /** Keep supplementation and the following class summary in the same background task. */
 export async function runWorksheetAnalysisSteps<T>(
@@ -39,5 +39,5 @@ export async function runWorksheetAnalysisSteps<T>(
   }
   const reportVerb = payload.narrative?.trim() ? '更新' : '生成';
   onProgress(`正在${reportVerb}班级分析，请稍等…`);
-  return run({ analysisOnly: true });
+  return run({ analysisOnly: true, ...(input.source ? { source: input.source } : {}) });
 }

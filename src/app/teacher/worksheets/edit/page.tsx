@@ -1333,7 +1333,7 @@ function SettingsModal({ settings, onSettingsChange, onClose }: {
                 开关紧跟在「开放方式」后面，因为「自动评分」与「提交后可以修改」
                 都是**提交之后**才起作用的两条规则。 */}
             <div className="worksheet-settings-switches">
-            <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「AI 评价」开关。教师也可发起全班整体分析。</p>
+            <p className="worksheet-evaluation-help">客观题设置标准答案后自动判分。需要评价学生的表达或作品时，打开「AI 评价」开关。教师也可发起班级整体分析。</p>
 
             </div>
           </section>
@@ -1370,7 +1370,7 @@ function SettingsModal({ settings, onSettingsChange, onClose }: {
                 <div className="grid gap-3 border-t border-slate-200 pt-3">
                   <div>
                     <strong className="text-sm">负载均衡 · {1 + reviewAgentIds.length}/3</strong>
-                    <p className="worksheet-settings-help">多个智能体分担个人评价和全班分析批次。建议使用不同扣子账号，并保持模型与评价设置一致。</p>
+                    <p className="worksheet-settings-help">多个智能体分担个人评价和班级分析批次。建议使用不同扣子账号，并保持模型与评价设置一致。</p>
                   </div>
                   {[...reviewAgentIds, ...(addingReviewAgent && reviewAgentIds.length < 2 ? [''] : [])].map((id, index) => {
                     const label = `分担评价的智能体 ${index + 2}`;

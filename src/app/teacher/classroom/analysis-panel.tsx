@@ -14,10 +14,10 @@ import { useSocket } from '@/lib/socket';
 import { isNotFound } from '@/lib/http-error';
 import { AnswerViewBody } from './answer-view';
 import { Markdown } from '@/lib/markdown';
-import type { WorksheetAnalysisPayload } from '@/lib/types';
+import type { WorksheetAnalysisPayload, WorksheetAnalysisSource } from '@/lib/types';
 import { moduleCountUnit } from './worksheet-tile-state';
 import { activeWorksheetAnalysisTask, startWorksheetAnalysisTask, stopWorksheetAnalysisTask, forgetWorksheetAnalysis, WORKSHEET_ANALYSIS_STARTED_EVENT, type AnalysisAction } from '@/lib/worksheet-analysis-background';
-import { worksheetAnalysisProgressLabel } from '@/lib/worksheet-analysis-progress';
+import { worksheetAnalysisElapsedLabel, worksheetAnalysisSlowNotice } from '@/lib/worksheet-analysis-progress';
 import { localizeLegacyLabels } from '@/lib/worksheet-analysis-cells';
 import { AnalysisReport } from './analysis-report';
 import { scoreParticipantMeta, sortAnalysisScores } from '@/lib/worksheet-analysis-score-display';
@@ -68,7 +68,7 @@ export interface WorksheetAnalysisState {
    * ★ 2026-10-07：`only` = **只补这几个人**（模型上次漏掉的那几个）；
    *   不传就是全班 —— 补跑只补分、不动整体解读，见服务端那条注释。
    */
-  run: (only?: string[], regrade?: boolean, incremental?: boolean, analysisOnly?: boolean) => Promise<void>;
+  run: (only?: string[], regrade?: boolean, incremental?: boolean, analysisOnly?: boolean, source?: WorksheetAnalysisSource) => Promise<void>;
   unit: string;
 }
 
@@ -219,7 +219,7 @@ export function useWorksheetAnalysis(
     return () => { alive = false; clearTimeout(timer); clearInterval(fallback); stopReview(); stopBatches(); stopAnswer(); window.removeEventListener('focus', refresh); };
   }, [enabled, on, classroomId, worksheetId, questionId, poll, operation]);
 
-  const run = useCallback(async (only?: string[], regrade = false, incremental = false, analysisOnly = false) => {
+  const run = useCallback(async (only?: string[], regrade = false, incremental = false, analysisOnly = false, source?: WorksheetAnalysisSource) => {
     if (ownedRun.current) return;
     ownedRun.current = true;
     setOperation('analyzing');
@@ -231,7 +231,7 @@ export function useWorksheetAnalysis(
     if (!incremental && !only?.length) setPayload(previous => previous ? { ...previous, batchProgress: undefined } : previous);
     try {
       const task = startWorksheetAnalysisTask({
-        classroomId, worksheetId, questionId, regrade, incremental, analysisOnly,
+        classroomId, worksheetId, questionId, regrade, incremental, analysisOnly, source,
         questionLabel: payload?.questionLabel ?? '当前任务',
         ...(only && only.length > 0 ? { only } : {}),
       });
@@ -336,7 +336,8 @@ export function AnalysisBody({ node, state, classroomId, worksheetId, questionId
   const { payload, loading, sheetFailed } = state;
   const sheets = payload?.sheetLayouts ?? [];
   const batchProgress = payload?.batchProgress ?? [];
-  const summaryOnly = payload?.aiScoring.enabled && !payload.rawClassAnalysis;
+  const reviewSummary = payload?.reviewSummary ?? null;
+  const summaryOnly = Boolean(reviewSummary);
   const generatingReport = batchProgress.length > 0 || (state.busy && state.activeAction !== 'incremental');
   const classSections = generatingReport ? [] : payload?.sectionAnalysis ?? [];
   const showClassReport = classSections.length > 0 || Boolean(payload?.narrative && !generatingReport);
@@ -350,6 +351,8 @@ export function AnalysisBody({ node, state, classroomId, worksheetId, questionId
   const pendingMessage = state.runMessage || (state.activeAction === 'incremental'
     ? '正在补评未评学生，请稍等…'
     : `正在${worksheetAnalysisActions(payload).primaryLabel}，请稍等…`);
+  const analysisElapsed = state.busy && !batchProgress.length ? worksheetAnalysisElapsedLabel(state.runElapsedSeconds) : null;
+  const analysisSlowNotice = state.busy && !batchProgress.length ? worksheetAnalysisSlowNotice(state.runElapsedSeconds) : null;
   const [showDetails, setShowDetails] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
   const [initialMode,setInitialMode]=useState<'answer'|'review'>('answer');
@@ -504,7 +507,7 @@ export function AnalysisBody({ node, state, classroomId, worksheetId, questionId
       )}
 
       {!loading && payload && payload.covered > 0 && showClassReport && (
-        <section className={styles.resultCard} aria-label="全班分析结果">
+        <section className={styles.resultCard} aria-label="班级分析结果">
             <AnalysisReport classroomId={classroomId} worksheetId={worksheetId} node={node} onOpenStudent={openTask} className={styles.resultText} payload={payload} text={localize(payload.narrative) ?? ''} />
             {Boolean(payload.sectionAnalysis?.length) && <h4 className={styles.reportSectionsTitle}>逐空查看</h4>}
             {payload.sectionAnalysis?.map(section => <section key={section.id} className={styles.sectionProgressCard}>
@@ -527,13 +530,15 @@ export function AnalysisBody({ node, state, classroomId, worksheetId, questionId
         </section>
       )}
 
-      {state.busy && !batchProgress.length && <div className={`${styles.analysisNotice} ${styles.reportPending}`} role="status">
+      {state.busy && !batchProgress.length && <div className={`${styles.analysisNotice} ${styles.reportPending}`}>
         <span className={styles.reportPendingDots} aria-hidden="true"><i /><i /><i /></span>
-        <TeacherPendingText>{pendingMessage}</TeacherPendingText>
+        <span className={styles.reportPendingText} role="status">
+          <TeacherPendingText>{pendingMessage}{analysisElapsed && <span className={styles.reportPendingElapsed} aria-hidden="true"> {analysisElapsed}</span>}{analysisSlowNotice && <> {analysisSlowNotice}</>}</TeacherPendingText>
+        </span>
       </div>}
 
       {!loading && !state.busy && payload && payload.covered > 0 && !payload.narrative && !batchProgress.length && (
-        <div className={styles.analysisNotice}>{scoreRows.length ? '学生个人评价已更新。需要了解全班情况时，可生成全班分析。' : '已收到学生作品。可生成全班分析，查看整体情况。'}</div>
+        <div className={styles.analysisNotice}>{scoreRows.length ? '学生个人评价已更新。需要了解全班情况时，可生成班级分析。' : '已收到学生作品。可生成班级分析，查看整体情况。'}</div>
       )}
 
       {!loading && payload && payload.covered > 0 && (
@@ -545,10 +550,18 @@ export function AnalysisBody({ node, state, classroomId, worksheetId, questionId
           </button>
 
           {showDetails && (
-            <section className={styles.detailsPanel} aria-label="发送给 AI 的数据">
+            <section className={styles.detailsPanel} aria-label={summaryOnly ? '班级分析数据来源' : '发送给 AI 的数据'}>
               <div className={styles.detailsHeading}>{summaryOnly ? '班级分析数据来源' : '发送给 AI 的数据'}</div>
-              {summaryOnly ? <div className={styles.notice}>使用本题评价要求和已提交的作答生成班级分析。查看原始作答请进入学生详情。</div> : <>
-              {payload.rawClassAnalysis && <div className={styles.notice}>纯文字作答一次发送。含图片、笔迹或录音的作答按批发送。下方可预览作答及对应名单。</div>}
+              {summaryOnly ? <>
+                <div className={styles.notice}>本报告由已有个人评价汇总生成，不重新发送原始作答。查看原始作答请进入学生详情。</div>
+                {reviewSummary && <div className={styles.notice}>
+                  已提交 {reviewSummary.submitted} 份，纳入有效评价 {reviewSummary.covered} 份，未纳入 {reviewSummary.missing.length} 份{reviewSummary.limited ? `；其中 ${reviewSummary.limited} 份仅有简要评价与建议` : ''}。
+                </div>}
+                {reviewSummary && reviewSummary.missing.length > 0 && <div className={styles.notice}>
+                  未纳入：{reviewSummary.missing.map(id => payload.participantNames?.[id] ?? payload.entries.find(entry => entry.studentId === id)?.anonLabel ?? '未命名学生').join('、')}
+                </div>}
+              </> : <>
+              {payload.rawClassAnalysis && <div className={styles.notice}>本次按原始作答分析：纯文字作答一次发送；含图片、笔迹或录音的作答按批发送。下方可预览作答及对应名单。</div>}
               {payload.payloadKind === 'mixed' && (
                 <div className={styles.notice}>当前任务同时包含文字与笔迹作答，以下文档和联系表分别呈现两部分数据。</div>
               )}
@@ -703,14 +716,78 @@ function StudentScoreClearDialog({ payload, selected, onSelect, clearing, error,
   );
 }
 
+function AnalysisSourceDialog({ onConfirm, onClose, restoreFocus }: {
+  onConfirm: (source: WorksheetAnalysisSource) => void;
+  onClose: () => void;
+  restoreFocus: HTMLElement | null;
+}) {
+  const [source, setSource] = useState<WorksheetAnalysisSource>('reviews');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const firstRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  useEffect(() => {
+    firstRef.current?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      if (event.key === 'Escape') {
+        event.preventDefault(); event.stopPropagation(); onClose();
+      } else if (event.key === 'Tab') {
+        const controls = [...dialog.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button')].filter(control => !control.matches(':disabled'));
+        const first = controls[0], last = controls[controls.length - 1];
+        if (!first) { event.preventDefault(); dialog.focus(); }
+        else if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', handleKey, true);
+    return () => { document.removeEventListener('keydown', handleKey, true); restoreFocus?.focus(); };
+  }, [onClose, restoreFocus]);
+  return createPortal(
+    <div className={styles.selectionBackdrop} data-overscroll-guard="" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div ref={dialogRef} className={`${styles.selectionDialog} ${styles.sourceDialog}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} tabIndex={-1}>
+        <header className={styles.selectionHeader}>
+          <h3 id={titleId}>选择班级分析依据</h3>
+          <button type="button" aria-label="关闭分析依据选择窗口" onClick={onClose}>×</button>
+        </header>
+        <p id={descriptionId} className={styles.selectionDescription}>只生成班级分析，不会修改已有个人评价。</p>
+        <fieldset className={styles.sourceOptions}>
+          <legend className={styles.selectionLegend}>分析依据</legend>
+          <label className={styles.sourceOption} data-selected={source === 'reviews'}>
+            <input ref={firstRef} type="radio" name="analysis-source" value="reviews" checked={source === 'reviews'} onChange={() => setSource('reviews')} />
+            <span className={styles.sourceOptionBody}>
+              <span className={styles.sourceOptionHead}><strong>个人评价汇总</strong><span className={styles.sourceBadge}>推荐</span></span>
+              <span className={styles.sourceOptionDesc}>复用已有评价，纯文字发送，更快、更省积分；未评价学生不纳入。</span>
+            </span>
+          </label>
+          <label className={styles.sourceOption} data-selected={source === 'raw'}>
+            <input type="radio" name="analysis-source" value="raw" checked={source === 'raw'} onChange={() => setSource('raw')} />
+            <span className={styles.sourceOptionBody}>
+              <span className={styles.sourceOptionHead}><strong>原始作答分析</strong></span>
+              <span className={styles.sourceOptionDesc}>重新读取文字、图片或录音，更完整；含媒体时按批发送，耗时和积分更高。</span>
+            </span>
+          </label>
+        </fieldset>
+        <footer className={styles.selectionFooter}>
+          <button type="button" className={styles.actionButton} onClick={onClose}>取消</button>
+          <button type="button" className={`${styles.actionButton} ${styles.sourceSubmit}`} onClick={() => onConfirm(source)}>分析</button>
+        </footer>
+      </div>
+    </div>, document.body,
+  );
+}
+
 /** 结果窗底部：查看结果后可以直接重新分析，不再出现发送内容确认步骤。 */
 export function AnalysisActions({ state, compact = false }: { state: WorksheetAnalysisState; compact?: boolean }) {
-  const { payload, operation, activeAction, runStage, runElapsedSeconds } = state;
+  const { payload, activeAction } = state;
   const batchProgress = payload?.batchProgress ?? [];
   const busy = state.busy || batchProgress.length > 0;
+  const [choosingSource, setChoosingSource] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const sourceOpener = useRef<HTMLButtonElement>(null);
   const clearMenuRef = useRef<HTMLDetailsElement>(null);
   const closeSelection = useCallback(() => { setSelecting(false); setSelected([]); setSelectionError(null); }, []);
   useEffect(() => {
@@ -750,29 +827,25 @@ export function AnalysisActions({ state, compact = false }: { state: WorksheetAn
   };
   const actions = worksheetAnalysisActions(payload, busy ? activeAction ?? 'analysis' : null);
   if (payload?.covered === 0 && !busy) return null;
-  const labelFor = (action: AnalysisAction, label: string) => {
-    if (action === 'analysis' && batchProgress.length) {
-      const batches = batchProgress.filter(batch => batch.index > 0);
-      const returned = batches.filter(batch => batch.phase === 'completed').length;
-      const elapsed = payload?.batchRunStartedAt === undefined ? runElapsedSeconds * 1000
-        : (state.batchClockMs ?? Date.now()) - payload.batchRunStartedAt;
-      return `已返回 ${returned}/${batches.length} 批 · 用时 ${compactElapsed(elapsed)}`;
-    }
-    return operation === 'analyzing' && runStage && (activeAction ?? 'analysis') === action
-      ? worksheetAnalysisProgressLabel(runStage, runElapsedSeconds) : label;
+  const canChooseSource = Boolean(payload?.studentAiReviewEnabled && payload.aiScoring.enabled && !payload.sectioned);
+  const runAnalysis = (source?: WorksheetAnalysisSource) => {
+    setChoosingSource(false);
+    void state.run(undefined, false, false, actions.automatic, source);
   };
 
   return (
     <div className={`${styles.actions} ${compact ? styles.compactActions : ''}`} aria-busy={state.clearing || undefined}>
       <fieldset className={styles.operationButtons} disabled={state.clearing}>
-      {actions.showSupplement && <button type="button" className={styles.actionButton} disabled={busy || !payload?.canSend.ok} onClick={() => void state.run(undefined, false, true)}><AnalysisActionIcon action="incremental" pending={busy && activeAction === 'incremental'} />{labelFor('incremental', `补评未评学生（${actions.ungradedCount}）`)}</button>}
-      {actions.showAnalysis && <button type="button" disabled={!payload?.canSend.ok || busy}
-        onClick={() => void state.run(undefined, false, false, actions.automatic)}
-        title={payload && !payload.canSend.ok ? payload.canSend.reason : '分析会在后台执行，完成后自动保存'}
-        className={styles.actionButton}>
-        <AnalysisActionIcon action="analysis" supplement={actions.ungradedCount > 0} pending={busy && (activeAction ?? 'analysis') === 'analysis'} />
-        {labelFor('analysis', actions.primaryLabel)}
-      </button>}
+      {!busy && <>
+        {actions.showSupplement && <button type="button" className={styles.actionButton} disabled={!payload?.canSend.ok} onClick={() => void state.run(undefined, false, true)}><AnalysisActionIcon action="incremental" />补评未评学生（{actions.ungradedCount}）</button>}
+        {actions.showAnalysis && <button ref={sourceOpener} type="button" disabled={!payload?.canSend.ok}
+          onClick={() => canChooseSource ? setChoosingSource(true) : runAnalysis()}
+          title={payload && !payload.canSend.ok ? payload.canSend.reason : '分析会在后台执行，完成后自动保存'}
+          className={styles.actionButton}>
+          <AnalysisActionIcon action="analysis" supplement={actions.ungradedCount > 0} />
+          {actions.primaryLabel}
+        </button>}
+      </>}
 
       {busy && state.stop && <button type="button" className={`${styles.actionButton} ${styles.dangerButton}`} disabled={state.stopping} onClick={() => void state.stop?.()}>{state.stopping ? '正在停止…' : '停止'}</button>}
       {!busy && state.clear && <details className={styles.clearMenu} ref={clearMenuRef}>
@@ -789,6 +862,10 @@ export function AnalysisActions({ state, compact = false }: { state: WorksheetAn
         onSelect={(id, checked) => setSelected(ids => checked ? [...ids, id] : ids.filter(value => value !== id))}
         clearing={state.clearing === true} error={selectionError} onClear={() => void clear('grades', selected)}
         onClose={closeSelection} restoreFocus={clearMenuRef.current?.querySelector('summary') ?? null} />}
+      {choosingSource && canChooseSource && <AnalysisSourceDialog
+        onConfirm={runAnalysis}
+        onClose={() => setChoosingSource(false)}
+        restoreFocus={sourceOpener.current} />}
             {/* 不可点时必须**说出来为什么** —— 只灰掉一个按钮，教师不知道该去哪儿修 */}
       {payload && !payload.canSend.ok && (
         <span className={styles.actionWarning}>{payload.canSend.reason}</span>

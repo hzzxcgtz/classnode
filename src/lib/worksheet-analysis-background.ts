@@ -2,7 +2,7 @@
 
 import { api } from './api';
 import { runWorksheetAnalysisSteps } from './worksheet-analysis-steps';
-import type { WorksheetAnalysisPayload } from './types';
+import type { WorksheetAnalysisPayload, WorksheetAnalysisSource } from './types';
 
 export const WORKSHEET_ANALYSIS_STARTED_EVENT = 'classnode:worksheet-analysis-started';
 export const WORKSHEET_ANALYSIS_CHANGED_EVENT = 'classnode:worksheet-analysis-changed';
@@ -66,6 +66,7 @@ export function startWorksheetAnalysisTask(input: {
   regrade?: boolean;
   incremental?: boolean;
   analysisOnly?: boolean;
+  source?: WorksheetAnalysisSource;
   classroomId: string;
   worksheetId: string;
   questionId: string;
@@ -99,7 +100,7 @@ export function startWorksheetAnalysisTask(input: {
       return runWorksheetAnalysisSteps(payload, input,
         async options => {
           await checkStopped();
-          const result = await api.runWorksheetAnalysis(classroomId, worksheetId, questionId, options.only, options.regrade, options.analysisOnly, operationId, task.controller.signal);
+          const result = await api.runWorksheetAnalysis(classroomId, worksheetId, questionId, options.only, options.regrade, options.analysisOnly, operationId, task.controller.signal, options.source);
           await checkStopped();
           return result;
         },

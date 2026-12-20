@@ -41,7 +41,9 @@ export function QuestionAnalysisSection({ node, classroomId, worksheetId, questi
     <div className={styles.inlineAnalysis}>
     <header className={styles.analysisResultHeader}>
       <div className={styles.analysisIdentity}><h3 className={styles.analysisResultTitle}><IconSparkles size={18} aria-hidden="true" />AI 分析看板</h3>{!state.busy && <TeacherPendingText active={false}>{status}</TeacherPendingText>}</div>
-      <div className={styles.inlineAnalysisActions}><AnalysisActions state={state} compact /></div>
+      <div className={styles.inlineAnalysisActions}>
+        <AnalysisActions state={state} compact />
+      </div>
     </header>
       <AnalysisBanners state={state} />
       <AnalysisBody node={node} onOpenStudent={onOpenStudent} compact state={state} classroomId={classroomId} worksheetId={worksheetId} questionId={questionId} />

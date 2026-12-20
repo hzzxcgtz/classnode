@@ -18,7 +18,7 @@ export function ClassReportCards({ profile, sections, introduction, evidence, le
   const focus = classFocus.find(f => f.id === profile.focus);
   return <div className={styles.cards}>
     <header>
-      <strong><IconSchool size={21}/>支点博士的全班分析</strong>
+      <strong><IconSchool size={21}/>支点博士的班级分析</strong>
       <span>{[grade && grade + profile.subject, profile.custom?.name ?? template?.name, focus?.name].filter(Boolean).join(' · ')}</span>
       <span>已提交 {profile.submitted} 份 · 纳入 {profile.included} 份</span>
     </header>

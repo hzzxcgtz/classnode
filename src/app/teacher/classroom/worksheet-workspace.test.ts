@@ -54,11 +54,23 @@ test('按题详情不再提供看某人的作答下拉入口', () => {
   assert.doesNotMatch(questionStats, /pickedId/);
 });
 
-test('按题详情使用紧凑摘要和等高双栏', () => {
-  assert.match(questionStats, /<VerdictDonut[\s\S]*?size=\{80\}[\s\S]*?centerFontSize="0\.9rem"/);
-  assert.match(questionStatsStyles, /\.metric div \{[^}]*font-size: 1\.38rem/);
-  assert.match(questionStatsStyles, /\.insightGrid \{[\s\S]*?align-items: stretch/);
-  assert.match(questionStatsStyles, /\.insightGrid > \.section,[\s\S]*?\.insightRail > \.section \{[\s\S]*?height: 100%/);
+test('按题详情使用紧凑摘要、默认收起的题面和 ECharts 主图', () => {
+  assert.match(questionStats, /<ObjectiveAnalysis[\s\S]*?mode="graded"/);
+  assert.match(questionStats, /<details className=\{styles\.questionDisclosure\}>/);
+  assert.match(questionStats, /<summary>查看题目<\/summary>/);
+  assert.match(questionStats, /<div className=\{styles\.objectiveLayout\}>/);
+  assert.match(questionStats, /<StackedBar stats=\{stats\} compact \/>/);
+  assert.match(questionStats, /<ObservationList insights=\{stats\.insights\} \/>/);
+  assert.match(questionStatsStyles, /\.objectiveLayout \{[\s\S]*?grid-template-columns: minmax\(0, 1\.55fr\)/);
+  assert.match(questionStatsStyles, /\.summaryStrip \{[\s\S]*?border: 1px solid #dbe6ef/);
+  assert.match(questionStatsStyles, /\.questionDisclosureBody \{[\s\S]*?max-height: 280px/);
+  assert.doesNotMatch(questionStats, /<OptionDistribution|<OrderDistribution|<BlankDistribution|<Matrix /);
+});
+
+test('AI 分析已有结果直接展示，不再提供展开/收起按钮', () => {
+  const analysisSection = readFileSync(new URL('./question-analysis-section.tsx', import.meta.url), 'utf8');
+  assert.match(analysisSection, /<AnalysisBody node=\{node\} onOpenStudent=\{onOpenStudent\} compact state=\{state\}/);
+  assert.doesNotMatch(analysisSection, /收起分析|展开分析|setExpanded|useState/);
 });
 
 test('学习单入口与查看步骤记录浏览器历史，后退恢复上一视图', () => {

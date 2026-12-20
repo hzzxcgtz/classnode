@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconChartBar, IconChevronDown, IconDeviceDesktop, IconMessages, IconSparkles } from '@tabler/icons-react';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import type { RewardStyle } from '@/lib/worksheet-reward';
@@ -9,18 +9,16 @@ import { aiEvaluationEnabled, hasEvaluation } from '@/lib/worksheet-evaluation';
 import { readAnswerSets } from '@/lib/worksheet-answer-view';
 import { fillSettingsFor } from '@/lib/worksheet-fill-modes';
 import { readPromptRuns } from '@/lib/worksheet-prompt-marks';
-import { isMultipleChoice } from '@/lib/worksheet-questions';
 import type { WorksheetAnalysisState } from './analysis-panel';
 import { ClassroomImagePreviewContext } from './answer-photo';
 import { AnswerViewBody } from './answer-view';
-import { type QuestionDistribution, type QuestionStats, type StatsRow } from './worksheet-question-stats';
+import { type QuestionStats, type StatsRow } from './worksheet-question-stats';
 import { api, type PreparedOpinions } from '@/lib/api';
 import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
 import { opinionCloudAnswer, opinionCloudBlank, isOpinionCloudQuestion, opinionCloudCategoryErrors, readOpinionCloudEnabled, readOpinionCloudMode } from '@/lib/opinion-cloud';
 import { RatingDistributionTable } from './rating-distribution';
 import { RatingTileResult } from './rating-tile-result';
-import { BlankDistribution, OrderDistribution } from './question-type-distributions';
-import { OptionDistribution } from './question-option-distribution';
+import { ObjectiveAnalysis } from './objective-charts/ObjectiveAnalysis';
 import { OpinionCloud } from './opinion-cloud';
 import styles from './collection-results.module.css';
 import boardStyles from './question-stats-overlay.module.css';
@@ -49,7 +47,7 @@ export function supportsQuestionCloud(node: WorksheetQuestionNode): boolean {
   return isOpinionCloudQuestion(node) && (node.type !== 'rating' || ratingConfig(node.data).commentEnabled);
 }
 
-export function CollectionResults({ classroomId, worksheetId, node, stats, rows, unit, rewardStyle, analysisState, renderMatrix, cloudOnly = false }: {
+export function CollectionResults({ classroomId, worksheetId, node, stats, rows, unit, rewardStyle, analysisState, cloudOnly = false }: {
   classroomId: string;
   worksheetId: string;
   node: WorksheetQuestionNode;
@@ -59,7 +57,6 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   unit: string;
   analysisState: WorksheetAnalysisState;
   onOpenStudent?: (id: string) => void;
-  renderMatrix: (data: Extract<QuestionDistribution, { kind: 'match' | 'categorize' }>) => ReactNode;
   cloudOnly?: boolean;
 }) {
   const submitted = useMemo(() => rows.filter((row): row is StatsRow => row?.status === 'submitted'), [rows]);
@@ -200,11 +197,9 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
             <p>各维度按实际评价人数计算，未评价不计入平均值。</p>
           </div>}
           {distribution?.kind === 'rating' && <RatingDistributionTable rewardStyle={rewardStyle} data={distribution} max={ratingConfig(node.data).maxStars} unit={unit} />}
-          {distribution?.kind === 'options' && <OptionDistribution bars={distribution.bars} combos={distribution.combos} total={stats.submitted}
-            multiple={isMultipleChoice(node)} showCorrect={false} unit={unit} />}
-          {distribution?.kind === 'order' && <OrderDistribution positions={[]} orders={distribution.topOrders} total={stats.submitted} unit={unit} />}
-          {distribution?.kind === 'blanks' && <BlankDistribution blanks={distribution.blanks} total={stats.submitted} unit={unit} />}
-          {(distribution?.kind === 'match' || distribution?.kind === 'categorize') && renderMatrix(distribution)}
+          {distribution && distribution.kind !== 'rating' && !['text', 'ink'].includes(distribution.kind) && (
+            <ObjectiveAnalysis node={node} stats={stats} unit={unit} mode="collect" />
+          )}
         </>}
         {view === 'cloud' && <>
           <div className={styles.cloudHeader}>
@@ -241,7 +236,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
           {!presentation && usingPrepared && categoryMode && <p className={styles.cloudNote}>当前优先显示课前观点云；关闭课前观点云后，才会显示按你的分类整理的结果。</p>}
           {!presentation && !usingPrepared && !categoryDisplay && sharedPhrases.length > 0 && <p className={`${styles.cloudNote} ${styles.cloudPolicy}`}>按提及人数排序，不评价观点好坏</p>}
           {sharedPhrases.length ? <>
-            {!presentation && !usingPrepared && !categoryDisplay && analysisState.payload?.stale && <p className={styles.cloudNote}>作答或分析依据有更新，当前保留上次分析结果。点击“更新全班分析”可重新分析。</p>}
+            {!presentation && !usingPrepared && !categoryDisplay && analysisState.payload?.stale && <p className={styles.cloudNote}>作答或分析依据有更新，当前保留上次分析结果。点击“更新班级分析”可重新分析。</p>}
             {!presentation && opinionView === 'list' ? <ol className={styles.opinionList}>
               {allPhrases.map(item => <li key={item.phrase}>{usingPrepared ? <span>{item.phrase}</span> : <button type="button" aria-pressed={selectedPhrase === item.phrase}
                 onClick={() => setSelectedPhrase(selectedPhrase === item.phrase ? null : item.phrase)}>
@@ -288,7 +283,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
                 <span className={styles.cloudEvidenceCount}>{phraseEvidence.studentIds.length} 份作答</span>
                 <IconChevronDown size={18} aria-hidden="true" />
               </summary>
-              {!categoryDisplay && analysisState.payload?.stale && <p>{evidenceRows ? '以下为上次分析时的作答。' : '以下为相关学生当前的作答，可能与上次分析时不同。'}点击“更新全班分析”可更新结果。</p>}
+              {!categoryDisplay && analysisState.payload?.stale && <p>{evidenceRows ? '以下为上次分析时的作答。' : '以下为相关学生当前的作答，可能与上次分析时不同。'}点击“更新班级分析”可更新结果。</p>}
               {examples.length > 0 ? <>
                   <div className={styles.cloudEvidenceTrack} tabIndex={0} role="region" aria-label="相关学生作答，可横向滚动">
                     {examples.map((row, index) => <article key={row.participantId} className={styles.cloudEvidenceCard}>
@@ -313,11 +308,11 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
                 : analysisState.busy ? '正在整理全班的共同观点，请稍等…'
                   : !hasClassAnalysis
                     ? submitted.length
-                      ? presentation ? '完成全班分析后，就能在这里看到同学们的共同观点。'
-                        : '在下方生成全班分析后，就能在这里看到同学们的共同观点。'
-                      : '等同学们提交作答后，生成全班分析即可查看观点云。'
+                      ? presentation ? '完成班级分析后，就能在这里看到同学们的共同观点。'
+                        : '在下方生成班级分析后，就能在这里看到同学们的共同观点。'
+                      : '等同学们提交作答后，生成班级分析即可查看观点云。'
                     : reportPhrases ? '这次分析尚未提炼出有作答依据的观点。'
-                    : '这份分析暂无观点云，更新全班分析后即可重新整理。'}</span>
+                    : '这份分析暂无观点云，更新班级分析后即可重新整理。'}</span>
           </div>}
         </>}
 

@@ -1,6 +1,6 @@
 {
   "name": "classnode",
-  "version": "2.3.3",
+  "version": "2.4.0",
   "packageManager": "pnpm@11.3.0",
   "engines": {
     "node": ">=24"
@@ -60,6 +60,7 @@
     "@xyflow/react": "12.11.6",
     "@xyflow/system": "0.0.82",
     "docx": "^9.7.0",
+    "echarts": "6.1.0",
     "jsxgraph": "1.13.3",
     "katex": "^0.17.0",
     "mdast-util-gfm-footnote": "2.1.0",

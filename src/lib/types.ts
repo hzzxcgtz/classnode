@@ -589,12 +589,23 @@ export interface WorksheetAnalysisSection {
   students: Array<{ studentId: string; value: unknown; correct: boolean | null; feedback: string | null }>;
 }
 
+export type WorksheetAnalysisSource = 'reviews' | 'raw';
+
 export interface WorksheetAnalysisPayload {
   classReport?: import('../../server/src/services/class-report').ClassProfile & { submitted: number; included: number };
   analysisEvidence?: Array<{ participantId: string; value: unknown }>;
   batchProgress?: AnalysisBatchProgress[];
   batchRunStartedAt?: number;
   rawClassAnalysis?: boolean;
+  /** 当前报告是否由已有个人评价汇总生成；null 表示按原始作答分析。 */
+  reviewSummary?: {
+    version: number;
+    basis: string;
+    covered: number;
+    submitted: number;
+    missing: string[];
+    limited: number;
+  } | null;
   sectioned?: boolean;
   sectionAnalysis?: WorksheetAnalysisSection[];
   /** 只有主观题允许清除 AI 评分，客观题的直接打分必须保留。 */

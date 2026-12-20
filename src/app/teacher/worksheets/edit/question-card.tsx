@@ -688,7 +688,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
             {node.type === 'order' && <OrderBody node={node} onDataChange={onDataChange} showAnswer={showAnswer} />}
             {node.type === 'match' && <MatchBody node={node} onDataChange={onDataChange} showAnswer={showAnswer} />}
             {node.type === 'categorize' && <CategorizeBody node={node} onDataChange={onDataChange} showAnswer={showAnswer} />}
-            {node.type === 'open-ended' && <p className="worksheet-editor-answer-disabled">只收集作答，不判对错、不计分。教师可发起全班整体分析。</p>}
+            {node.type === 'open-ended' && <p className="worksheet-editor-answer-disabled">只收集作答，不判对错、不计分。教师可发起班级整体分析。</p>}
 
           </div>
         )}

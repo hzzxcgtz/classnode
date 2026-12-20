@@ -141,7 +141,6 @@ export function FeedbackSettings({ node, reward, subject, grade, allowResubmit, 
             <button type="button" aria-label="关闭预览" onClick={closePreview}><IconX size={20} /></button>
           </header>
           <p>{guide && `${guide.label} · `}{custom?.name || template.name} · {strategy.name} · {length.name}</p>
-          {guide && <p>示例任务　{guide.question}<br/>示例作答　{guide.finding}</p>}
           <AiReviewFeedback review={{ feedbackLabels: example?.feedbackLabels, evaluatedAt: preview, evaluationDurationMs: 12000 }}
             reason={sample.reason} advice={sample.advice} />
           <footer>{guide ? `以《${guide.topic}》为例，` : ''}{custom && '自定义要求将在实际评价时执行。'}评价内容及时间均为示例，不调用 AI。</footer>

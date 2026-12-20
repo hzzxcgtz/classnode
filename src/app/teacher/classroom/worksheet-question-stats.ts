@@ -45,6 +45,30 @@ export interface Bar {
   correct?: boolean;
 }
 
+/** 选项条保留原始 key，图表不能再从「A. 选项文字」里反推。 */
+export interface OptionBar extends Bar {
+  key: string;
+}
+
+/** 多选组合保留结构化选项键；当前统计仍只展示前 5 种组合。 */
+export interface ComboBar extends Bar {
+  keys: string[];
+}
+
+/** 多选共选次数（无序对），供共选和弦图使用。 */
+export interface CoOccurrence {
+  a: string;
+  b: string;
+  count: number;
+}
+
+/** 排序题的「位置 × 选项」计数；未命中的格子也保留为 0。 */
+export interface OrderPositionChoice {
+  index: number;
+  itemId: string;
+  count: number;
+}
+
 /** 一格矩阵的值（连线左×右、归类条目×框）。 */
 export interface MatrixCell {
   rowId: string;
@@ -57,11 +81,17 @@ export interface MatrixCell {
 export type QuestionDistribution =
   | { kind: 'rating'; dimensions: Array<{ id: string; label: string; depth?: number; isLeaf?: boolean; count: number; average: number | null; bars: Bar[] }> }
   /** 单选 / 多选 / 判断：逐选项 + （多选）选答组合。 */
-  | { kind: 'options'; bars: Bar[]; combos: Bar[] }
+  | { kind: 'options'; bars: OptionBar[]; combos: ComboBar[]; coOccurrences: CoOccurrence[]; distinctCombos: number }
   /** 填空（含表格）：逐空的高频答案。 */
   | { kind: 'blanks'; blanks: Array<{ label: string; bars: Bar[]; distinct: number }> }
   /** 排序：每一位有多少人排对 + 最常见的顺序。 */
-  | { kind: 'order'; positions: Array<{ index: number; hits: number }>; topOrders: Array<Bar & { steps: string[] }> }
+  | {
+      kind: 'order';
+      positions: Array<{ index: number; hits: number }>;
+      topOrders: Array<Bar & { steps: string[] }>;
+      items: Array<{ id: string; label: string }>;
+      positionChoices: OrderPositionChoice[];
+    }
   /** 连线：左 × 右矩阵。 */
   | { kind: 'match'; left: WorksheetEntry[]; right: WorksheetEntry[]; cells: MatrixCell[] }
   /** 归类：条目 × 框矩阵。 */
@@ -255,24 +285,51 @@ function buildDistribution(
       ? (node.data.correctKeys as unknown[]).filter((key): key is string => typeof key === 'string')
       : [];
     const perOption = new Map<string, number>();
-    const perCombo = new Map<string, number>();
+    // 组合的键用排序后的原 key 数组，不拼字符串再拆回去（key 不必是单字符）。
+    const perCombo = new Map<string, { keys: string[]; count: number }>();
+    const pairCounts = new Map<string, CoOccurrence>();
     for (const row of submittedRows) {
       const draft = draftFromValue(node, row.value);
       if (draft.kind !== 'choice') continue;
       draft.selected.forEach((key) => bump(perOption, key));
-      // 🔴 组合的 key 必须**排序后 join**：不排的话 `AB` 与 `BA` 会算成两组，
-      // 而教师在屏幕上看到的是同一个组合被拆成两行。
-      bump(perCombo, [...draft.selected].sort().join(''));
+      // 🔴 组合先排序再序列化：`AB` 与 `BA` 是同一组；但保留原 key 数组，
+      // 让后续矩阵/和弦图不用解析「AB」这样的展示标签。
+      const keys = [...draft.selected].sort();
+      const comboKey = JSON.stringify(keys);
+      const existing = perCombo.get(comboKey);
+      if (existing) existing.count += 1;
+      else perCombo.set(comboKey, { keys, count: 1 });
+      const pairKeys = [...new Set(keys)];
+      for (let a = 0; a < pairKeys.length; a += 1) {
+        for (let b = a + 1; b < pairKeys.length; b += 1) {
+          const [first, second] = [pairKeys[a], pairKeys[b]].sort();
+          const pairKey = JSON.stringify([first, second]);
+          const pair = pairCounts.get(pairKey);
+          if (pair) pair.count += 1;
+          else pairCounts.set(pairKey, { a: first, b: second, count: 1 });
+        }
+      }
     }
+    const combos: ComboBar[] = node.type === 'multi-choice'
+      ? [...perCombo.values()]
+        .map((combo) => ({ label: combo.keys.join(''), count: combo.count, keys: combo.keys }))
+        .sort((left, right) => (right.count - left.count) || left.label.localeCompare(right.label))
+        .slice(0, 5)
+      : [];
     return {
       kind: 'options',
       bars: options.map((option) => ({
         label: `${option.key}. ${option.text || option.key}`,
         count: perOption.get(option.key) ?? 0,
         correct: correctKeys.includes(option.key),
+        key: option.key,
       })),
       // 组合那张表**只在多选时有意义**（单选/判断的组合恒等于选项本身）。
-      combos: node.type === 'multi-choice' ? toBars(perCombo, 3) : [],
+      combos,
+      coOccurrences: node.type === 'multi-choice'
+        ? [...pairCounts.values()].sort((left, right) => (right.count - left.count) || left.a.localeCompare(right.a) || left.b.localeCompare(right.b))
+        : [],
+      distinctCombos: node.type === 'multi-choice' ? perCombo.size : 0,
     };
   }
 
@@ -313,6 +370,7 @@ function buildDistribution(
       : [];
     const hits = new Array(correctOrder.length).fill(0) as number[];
     const orders = new Map<string, number>();
+    const positionCounts = new Map<string, number>();
     for (const row of submittedRows) {
       const draft = draftFromValue(node, row.value);
       if (draft.kind !== 'order') continue;
@@ -322,16 +380,25 @@ function buildDistribution(
       // 即便如此本模块也不拿它当判分结论，页头那四格读的仍是 `gradeState`。
       draft.order.forEach((id, index) => {
         if (index < hits.length && id === correctOrder[index]) hits[index] += 1;
+        if (index < items.length) bump(positionCounts, `${index}\u0000${id}`);
       });
       bump(orders, JSON.stringify(draft.order.map((id) => textOf(items, id))));
     }
     return {
       kind: 'order',
       positions: hits.map((hit, index) => ({ index, hits: hit })),
+      items: items.map((item) => ({ id: item.id, label: textOf(items, item.id) })),
+      positionChoices: Array.from({ length: items.length }, (_, index) => (
+        items.map((item) => ({
+          index,
+          itemId: item.id,
+          count: positionCounts.get(`${index}\u0000${item.id}`) ?? 0,
+        }))
+      )).flat(),
       topOrders: [...orders].map(([key, count]) => {
         const steps: string[] = JSON.parse(key);
         return { label: steps.join(' → '), count, steps };
-      }).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, 3),
+      }).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, 5),
     };
   }
 

@@ -344,6 +344,20 @@
 .selectionFooter { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 16px 22px; border-top: 1px solid #e3ebf3; }
 .selectionFooter > span { margin-right: auto; color: #6c8095; font-size: .813rem; }
 .selectionError { margin: 0; padding: 0 22px 12px; color: #a44343; font-size: .813rem; }
+.sourceDialog { width: 620px; }
+.sourceOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 4px 22px 22px; border: 0; }
+.sourceOption { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 14px; border: 1px solid #d5e0eb; border-radius: 12px; background: #fff; color: #29455f; cursor: pointer; }
+.sourceOption:hover { border-color: #9bb7cf; background: #f8fbfe; }
+.sourceOption[data-selected="true"] { border-color: #5f8fb9; background: #f0f7fd; box-shadow: 0 0 0 1px #5f8fb9; }
+.sourceOption input { flex-shrink: 0; margin: 3px 0 0; accent-color: #315f8c; }
+.sourceOptionBody { display: block; min-width: 0; }
+.sourceOptionHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sourceOptionHead strong { font-size: .92rem; }
+.sourceOptionDesc { display: block; margin-top: 6px; color: #63788e; font-size: .78rem; line-height: 1.55; }
+.sourceBadge { display: inline-flex; padding: 1px 7px; border-radius: 999px; background: #dfeefb; color: #356a98; font-size: .7rem; font-weight: 600; }
+.sourceSubmit { border-color: #315f8c; background: #315f8c; color: #fff; }
+.sourceSubmit:hover:not(:disabled) { border-color: #254c73; background: #254c73; }
+@media (max-width: 560px) { .sourceOptions { grid-template-columns: 1fr; } }
 .actionSpinner { animation: actionSpin .9s linear infinite; }
 @keyframes actionSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .actionSpinner { animation: none; } }
@@ -368,6 +382,8 @@
 }
 .reportPendingDots i:nth-child(2) { animation-delay: .18s; }
 .reportPendingDots i:nth-child(3) { animation-delay: .36s; }
+.reportPendingText { min-width: 0; }
+.reportPendingElapsed { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @keyframes reportPendingDot {
   0%, 70%, 100% { transform: translateY(0); opacity: .45; }
   35% { transform: translateY(-3px); opacity: 1; }

@@ -3,7 +3,7 @@ import type { OpinionPhrase } from './opinion-views';
 import { getApiBaseUrl } from './api-base';
 import { HttpError } from './http-error';
 import type { AnnotationDocument } from './image-annotation-session';
-import type { ActiveClassroom, AdvancedClassroomGroupInput, AgentInfoResponse, AgentSummary, AgentTestResponse, AvatarBatchResult, AvatarRandomCandidate, AvatarSummary, AvatarUploadResponse, BackupFile, ClassGroup, ClassSummary, ClassroomDetail, ClassroomHistoryItem, ClassroomMessage, ClassroomModuleKey, ClassroomModuleState, ClassroomStudentSummary, ClassroomSummary, ClassroomWarning, ClassroomWarningSummary, ConversationExportReport, DashboardClassroom, InitStatus, ShieldConfig, ShieldWord, ShieldWordCategory, StatsExportReport, StorageStats, StudentBatchCreateResponse, StudentClassroom, StudentSessionResponse, StudentSummary, TeacherNotification, WebappSummary, WebappUploadResult, RelatedClassroom, RelatedWorksheet, WorksheetBoard, WorksheetContent, WorksheetDetail, WorksheetListResponse, WorksheetSettings, WorksheetUsage, WorksheetAnalysisPayload, PlatformTokenSummary } from './types';
+import type { ActiveClassroom, AdvancedClassroomGroupInput, AgentInfoResponse, AgentSummary, AgentTestResponse, AvatarBatchResult, AvatarRandomCandidate, AvatarSummary, AvatarUploadResponse, BackupFile, ClassGroup, ClassSummary, ClassroomDetail, ClassroomHistoryItem, ClassroomMessage, ClassroomModuleKey, ClassroomModuleState, ClassroomStudentSummary, ClassroomSummary, ClassroomWarning, ClassroomWarningSummary, ConversationExportReport, DashboardClassroom, InitStatus, ShieldConfig, ShieldWord, ShieldWordCategory, StatsExportReport, StorageStats, StudentBatchCreateResponse, StudentClassroom, StudentSessionResponse, StudentSummary, TeacherNotification, WebappSummary, WebappUploadResult, RelatedClassroom, RelatedWorksheet, WorksheetBoard, WorksheetContent, WorksheetDetail, WorksheetListResponse, WorksheetSettings, WorksheetUsage, WorksheetAnalysisPayload, WorksheetAnalysisSource, PlatformTokenSummary } from './types';
 
 let studentSessionToken = '';
 
@@ -683,7 +683,7 @@ export const api = {
    * ⚠️ 补跑**只补分、不动整体解读**（服务端那条规矩）—— 少发几个人还有一个好处：
    *    联系表上的小标签更不容易被模型看串。
    */
-  runWorksheetAnalysis: (classroomId: string, worksheetId: string, questionId: string, only?: string[], regrade = false, analysisOnly = false, operationId?: string, signal?: AbortSignal) =>
+  runWorksheetAnalysis: (classroomId: string, worksheetId: string, questionId: string, only?: string[], regrade = false, analysisOnly = false, operationId?: string, signal?: AbortSignal, source?: WorksheetAnalysisSource) =>
     request<{
       narrative: string | null;
       analyzedAt: string | null;
@@ -695,7 +695,7 @@ export const api = {
       model: string;
     }>(
       `/api/worksheets/${worksheetId}/analysis/${questionId}/run?classroomId=${encodeURIComponent(classroomId)}`
-      + (only && only.length > 0 ? `&only=${encodeURIComponent(only.join(','))}&supplement=true` : '') + (regrade ? '&regrade=true' : '') + (analysisOnly ? '&analysisOnly=true' : ''),
+      + (only && only.length > 0 ? `&only=${encodeURIComponent(only.join(','))}&supplement=true` : '') + (regrade ? '&regrade=true' : '') + (analysisOnly ? '&analysisOnly=true' : '') + (analysisOnly && source ? `&source=${source}` : ''),
       { method: 'POST', body: JSON.stringify({ operationId }), signal },
       ANALYSIS_REQUEST_TIMEOUT_MS),
   stopWorksheetAnalysis: (classroomId: string, worksheetId: string, questionId: string) =>

@@ -103,9 +103,9 @@ test('★ 单选：逐选项计数，正确项标绿', () => {
   assert.equal(stats.distribution?.kind, 'options');
   const bars = stats.distribution?.kind === 'options' ? stats.distribution.bars : [];
   assert.deepEqual(bars, [
-    { label: 'A. 选项A', count: 2, correct: false },
-    { label: 'B. 选项B', count: 1, correct: true },
-    { label: 'C. 选项C', count: 0, correct: false },
+    { label: 'A. 选项A', count: 2, correct: false, key: 'A' },
+    { label: 'B. 选项B', count: 1, correct: true, key: 'B' },
+    { label: 'C. 选项C', count: 0, correct: false, key: 'C' },
   ]);
   // 单选没有「组合」那张表（组合恒等于选项本身）。
   assert.deepEqual(stats.distribution?.kind === 'options' ? stats.distribution.combos : null, []);
@@ -124,7 +124,25 @@ test('🔴 多选：选项顺序不同但组合相同 ⇒ 算同一组', () => {
     ],
   );
   const combos = stats.distribution?.kind === 'options' ? stats.distribution.combos : [];
-  assert.deepEqual(combos, [{ label: 'AB', count: 2 }], '🔴 两种点选顺序是同一个组合');
+  assert.deepEqual(combos, [{ label: 'AB', count: 2, keys: ['A', 'B'] }], '🔴 两种点选顺序是同一个组合');
+});
+
+test('多选：保留结构化选项键与共选次数，共选和弦不解析展示标签', () => {
+  const stats = questionStats(
+    node('multi-choice', { options: CHOICE, correctKeys: ['A', 'B'] }),
+    [
+      row({ value: { format: 'choice/v1', selected: ['A', 'B'] } }),
+      row({ value: { format: 'choice/v1', selected: ['B', 'A'] } }),
+      row({ value: { format: 'choice/v1', selected: ['A', 'C'] } }),
+    ],
+  );
+  if (stats.distribution?.kind !== 'options') throw new Error('应为选项分布');
+  assert.deepEqual(stats.distribution.coOccurrences, [
+    { a: 'A', b: 'B', count: 2 },
+    { a: 'A', b: 'C', count: 1 },
+  ]);
+  assert.equal(stats.distribution.distinctCombos, 2);
+  assert.deepEqual(stats.distribution.bars.map((bar) => bar.key), ['A', 'B', 'C']);
 });
 
 /** 🔴 判断题**不存 `options`** ⇒ 必须走 `TRUE_FALSE_OPTIONS`，否则一个选项都数不出来。 */
@@ -192,6 +210,13 @@ test('★ 排序：逐位统计「有几个人排在这一位」，并列出最�
   );
   const dist = stats.distribution?.kind === 'order' ? stats.distribution : null;
   assert.deepEqual(dist?.positions, [{ index: 0, hits: 1 }, { index: 1, hits: 1 }]);
+  assert.deepEqual(dist?.items, [{ id: 'i1', label: '甲' }, { id: 'i2', label: '乙' }]);
+  assert.deepEqual(dist?.positionChoices, [
+    { index: 0, itemId: 'i1', count: 1 },
+    { index: 0, itemId: 'i2', count: 1 },
+    { index: 1, itemId: 'i1', count: 1 },
+    { index: 1, itemId: 'i2', count: 1 },
+  ]);
 
   // 🔴 那两条并列（各 1 人）⇒ 次序由**文本排序**定，而我要断言的是**稳定**，
   // 不是某个具体顺序（`localeCompare` 里「乙」<「甲」是按码点 —— 第一版我按常识

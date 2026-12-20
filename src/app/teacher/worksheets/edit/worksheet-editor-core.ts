@@ -546,6 +546,13 @@ export function newQuestion(type: QuestionType, fillLayout: FillLayout = 'text')
   }
   if (hasPromptBlankSlots(type)) question.data = { ...question.data, fillScoring: 'per-blank' };
   else if (isGradedQuestionType(type)) question.data = { ...question.data, evaluationVersion: 1, evaluationMode: 'collect', evaluationScored: false };
+  // 新建题目时，「学生评价」与「班级分析」的模板/侧重/篇幅都默认选中各自的第一项；
+  // 教师仍可改选或点「自动匹配」。旧题没有这两个字段，继续沿用原来的自动推荐。
+  question.data = {
+    ...question.data,
+    feedbackOptions: { template: 'growth', strategy: 'hint', length: 'short' },
+    classReportOptions: { template: 'overview', focus: 'lesson', length: 'short' },
+  };
   return question;
 }
 

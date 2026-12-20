@@ -138,7 +138,7 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
         <span className={styles.count}>{categories.length} / {OPINION_CATEGORY_MAX} 类</span>
       </div>
       {issues.length > 0 && <p className={styles.error} role="alert">{issues[0]}</p>}
-      <p className={styles.note}>分类名称与顺序会原样显示在分类云。修改后，已提交的作答会自动按新分类重新归类，不需要更新全班分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
+      <p className={styles.note}>分类名称与顺序会原样显示在分类云。修改后，已提交的作答会自动按新分类重新归类，不需要更新班级分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
       </> : <label className={styles.requirements}>
         <span>观点提炼要求<WorksheetFieldTag optional /></span>
         <textarea className="input" rows={7} maxLength={1200}

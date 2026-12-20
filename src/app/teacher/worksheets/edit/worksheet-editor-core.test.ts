@@ -1491,6 +1491,12 @@ test('🔴 newQuestion：6 个新题型的**答案键一律留空**（臆造答�
   assert.deepEqual(newQuestion('single-choice').data.correctKeys, []);
 });
 
+test('新建题目默认选中学生评价与班级分析的第一项', () => {
+  const question = newQuestion('short-answer');
+  assert.deepEqual(question.data.feedbackOptions, { template: 'growth', strategy: 'hint', length: 'short' });
+  assert.deepEqual(question.data.classReportOptions, { template: 'overview', focus: 'lesson', length: 'short' });
+});
+
 test('🔴 newQuestion：这些输入框**一个字都不预填**（默认只给灰色占位提示）', () => {
   // ★ 2026-10-05（教师）：「编辑题目时，这些类似的输入框，默认只给灰色的提示文字，
   //   鼠标点击后可以让用户直接输入自己的文字。」

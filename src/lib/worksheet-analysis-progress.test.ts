@@ -3,29 +3,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { ANALYSIS_STUCK_AFTER_SECONDS, worksheetAnalysisProgressLabel } from './worksheet-analysis-progress.ts';
+import {
+  ANALYSIS_STUCK_AFTER_SECONDS,
+  worksheetAnalysisElapsedLabel,
+  worksheetAnalysisSlowNotice,
+} from './worksheet-analysis-progress.ts';
 
-test('分析按钮依次说明整理、发送、分析与保存四个真实阶段', () => {
-  assert.equal(worksheetAnalysisProgressLabel('preparing', 0), '整理数据…');
-  assert.equal(worksheetAnalysisProgressLabel('sending', 1), '正在发送…');
-  assert.match(worksheetAnalysisProgressLabel('analyzing', 8), /^AI 分析中 8s/, '四档里少了「分析中」这一档');
-  assert.equal(worksheetAnalysisProgressLabel('finalizing', 9), '保存结果…');
+test('分析耗时显示为中文秒数，超过一分钟按分秒显示', () => {
+  assert.equal(worksheetAnalysisElapsedLabel(-3), '耗时 0 秒', '负数要收成 0');
+  assert.equal(worksheetAnalysisElapsedLabel(2.9), '耗时 2 秒', '小数要向下取整');
+  assert.equal(worksheetAnalysisElapsedLabel(42), '耗时 42 秒');
+  assert.equal(worksheetAnalysisElapsedLabel(60), '耗时 1 分');
+  assert.equal(worksheetAnalysisElapsedLabel(125), '耗时 2 分 5 秒');
 });
 
-test('分析耗时只显示非负整数', () => {
-  assert.match(worksheetAnalysisProgressLabel('analyzing', -3), /^AI 分析中 0s/, '负数要收成 0');
-  assert.match(worksheetAnalysisProgressLabel('analyzing', 2.9), /^AI 分析中 2s/, '小数要向下取整');
+test('长时间任务仍保留提醒，且不写死分钟数', () => {
+  assert.equal(worksheetAnalysisSlowNotice(42), null, '正常范围内不许吓人');
+  const late = worksheetAnalysisSlowNotice(ANALYSIS_STUCK_AFTER_SECONDS + 30);
+  assert.match(late ?? '', /比平时久/, '超过上限还不提示，教师只能干等（分不清「还在跑」和「坏了」就是这件事）');
+  assert.doesNotMatch(late ?? '', /分钟/);
 });
 
-test('分析按钮仅显示实际耗时，长时间任务保留提醒', () => {
-  const normal = worksheetAnalysisProgressLabel('analyzing', 42);
-  assert.match(normal, /42s/, '先要有已经跑了多久');
-  assert.equal(normal, 'AI 分析中 42s');
-  assert.doesNotMatch(normal, /一般|分钟/);
-
-  const late = worksheetAnalysisProgressLabel('analyzing', ANALYSIS_STUCK_AFTER_SECONDS + 30);
-  assert.match(late, /比平时久/, '超过上限还不提示，教师只能干等（分不清「还在跑」和「坏了」就是这件事）');
-  assert.ok(!/比平时久/.test(normal), '正常范围内不许吓人');
+test('顶部不再显示 AI 分析中状态按钮，计时和提醒跟在提示文字后面', () => {
+  const source = fs.readFileSync(new URL('../app/teacher/classroom/analysis-panel.tsx', import.meta.url), 'utf8');
+  assert.equal(source.includes('AI 分析中'), false, '分析中的状态条从顶部移除');
+  assert.equal(source.includes('worksheetAnalysisProgressLabel'), false);
+  assert.match(source, /\{!busy && <>/);
+  const message = source.indexOf('{pendingMessage}');
+  const elapsed = source.indexOf('{analysisElapsed', message);
+  assert.ok(message > 0 && elapsed > message);
 });
 
 /*

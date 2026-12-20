@@ -16,7 +16,7 @@ test('生成班级分析不隐式补评；全班重评被拦截', async () => {
  assert.deepEqual(calls,[{analysisOnly:true}]);
  await assert.rejects(runWorksheetAnalysisSteps(payload(),{regrade:true},async()=>{throw Error('不应发送');},async()=>payload()),/取消全班重评/);
 });
-test('仅补评核对有效结果，不修改全班分析',async()=>{
+test('仅补评核对有效结果，不修改班级分析',async()=>{
  const calls:unknown[]=[];
  await runWorksheetAnalysisSteps(payload(),{incremental:true},async o=>{calls.push(o);return 'ok'},async()=>completedPayload());
  assert.deepEqual(calls,[{only:['missing']}]);
@@ -79,4 +79,12 @@ test('明确选择只分析时，即使开启评分且存在未评学生，也�
   await runWorksheetAnalysisSteps(payload(), { analysisOnly: true }, async options => { calls.push(options); return 'ok'; }, async () => { assert.fail('只分析不核对评分'); }, message => progress.push(message));
   assert.deepEqual(calls, [{ analysisOnly: true }]);
   assert.deepEqual(progress, ['正在生成班级分析，请稍等…']);
+});
+
+test('班级分析把教师选择的分析依据传给请求', async () => {
+  for (const source of ['reviews', 'raw'] as const) {
+    const calls: unknown[] = [];
+    await runWorksheetAnalysisSteps(payload(), { source }, async options => { calls.push(options); return 'ok'; }, async () => { assert.fail('不应刷新'); });
+    assert.deepEqual(calls, [{ analysisOnly: true, source }]);
+  }
 });

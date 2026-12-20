@@ -21,7 +21,7 @@
   inset: auto;
   width: 100%;
   height: 100%;
-  overflow: auto;
+  overflow: hidden;
   transform: none;
   border: 0;
   border-radius: 0;
@@ -37,7 +37,7 @@
 }
 
 .panel[data-embedded='true'] .header {
-  padding: 14px 20px 12px;
+  padding: 12px 16px 10px;
 }
 
 .headingRow {
@@ -56,6 +56,37 @@
   padding-top: 10px;
   border-top: 1px solid #e7edf3;
   overflow-wrap: anywhere;
+}
+
+.questionDisclosure {
+  margin-top: 6px;
+  color: #60778e;
+  font-size: 0.72rem;
+}
+
+.questionDisclosure > summary {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid #d7e2ec;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  line-height: 1.5;
+}
+
+.questionDisclosure > summary:hover { border-color: #a8bfd3; color: #2b4b66; }
+.questionDisclosure > summary:focus-visible { outline: 2px solid #7996b1; outline-offset: 1px; }
+
+.questionDisclosureBody {
+  max-height: 280px;
+  margin-top: 7px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid #dde7ef;
+  border-radius: 10px;
+  background: #f9fbfd;
+  overscroll-behavior: contain;
 }
 
 .eyebrow {
@@ -95,6 +126,70 @@
   background: #f2f6f9;
 }
 
+/* 客观题摘要：一行数字 + 一条组成条，不再用大圆环和五个大数字块。 */
+.summaryStrip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 7px 10px 8px;
+  border: 1px solid #dbe6ef;
+  border-radius: 10px;
+  background: #f4f8fb;
+}
+
+.summaryRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.summaryPrimary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: #637a8e;
+  font-size: 0.74rem;
+}
+
+.summaryPrimary strong {
+  color: #1b344d;
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryPrimary small { color: #8194a7; font-size: 0.72rem; }
+.accuracyStat { white-space: nowrap; }
+.accuracyStat strong { font-size: 0.96rem; }
+
+.verdictStrip {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  color: #65798d;
+  font-size: 0.72rem;
+}
+
+.verdictStrip span {
+  padding-left: 8px;
+  border-left: 2px solid #cbd8e4;
+  white-space: nowrap;
+}
+
+.verdictStrip span:first-child { padding-left: 0; border-left: 0; }
+.verdictStrip span[data-tone='good'] { border-left-color: #6a9a7d; }
+.verdictStrip span[data-tone='warn'] { border-left-color: #b18a59; }
+.verdictStrip span[data-tone='bad'] { border-left-color: #b08383; }
+.verdictStrip span[data-tone='muted'] { border-left-color: #bdcad6; }
+.verdictStrip strong { color: #304c66; font-variant-numeric: tabular-nums; }
+.verdictStrip span[data-tone='muted'] strong { color: #7a8da0; }
+
+.summaryTrack { min-width: 0; }
+
 .metrics {
   display: grid;
   min-width: 0;
@@ -119,16 +214,12 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   overflow: auto;
-  padding: 18px 20px 24px;
+  padding: 14px 16px 20px;
 }
 
-/* 工作区内整页滚动，题目标题与摘要不再占用固定顶部空间。 */
-.panel[data-embedded='true'] .body {
-  flex: 0 0 auto;
-  overflow: visible;
-}
+.panel[data-embedded='true'] .body { min-height: 0; }
 
 .section {
   display: flex;
@@ -199,6 +290,32 @@
 .insightList li[data-tone='warn'] { border-left-color: #a87337; }
 .quietState { padding: 16px 0; color: #8a99aa; font-size: 0.75rem; }
 
+.objectiveLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(230px, 0.72fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.objectiveLayout > * { min-width: 0; }
+.objectiveLayout .insightRail > .section { height: auto; padding: 12px 14px; }
+.objectiveLayout .insightList { gap: 6px; }
+.objectiveLayout .insightList li { padding: 7px 8px 7px 10px; }
+
+.subjectiveOnly { width: 100%; }
+
+.subjectiveOnly > .section {
+  padding: 12px 14px 14px;
+  border: 1px solid #dde6ee;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.moreInsights { margin-top: 6px; color: #61798e; font-size: 0.72rem; }
+.moreInsights > summary { width: fit-content; cursor: pointer; }
+.moreInsights .insightList { margin-top: 5px; }
+
 
 
 
@@ -233,6 +350,7 @@
   .metric:nth-child(3) { border-right: 0; }
   .donut { display: none; }
   .insightGrid { grid-template-columns: 1fr; }
+  .objectiveLayout { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 640px) {

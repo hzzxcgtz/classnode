@@ -1,0 +1,209 @@
+.root {
+  min-width: 0;
+  padding: 12px 14px 13px;
+  border: 1px solid #dde6ee;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 5px;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.heading h4,
+.heading strong {
+  margin: 0;
+  color: #21344a;
+  font-size: 0.82rem;
+  font-weight: 720;
+}
+
+.heading span {
+  color: #7c8fa3;
+  font-size: 0.71rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.collectTag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e8eff6;
+  color: #456680;
+  font-size: 0.69rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pickerLabel {
+  margin-right: 2px;
+  color: #8b9cad;
+  font-size: 0.69rem;
+}
+
+.variant {
+  padding: 3px 7px;
+  border: 1px solid #d7e2ec;
+  border-radius: 7px;
+  background: #fff;
+  color: #5c748a;
+  cursor: pointer;
+  font-size: 0.69rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.variant:hover { border-color: #a8bfd3; background: #f5f9fc; color: #294b67; }
+.variant[aria-pressed='true'] { border-color: #a7bfd4; background: #e8f0f7; color: #264960; font-weight: 650; }
+.variant:focus-visible { outline: 2px solid #7996b1; outline-offset: 1px; }
+
+.chart {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  color: #7e91a5;
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.correctLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #4d6c60;
+  font-size: 0.69rem;
+}
+
+.correctLegend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #15803d;
+  border-radius: 3px;
+}
+
+.subchart {
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid #eef2f6;
+}
+
+.subchartHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-bottom: 1px;
+  color: #3b556d;
+  font-size: 0.72rem;
+}
+
+.subchartHead span { color: #899bae; font-size: 0.69rem; font-weight: 400; }
+
+.blankList {
+  display: grid;
+  gap: 7px;
+  max-height: 372px;
+  overflow: auto;
+  padding-right: 2px;
+  scrollbar-gutter: stable;
+}
+
+.blankList:focus-visible { outline: 2px solid #7996b1; outline-offset: 1px; border-radius: 8px; }
+
+.blank { padding-top: 7px; border-top: 1px dashed #e3ebf2; }
+.blank:first-child { padding-top: 0; border-top: 0; }
+
+.blankHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-bottom: 1px;
+  color: #334d64;
+  font-size: 0.73rem;
+}
+
+.blankHead span { color: #899bae; font-size: 0.69rem; }
+
+.pathsBlock { margin-top: 3px; padding-top: 5px; border-top: 1px solid #eef2f6; }
+
+.paths { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+
+.pathRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 7px;
+  border: 1px solid #e3ebf2;
+  border-radius: 8px;
+  background: #f9fbfd;
+  color: #405a73;
+  font-size: 0.72rem;
+}
+
+.steps { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.step { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; }
+.step + .step::before { content: '→'; color: #96a8b8; }
+.step small { display: inline-grid; place-items: center; min-width: 1.45em; padding: 0 3px; border-radius: 4px; background: #e8eff6; color: #496a86; font-size: 0.68rem; font-weight: 650; }
+.pathCount { flex: 0 0 auto; color: #7d90a3; white-space: nowrap; }
+.pathCount strong { color: #38546d; }
+
+.emptyNote {
+  padding: 14px 12px;
+  border: 1px dashed #d8e4ee;
+  border-radius: 9px;
+  color: #7a8ea2;
+  font-size: 0.74rem;
+  line-height: 1.6;
+}
+
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 12px 14px;
+  border: 1px dashed #d8e4ee;
+  border-radius: 12px;
+  color: #8698aa;
+  font-size: 0.74rem;
+}
+
+.empty strong { color: #334e66; font-size: 0.8rem; }
+
+@media (max-width: 640px) {
+  .variant { padding: 4px 8px; }
+  .blankList { max-height: 320px; }
+}

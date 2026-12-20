@@ -684,7 +684,7 @@ export default function GuidePage() {
                 <thead><tr><th>操作</th><th>结果</th></tr></thead>
                 <tbody>
                   <tr><th scope="row">补评未评学生</th><td>只补齐尚未取得有效 AI 评价的已提交作答，可点击名单中的个别学生补评，保留其他已有结果。仅反馈、不计分的任务同样适用。</td></tr>
-                  <tr><th scope="row">生成／更新班级分析</th><td>保留已有个人评分，只生成或更新班级总结；不评分任务的按钮显示为「生成／更新全班分析」。</td></tr>
+                  <tr><th scope="row">生成／更新班级分析</th><td>保留已有个人评分，只生成或更新班级总结。</td></tr>
                 </tbody>
               </table>
             </div>

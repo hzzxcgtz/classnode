@@ -7,6 +7,7 @@
   },
   "private": true,
   "scripts": {
+    "g": "node scripts/git.mjs",
     "dev": "next dev",
     "dev:server": "pnpm --filter classnode-server dev",
     "dev:all": "bash dev.sh fg",

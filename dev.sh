@@ -415,6 +415,13 @@ ${BOLD}日常${NC}
   ./dev.sh logs               跟踪全部开发日志，Ctrl-C 退出查看
   ./dev.sh logs web           只看前端日志（server 为后端）
 
+${BOLD}Git 版本管理${NC}
+  ./g                         查看改动并打开菜单（也可运行 ./dev.sh git）
+  ./g c "说明"                提交
+  ./g p                       推送当前分支到 origin 全部地址
+  ./g cp "说明"               提交并推送
+  ./g h                       查看更多 Git 命令
+
 ${BOLD}构建${NC}
   ./dev.sh build              构建前端和后端，准备本地运行目录
   ./dev.sh build web          只构建前端（server 为后端）
@@ -458,6 +465,7 @@ cd "$ROOT_DIR"
 command_name="${1:-help}"
 shift || true
 case "$command_name" in
+  git|g)          exec node scripts/git.mjs "$@" ;;
   # 日常
   start|dev:all)  cmd_start ;;
   fg|foreground)  cmd_foreground ;;

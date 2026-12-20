@@ -14,11 +14,12 @@ const files = [
   ...filesAt(path.join(root, 'scripts')),
   ...fs.readdirSync(root).filter(name => name.endsWith('.sh')).map(name => path.join(root, name)),
 ].filter(file => /\.(mjs|js|sh|py)$/.test(file)).sort();
+files.push(path.join(root, 'g'));
 let failed = 0;
 for (const file of files) {
   try {
     if (/\.(mjs|js)$/.test(file)) run(process.execPath, ['--check', file]);
-    else if (file.endsWith('.sh')) run('bash', ['-n', file]);
+    else if (file.endsWith('.sh') || path.basename(file) === 'g') run('bash', ['-n', file]);
     else run(process.env.CLASSNODE_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read(),filename=sys.argv[1])', file]);
   } catch (error) { failed++; console.error(`${path.relative(root, file)}: ${error.message}`); }
 }

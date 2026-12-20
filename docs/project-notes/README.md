@@ -4,6 +4,10 @@
 
 早期里程碑的交接、进度和验收记录集中在 [规格档案](../../specs/archive/)。功能规格与实现依据仍在 `specs/`。
 
+## 大版本规划
+
+- [ClassNode V3 总体架构与升级规范](../../specs/classnode-v3.md)（规划与验收依据）
+
 ## 提示词与示例数据
 
 - [扣子编程开发参考与阅读进度](COZE-DEVELOPMENT-REFERENCE.md)

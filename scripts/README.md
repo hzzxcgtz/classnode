@@ -1,5 +1,28 @@
 # 开发脚本与命令参考
 
+## Git 快捷操作
+
+在项目目录运行 `./g` 查看改动，按数字选择操作，直接回车退出。也可以用 `./dev.sh git` 或 `pnpm g`，例如 Windows 下用 `pnpm g cp "修复录音"`。
+
+```bash
+./g s                  # 查看分支和文件状态
+./g d                  # 查看已暂存和未暂存差异
+./g c "修复录音"       # 只提交到本地
+./g p                  # 推送当前分支
+./g cp "修复录音"      # 提交并推送
+./g u                  # 仅快进更新当前分支
+./g l                  # 最近 12 条提交
+./g w                  # 查看各开发目录和分支
+./g b                  # 查看本地分支及上游
+./g pick abc1234       # 在 V3 目录应用指定 V2 修复，保留来源提交号
+./g ci                 # 查看当前分支最近 5 次 GitHub 构建，需要登录 gh
+./g h                  # 全部命令
+```
+
+已有暂存内容时只提交暂存区。没有暂存内容时会列出改动，输入 y 才会全部提交。非交互运行需先暂存并提供说明，或明确使用 `./g cp --all "说明"`。该选项会包含未忽略的新文件、修改和删除，也会纳入部分暂存文件的剩余修改。
+
+推送使用 origin 的所有推送地址和远端同名分支。部分地址失败时，本地提交仍在，处理错误后直接用 `./g p` 重试。拉取和应用修复要求工作区干净，应用修复后请测试再推送。
+
 ## 直接用 Shell 命令
 
 日常操作只需根目录的 `dev.sh`，不必手动调用下面的 Node 或 pnpm 脚本。
@@ -86,7 +109,7 @@ Windows 发布 CI 将服务端测试按文件分为 4 个独立任务，每组�
 | `bash scripts/build-windows.sh [架构] --wait` | 派发远程构建并等待结果；可用 --run-id-file 保存任务号 |
 | `./release.sh source` | 打包 HEAD 的源码 zip、tar.gz，排除历史审计与验收档案 |
 
-发布目标：`all`、`mac`、`mac-arm64`、`mac-intel`、`windows`、`source`。dev.sh 也接受 `mac-arm`、`win` 等简写。发布默认要求工作区干净；`CLASSNODE_ALLOW_DIRTY_RELEASE=1` 仅放行调试。源码包始终来自 HEAD，当前版本必须已提交；Windows 远程构建使用 `CLASSNODE_RELEASE_BRANCH`（默认 main），不会上传本地未提交代码。
+发布目标：`all`、`mac`、`mac-arm64`、`mac-intel`、`windows`、`source`。dev.sh 也接受 `mac-arm`、`win` 等简写。发布默认要求工作区干净；`CLASSNODE_ALLOW_DIRTY_RELEASE=1` 仅放行调试。源码包始终来自 HEAD，当前版本必须已提交；Windows 远程构建使用 `CLASSNODE_RELEASE_BRANCH`（默认当前分支），只构建 GitHub 上已有的提交，请先推送。
 
 产物临时目录默认 `dist/releases/v版本/`，成功后归档到 `~/Downloads/ClassNode/installer/v版本/`。可设置 `CLASSNODE_RELEASE_DIR`、`CLASSNODE_INSTALLER_DIR`。远程 Windows 构建的产物需要从 Actions 下载。
 

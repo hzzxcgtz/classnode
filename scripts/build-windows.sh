@@ -4,7 +4,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPOSITORY="${CLASSNODE_GITHUB_REPOSITORY:-hzzxcgtz/classnode}"
-BRANCH="${CLASSNODE_RELEASE_BRANCH:-main}"
+
 ARCH=both
 WAIT=false
 RUN_ID_FILE=""
@@ -36,8 +36,10 @@ command -v gh >/dev/null || { echo "错误: 缺少 GitHub CLI (gh)" >&2; exit 1;
 gh auth status >/dev/null 2>&1 || { echo "错误: 请先执行 gh auth login" >&2; exit 1; }
 
 cd "$ROOT_DIR"
+BRANCH="${CLASSNODE_RELEASE_BRANCH:-$(git branch --show-current)}"
+[[ -n "$BRANCH" ]] || { echo "请切换到已推送的分支，或指定 CLASSNODE_RELEASE_BRANCH" >&2; exit 1; }
 dispatched_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-echo "[windows] 触发 ${REPOSITORY}/build.yml（${ARCH}）"
+echo "[windows] 触发 ${REPOSITORY}/build.yml（${BRANCH} · ${ARCH}）"
 gh workflow run build.yml --repo "$REPOSITORY" --ref "$BRANCH" --field "arch=$ARCH"
 
 if [[ "$WAIT" == false && -z "$RUN_ID_FILE" ]]; then

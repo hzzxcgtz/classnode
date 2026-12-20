@@ -23,7 +23,7 @@ usage() {
   CLASSNODE_INSTALLER_DIR     安装包归档根目录（默认：~/Downloads/ClassNode/installer）
   CLASSNODE_NODE_VERSION      桌面包内 Node.js 版本
   CLASSNODE_GITHUB_REPOSITORY GitHub 仓库
-  CLASSNODE_RELEASE_BRANCH    Windows Actions 构建分支（默认 main）
+  CLASSNODE_RELEASE_BRANCH    Windows Actions 构建分支（默认当前分支）
   CLASSNODE_ALLOW_DIRTY_RELEASE  设为 1 允许本地调试；源码包始终仅含 HEAD
 EOF
 }

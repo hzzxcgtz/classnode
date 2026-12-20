@@ -7,7 +7,7 @@
 | `www.aicls.xyz` | `dist/portal/workshop/` | `index.html`，编程研习工坊 |
 | `zd.aicls.xyz` | `dist/portal/classnode/` | `index.html`，支点课堂产品介绍 |
 
-维护源码仍在 `myportal/`，继续走现有版本同步流程。打包会排除试验版 `demo/`。网站仅包含静态页面和资源，与 ClassNode 应用服务的部署独立。
+门户源码独立存放在 `../classnode-portal/v2/`，可在 Codex 中直接打开 `classnode-portal` 管理。保留项目内 `myportal/` 时优先使用该目录，继续走现有版本同步流程。打包会排除试验版 `demo/`。网站仅包含静态页面和资源，与 ClassNode 应用服务的部署独立。
 
 ## 首次迁移顺序
 

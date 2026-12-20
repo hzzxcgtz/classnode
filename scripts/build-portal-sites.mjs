@@ -1,10 +1,11 @@
+import { portalRoot } from './lib/portal.mjs';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const source = path.join(root, 'myportal');
+const source = portalRoot;
 const output = path.join(root, 'dist/portal');
 const workshop = path.join(output, 'workshop');
 const product = path.join(output, 'classnode');

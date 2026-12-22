@@ -31,6 +31,7 @@ import { worksheetRoutes } from '../routes/worksheets.js';
 import { createStudentToken } from '../middleware/student-auth.js';
 import { resolveLocalPath, type proxyAnalysisRequest } from '../services/ai-proxy.js';
 import { encrypt } from '../services/crypto.js';
+import { createDatabaseClient } from '../services/database-client.js';
 // ★ 2026-10-07：下面那条「本地有结论的行不许被 AI 盖掉」要**自己证明前置条件**
 //（本地判分对那道题真的有结论）—— 否则用例是空的。
 import { grade, type QuestionNode } from '../services/worksheet-questions.js';
@@ -48,7 +49,9 @@ async function openTempDb() {
   execFileSync(process.execPath, [PRISMA_BIN, 'db', 'push', '--skip-generate', `--schema=${SCHEMA}`], {
     env: { ...process.env, DATABASE_URL: url }, stdio: 'pipe',
   });
-  return { prisma: new PrismaClient({ datasources: { db: { url } } }), dir };
+  // 与生产同一个客户端：SQLite 单写者，connection_limit=1（归类改为并发后，多条写事务同时落下
+  // 时不能让测试库出现 SQLITE_BUSY 的假失败；生产一直走 createDatabaseClient）。
+  return { prisma: createDatabaseClient(url), dir };
 }
 
 /**
@@ -773,15 +776,16 @@ test('归类队列有限并发：单个扣子账号最多同时 4 份，多出�
   assert.equal(queuedSnapshot.opinionCloud?.pending.length, 5);
   releaseAll();
   let finished = false;
+  let latestRows: Array<{ opinionClassification: unknown } | null> = [];
   for (let attempt = 0; attempt < 300; attempt++) {
-    const rows = await Promise.all(participants.map(participantId => prisma.worksheetAnswerReview.findFirst({
+    latestRows = await Promise.all(participants.map(participantId => prisma.worksheetAnswerReview.findFirst({
       where: { source: 'student', answer: { response: { participantId } } },
       orderBy: { createdAt: 'desc' }, select: { opinionClassification: true },
     })));
-    if (rows.every(row => (row?.opinionClassification as { status?: string } | null)?.status === 'succeeded')) { finished = true; break; }
+    if (latestRows.every(row => (row?.opinionClassification as { status?: string } | null)?.status === 'succeeded')) { finished = true; break; }
     await delay(10);
   }
-  assert.equal(finished, true, '名额释放后，排队的归类应依次完成');
+  assert.equal(finished, true, `名额释放后，排队的归类应依次完成：${JSON.stringify(latestRows.map(row => row?.opinionClassification ?? null))}`);
   assert.equal(calls, 5);
   const doneSnapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as {
     opinionCloud?: { active: string[]; queued: number };

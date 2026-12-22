@@ -58,9 +58,9 @@ export interface OpinionCloudSummary {
   failed: string[];
   unreadable: string[];
   submitted: number;
-  /** 当前正在归类（受“同一课堂同一题串行”限制，通常至多一人）。 */
+  /** 当前正在外发归类的任务（按扣子账号最多同时 4 个，单课堂队列上限 8 个）。 */
   active: string[];
-  /** 当前版本下排在后面的任务数量。 */
+  /** 当前版本下等待名额的任务数量（界面只提示「有人排队」，不显示这个数字）。 */
   queued: number;
 }
 

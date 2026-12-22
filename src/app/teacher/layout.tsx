@@ -234,6 +234,21 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
     if (pwdCloseTimerRef.current) window.clearTimeout(pwdCloseTimerRef.current);
   }, []);
 
+  // 2026-12-22：教师端（尤其希沃一体机）鼠标/触摸操作时隐藏点击焦点框；任意键盘按键恢复，
+  // 保证 Tab 聚焦仍可见。属性挂在 html 上，连 portal 到 body 的弹窗也能覆盖。
+  useEffect(() => {
+    const root = document.documentElement;
+    const onPointerDown = () => root.setAttribute('data-teacher-pointer', '');
+    const onKeyDown = () => root.removeAttribute('data-teacher-pointer');
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      root.removeAttribute('data-teacher-pointer');
+    };
+  }, []);
+
   const handleLogin = async () => {
     if (loginRef.current) return;
     loginRef.current = true;

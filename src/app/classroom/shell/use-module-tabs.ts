@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { MODULE_ID_BY_KEY, MODULE_KEY_BY_ID, moduleStateOf } from '@/lib/classroom-modules';
-import { visibleModules } from '@/lib/classroom-material';
+import { autoEntryModuleId, visibleModules } from '@/lib/classroom-material';
 import type { ClassroomModuleKey, ClassroomModuleSetting } from '@/lib/types';
 import type { ChatToast, ClassroomInfo, ModuleId, ModuleState, StudentSession } from '../classroom-types';
 
@@ -135,17 +135,25 @@ export function useModuleTabs({ classroom, selectedStudent, setToast, paused }: 
     // 只是把「等到齐」写明确，不是新增一次等待。
     if (!classroom?.modules || !selectedStudent) return;
     restoredRef.current = true;
+    const visible = visibleModules(classroom, selectedStudent);
     const saved = readStoredModule();
-    if (!saved) return;
     // ★ 2026-09-27：判据从「那个模块还开着吗」扩成「它**此刻真的看得见**吗」。
     // 🔴 存档是**上一次**留下的：上节课停在探究空间、而这节课老师没配网页 —— 旧判据
     //    （只看三态）会把学生**直接送进一个什么都没有的模块**，而 Tab 栏上还找不到它
     //    （`visibleModules` 已经把它藏了）⇒ 学生被困在一个没有出口的层里。
-    const entry = visibleModules(classroom, selectedStudent)
-      .find((item) => MODULE_ID_BY_KEY[item.moduleKey] === saved);
-    if (!entry || entry.state !== 'open') return;
-    setMountedIds((prev) => (prev.indexOf(saved) === -1 ? [...prev, saved] : prev));
-    setActiveModuleId(saved);
+    const entry = saved
+      ? visible.find((item) => MODULE_ID_BY_KEY[item.moduleKey] === saved)
+      : undefined;
+    if (saved && entry && entry.state === 'open') {
+      setMountedIds((prev) => (prev.indexOf(saved) === -1 ? [...prev, saved] : prev));
+      setActiveModuleId(saved);
+      return;
+    }
+    // ★ 2026-12-22（教师）：只有一个可见且已开放的模块，直接进入，不让学生在首页再选一次。
+    const auto = autoEntryModuleId(visible);
+    if (!auto) return;
+    setMountedIds((prev) => (prev.indexOf(auto) === -1 ? [...prev, auto] : prev));
+    setActiveModuleId(auto);
   }, [classroom, selectedStudent]);
 
   /**

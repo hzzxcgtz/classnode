@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./teacher-focus.css";
 import 'katex/dist/katex.min.css';
 import { OverscrollGuard } from "@/components/overscroll-guard";
 import { BrowserCompatShims } from "@/components/browser-compat-shims";

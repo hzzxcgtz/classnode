@@ -41,9 +41,9 @@ import { MatrixOverlay, type WorksheetWorkspaceEntry } from './matrix-overlay';
 import { WorksheetDrawer, type WorksheetDrawerEntry } from './worksheet-drawer';
 import { clearConfirmText, participantOverview } from './worksheet-drawer-state';
 import { resolveRewardScale, rewardAmountLabel } from '@/lib/worksheet-reward';
-import { flattenAnswerable, questionCanEarnReward } from '@/lib/worksheet-questions';
+import { flattenAnswerable, questionCanEarnReward, questionTypeLabel } from '@/lib/worksheet-questions';
 import { RewardIcon } from '@/components/worksheet-reward-icon';
-import { activeAnswer, moduleCountUnit, stateHasCells, tileBadgeText, tileShowsWorksheetClear, worksheetTileState, type TileBadge } from './worksheet-tile-state';
+import { activeAnswer, moduleCountUnit, pinnedAnswer, stateHasCells, tileBadgeText, tileShowsWorksheetClear, worksheetTileState, type TileBadge } from './worksheet-tile-state';
 import { useWorksheetBoard } from './use-worksheet-board';
 import { applyModuleState, DEFAULT_MODULE_STATE, isClassroomModuleKey, isClassroomModuleState, isModuleId, MODULE_KEY_BY_ID, MODULE_KEYS, MODULE_STATES, moduleStateOf, type ModuleId } from '@/lib/classroom-modules';
 import { cardInOnlineModule, onlineModuleDistribution, resolveFocus, unplacedNote, type FocusModule } from './board-module-counts';
@@ -807,7 +807,12 @@ function ClassroomBoardContent() {
    *
    * 首次进入默认固定学习单，此后恢复该课堂的选择。
    */
-  const { boardMode: preferredMode, setBoardMode, assignModule: preferredModule, setAssignModule } = useBoardPreferences(id);
+  // ★ 2026-12-22（教师）：固定显示学习单时选定的具体任务（pinnedTask）也随看板偏好持久化，刷新后保留。
+  const {
+    boardMode: preferredMode, setBoardMode,
+    assignModule: preferredModule, setAssignModule,
+    pinnedTask: pinnedQuestionId, setPinnedTask,
+  } = useBoardPreferences(id);
   /**
    * 学生 id → 他**此刻在哪个模块**（`null` = 首页）。数据源是 `student-module-focus`。
    *
@@ -1814,6 +1819,33 @@ function ClassroomBoardContent() {
   if (materialsInUse.agents.length) availableModules.push('companion');
   const boardMode = availableModules.length ? preferredMode : 'follow';
   const assignModule = availableModules.includes(preferredModule) ? preferredModule : availableModules[0] ?? preferredModule;
+  // ★ 2026-12-22（教师）：只开启了一个核心模块时，筛选栏里不再显示「模块 0 人 · 另有 N 人在首页或位置未定」。
+  const enabledModuleCount = availableModules.filter((moduleId) => moduleStateOf(classroom?.modules, MODULE_KEY_BY_ID[moduleId]) === 'open').length;
+  const showModuleBreakdown = enabledModuleCount > 1;
+
+  // ★ 2026-12-22（教师）：固定显示学习单时，列出这份（这些）学习单里的每一项可作答任务。
+  const worksheetIdsKey = materialsInUse.worksheets.map((sheet) => sheet.material.id).join('\u0000');
+  const boardTaskGroups = useMemo(() => {
+    const inUse = new Set(worksheetIdsKey ? worksheetIdsKey.split('\u0000') : []);
+    return openOverlayWorksheets
+      .filter((sheet) => inUse.has(sheet.id))
+      .map((sheet) => ({
+        sheetId: sheet.id,
+        title: sheet.title,
+        items: flattenAnswerable(sheet.nodes).map((item) => {
+          const prompt = stripMarkdownToPlainText(item.node.prompt).replace(/\s+/g, ' ').trim();
+          return {
+            ...item,
+            typeLabel: questionTypeLabel(item.node.type),
+            snippet: prompt.length > 16 ? `${prompt.slice(0, 16)}…` : prompt,
+          };
+        }),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [openOverlayWorksheets, worksheetIdsKey]);
+  const validPinnedQuestionId = boardTaskGroups.some((group) => group.items.some((item) => item.node.id === pinnedQuestionId))
+    ? pinnedQuestionId : '';
+  const activePinnedQuestionId = boardMode === 'assign' && assignModule === 'worksheet' ? validPinnedQuestionId : '';
 
   const webappStates = useWebappMonitor({
     classroomId: id,
@@ -2059,7 +2091,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
   const moduleCountUnitSuffix = moduleCountUnit(classroom.groupLoginMode === 'member' ? 'standard' : classroom.mode);
 
   // 固定模式只显示模块统计。保留筛选选项，切回跟随时恢复生效。
-  const effectiveModuleFilter: StudentModuleFilter = boardMode === 'follow'
+  const effectiveModuleFilter: StudentModuleFilter = showModuleBreakdown && boardMode === 'follow'
     && isModuleId(studentModuleFilter) && availableModules.includes(studentModuleFilter)
     ? studentModuleFilter : 'all';
 
@@ -2438,27 +2470,34 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
         // 主观题算不算」全在那一层里（规格 §9.1 那张图）；这里再加一遍就是第二份真源。
         // ⚠️ `answerRows` 与 `nodes` **算一次、两处用**（格子正文与奖励）—— 各取一份的
         // 表现是「同一格上写了两个不同的数」，而屏幕上不报错。
+        const pinned = participant && worksheet
+          ? pinnedAnswer(tileNodes, tileRows, activePinnedQuestionId, draft)
+          : null;
         return (
           <WorksheetTileContent
             rewardStyle={worksheet ? wb.settingsByWorksheet[worksheet.id]?.rewardStyle : undefined}
             recording={Boolean(recording)}
             state={state}
+            // ★ 2026-12-22（教师）：固定显示学习单且选定具体任务时，全班统一看这一题。
+            pinnedTask={pinned ? { index: pinned.index, label: pinned.label, typeLabel: pinned.answer.typeLabel } : null}
             // ★ 2026-09-28（教师）：下方那一块 ——「学生此刻正在做的那一题」的实时作答。
             // 🔴 那一题由 `activeAnswer` 挑，而它**复用格子正文同一个判据**
             //（`activeQuestionIndex`）⇒ 上面写「正在做 任务二 · 1」，下面预览的一定是
             // 那一题（各挑各的会让教师照着另一道题的答案去讲这一道，且两边都不报错）。
             // ⚠️ `cells` 取 `state.cells`（不是 `progress.cells`）：那是格子正文真正用的
             // 那一份，另取一份就是第二条合并路径，可能与正文分叉。
-            answer={participant && (stateHasCells(state) || recording) && worksheet
-              ? activeAnswer(
-                tileNodes,
-                tileRows,
-                stateHasCells(state) ? state.cells : [],
-                wb.progress[participant.id]?.lastQuestionId ?? null,
-                // ★ **同一份**实时预览（与上面 `liveQuestionId` 同源，见那里的注释）。
-                recording ? { questionId: recording.questionId, value: null } : draft,
-              )
-              : null}
+            answer={pinned
+              ? pinned.answer
+              : participant && (stateHasCells(state) || recording) && worksheet
+                ? activeAnswer(
+                  tileNodes,
+                  tileRows,
+                  stateHasCells(state) ? state.cells : [],
+                  wb.progress[participant.id]?.lastQuestionId ?? null,
+                  // ★ **同一份**实时预览（与上面 `liveQuestionId` 同源，见那里的注释）。
+                  recording ? { questionId: recording.questionId, value: null } : draft,
+                )
+                : null}
             compact={compact}
           />
         );
@@ -2772,19 +2811,21 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
             <ModuleCountChip label="离线" value={boardFilterCounts.offline} unit={moduleCountUnitSuffix}
               selected={studentBoardFilter === 'offline'}
               onSelect={() => { setStudentBoardFilter('offline'); setStudentModuleFilter('all'); }} />
-            {availableModules.length > 0 && <span aria-hidden="true" style={{ width: 1, alignSelf: 'stretch', minHeight: 22, background: '#e2e8f0', margin: '0 4px' }} />}
-            {availableModules.map((moduleId) => (
-              <ModuleCountChip key={moduleId} label={MODULE_ID_LABELS[moduleId]} value={moduleDistribution[moduleId]}
-                unit={moduleCountUnitSuffix}
-                selected={header.showsModuleFilter && studentModuleFilter === moduleId}
-                onSelect={header.showsModuleFilter ? () => {
-                  setStudentModuleFilter(moduleId);
-                  setStudentBoardFilter('all');
-                } : undefined} />
-            ))}
-            {unplaced && (
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>· {unplaced}</span>
-            )}
+            {showModuleBreakdown && <>
+              <span aria-hidden="true" style={{ width: 1, alignSelf: 'stretch', minHeight: 22, background: '#e2e8f0', margin: '0 4px' }} />
+              {availableModules.map((moduleId) => (
+                <ModuleCountChip key={moduleId} label={MODULE_ID_LABELS[moduleId]} value={moduleDistribution[moduleId]}
+                  unit={moduleCountUnitSuffix}
+                  selected={header.showsModuleFilter && studentModuleFilter === moduleId}
+                  onSelect={header.showsModuleFilter ? () => {
+                    setStudentModuleFilter(moduleId);
+                    setStudentBoardFilter('all');
+                  } : undefined} />
+              ))}
+              {unplaced && (
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>· {unplaced}</span>
+              )}
+            </>}
           </div>
 
           {/* 看板模式与筛选都位于学生卡片上方，空间不足时自动换行。 */}
@@ -2812,6 +2853,18 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
                     {availableModules.map(id => <option key={id} value={id}>{MODULE_ID_LABELS[id]}</option>)}
                   </select>
                 </label>
+              )}
+              {boardMode === 'assign' && assignModule === 'worksheet' && boardTaskGroups.length > 0 && (
+                <div role="group" aria-label="查看任务" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>查看任务</span>
+                  {boardTaskGroups.map(group => group.items.map(item => (
+                    <SegmentedButton key={`${group.sheetId}:${item.node.id}`}
+                      label={`${boardTaskGroups.length > 1 ? `${group.title} · ` : ''}任务${item.label}`}
+                      hint={`第 ${item.label} 项任务 · ${item.typeLabel}${item.snippet ? ` · ${item.snippet}` : ''}${validPinnedQuestionId === item.node.id ? '（再次点击取消锁定）' : ''}`}
+                      selected={validPinnedQuestionId === item.node.id}
+                      onSelect={() => setPinnedTask(validPinnedQuestionId === item.node.id ? '' : item.node.id)} />
+                  )))}
+                </div>
               )}
             </div>
           )}
@@ -3452,7 +3505,7 @@ const tileModuleBadge = (module: GroupTileModule, members: ClassroomCardStudent[
           {/* 对话内容 */}
           <div ref={fullscreenContentRef} tabIndex={0} role="region" aria-label="学生与智能学伴的投屏对话" style={{
             flex: 1, minHeight: 0, overflow: 'auto', overscrollBehavior: 'contain', padding: '40px 60px 100px',
-            maxWidth: 1100, width: '100%', margin: '0 auto',
+            maxWidth: 1100, width: '100%', margin: '0 auto', outline: 'none',
           }}>
             {projMsgs.length === 0 ? (
               <div role="status" style={{ textAlign: 'center', padding: 100, color: 'var(--text-muted)', fontSize: "1.375rem" }}>

@@ -2,11 +2,14 @@ import type { EChartsOption } from 'echarts';
 import type { Bar, ComboBar, CoOccurrence, MatrixCell, OptionBar, OrderPositionChoice, QuestionDistribution } from '../worksheet-question-stats';
 import { combinationSlices, selectionRate } from '../question-option-distribution-data';
 import { CHART, HEAT_COLORS, categoryColor, optionColor } from './theme';
+import { imageRichLabels } from './image-labels';
 import type { AnalysisMode } from './types';
 
 export interface NamedItem {
   id: string;
   label: string;
+  /** 图片条目：图表标签只画这张图，不显示「条目图片 N」这类占位文字。 */
+  imageUrl?: string;
 }
 
 export interface FlowNodeInput extends NamedItem {
@@ -561,6 +564,7 @@ export function chordOption({
   ariaLabel: string;
 }): EChartsOption {
   const labels = new Map(nodes.map((node) => [node.id, node.label]));
+  const labelImages = imageRichLabels(nodes, 22);
   const totals = new Map<string, number>();
   links.forEach((link) => {
     totals.set(link.source, (totals.get(link.source) ?? 0) + link.value);
@@ -593,7 +597,11 @@ export function chordOption({
         color: CHART.muted,
         fontSize: 11,
         fontFamily: CHART.fontFamily,
-        formatter: (raw: unknown) => labels.get(rawParams(raw).name ?? '') ?? rawParams(raw).name ?? '',
+        ...(labelImages.hasImages ? { rich: labelImages.rich } : {}),
+        formatter: (raw: unknown) => {
+          const name = rawParams(raw).name ?? '';
+          return labelImages.labelForId(name, labels.get(name) ?? name);
+        },
       },
       labelLayout: { hideOverlap: true },
       itemStyle: { borderRadius: 3 },
@@ -783,6 +791,7 @@ function sankeyOption({
   ariaLabel: string;
 }): EChartsOption {
   const labels = new Map(nodes.map((node) => [node.id, node.label]));
+  const labelImages = imageRichLabels(nodes, 24);
   const totals = new Map<string, number>();
   links.forEach((link) => {
     totals.set(link.source, (totals.get(link.source) ?? 0) + link.value);
@@ -822,7 +831,11 @@ function sankeyOption({
         fontFamily: CHART.fontFamily,
         width: 120,
         overflow: 'truncate',
-        formatter: (raw: unknown) => labels.get(rawParams(raw).name ?? '') ?? rawParams(raw).name ?? '',
+        ...(labelImages.hasImages ? { rich: labelImages.rich } : {}),
+        formatter: (raw: unknown) => {
+          const name = rawParams(raw).name ?? '';
+          return labelImages.labelForId(name, labels.get(name) ?? name);
+        },
       },
       labelLayout: { hideOverlap: true },
       lineStyle: { color: 'gradient', opacity: 0.25, curveness: 0.48 },
@@ -968,8 +981,8 @@ export function flowSankeyOption({
   });
   if (links.length === 0) return null;
   const nodes: FlowNodeInput[] = [
-    ...rows.map((row) => ({ id: `row:${row.id}`, label: row.label, depth: 0, color: rowColors.get(row.id) ?? CHART.neutral })),
-    ...cols.map((col, index) => ({ id: `col:${col.id}`, label: col.label, depth: 1, color: categoryColor(index + 3) })),
+    ...rows.map((row) => ({ id: `row:${row.id}`, label: row.label, imageUrl: row.imageUrl, depth: 0, color: rowColors.get(row.id) ?? CHART.neutral })),
+    ...cols.map((col, index) => ({ id: `col:${col.id}`, label: col.label, imageUrl: col.imageUrl, depth: 1, color: categoryColor(index + 3) })),
   ];
   return sankeyOption({ nodes, links, unit, ariaLabel });
 }
@@ -1000,8 +1013,8 @@ export function flowChordOption({
   if (links.length === 0) return null;
   return chordOption({
     nodes: [
-      ...rows.map((row, index) => ({ id: `row:${row.id}`, label: row.label, depth: 0, color: categoryColor(index) })),
-      ...cols.map((col, index) => ({ id: `col:${col.id}`, label: col.label, depth: 1, color: categoryColor(index + 3) })),
+      ...rows.map((row, index) => ({ id: `row:${row.id}`, label: row.label, imageUrl: row.imageUrl, depth: 0, color: categoryColor(index) })),
+      ...cols.map((col, index) => ({ id: `col:${col.id}`, label: col.label, imageUrl: col.imageUrl, depth: 1, color: categoryColor(index + 3) })),
     ],
     links,
     unit,
@@ -1026,6 +1039,8 @@ export function heatmapOption({
 }): EChartsOption {
   const cellMap = new Map(cells.map((cell) => [`${cell.rowId}:${cell.colId}`, cell]));
   const max = Math.max(1, ...cells.map((cell) => cell.count));
+  const xLabelImages = imageRichLabels(cols, 18);
+  const yLabelImages = imageRichLabels(rows, 20);
   const data = rows.flatMap((row, y) => cols.map((col, x) => {
     const cell = cellMap.get(`${row.id}:${col.id}`);
     const count = cell?.count ?? 0;
@@ -1066,7 +1081,10 @@ export function heatmapOption({
       type: 'category',
       position: 'top',
       data: cols.map((col) => col.label),
-      axisLabel: { color: CHART.muted, fontSize: 11, interval: 0, width: 88, overflow: 'break', lineHeight: 14 },
+      axisLabel: {
+        color: CHART.muted, fontSize: 11, interval: 0, width: 88, overflow: 'break', lineHeight: 14,
+        ...(xLabelImages.hasImages ? { rich: xLabelImages.rich, formatter: xLabelImages.axisFormatter } : {}),
+      },
       axisLine: { show: false },
       axisTick: { show: false },
     },
@@ -1074,7 +1092,10 @@ export function heatmapOption({
       type: 'category',
       inverse: true,
       data: rows.map((row) => row.label),
-      axisLabel: { color: CHART.muted, fontSize: 11, width: 112, overflow: 'break', lineHeight: 14 },
+      axisLabel: {
+        color: CHART.muted, fontSize: 11, width: 112, overflow: 'break', lineHeight: 14,
+        ...(yLabelImages.hasImages ? { rich: yLabelImages.rich, formatter: yLabelImages.axisFormatter } : {}),
+      },
       axisLine: { show: false },
       axisTick: { show: false },
     },
@@ -1152,6 +1173,7 @@ export function categorizeStackOption({
   ariaLabel: string;
 }): EChartsOption | null {
   const cellMap = new Map(cells.map((cell) => [`${cell.rowId}:${cell.colId}`, cell.count]));
+  const yLabelImages = imageRichLabels(items, 20);
   const rowTotals = items.map((item) => zones.reduce((sum, zone) => sum + (cellMap.get(`${item.id}:${zone.id}`) ?? 0), 0));
   if (items.length === 0 || zones.length === 0 || rowTotals.every((sum) => sum === 0)) return null;
   const remainders = items.map((_, index) => Math.max(0, total - (rowTotals[index] ?? 0)));
@@ -1208,7 +1230,10 @@ export function categorizeStackOption({
       type: 'category',
       inverse: true,
       data: items.map((item) => item.label),
-      axisLabel: { color: CHART.muted, fontSize: 11, width: 130, overflow: 'truncate' },
+      axisLabel: {
+        color: CHART.muted, fontSize: 11, width: 130, overflow: 'truncate',
+        ...(yLabelImages.hasImages ? { rich: yLabelImages.rich, formatter: yLabelImages.axisFormatter } : {}),
+      },
       axisLine: { show: false },
       axisTick: { show: false },
     },

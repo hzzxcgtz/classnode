@@ -38,7 +38,8 @@
 .expand:hover { color: #315f8e; border-color: #adc5dd; background: #eaf3fc; }
 .expand:focus-visible { outline: 2px solid #648fba; outline-offset: 2px; }
 .dialog button:focus-visible, .dialog input:focus-visible { outline: 2px solid #a8d1ff; outline-offset: 3px; }
-.textViewport:focus-visible { outline: 2px solid #85b9ef; outline-offset: -3px; }
+.textViewport:focus,
+.textViewport:focus-visible { outline: none; }
 @media (max-width: 600px) { .header { padding: 8px 12px; } .textViewport { padding: 14px 10px; } .review { padding: 20px; } .controls { gap: 8px; } .hint { width: 100%; text-align: center; } }
 
 .headerActions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }

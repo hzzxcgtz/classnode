@@ -140,12 +140,11 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts 
   </div>;
 }
 
-export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, showCounts, layoutSeed, selectedPhrase, onSelectPhrase, label, preserveOrder = false }: {
+export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, showCounts, selectedPhrase, onSelectPhrase, label, preserveOrder = false }: {
   phrases: CloudPhrase[];
   presentation: boolean;
   fontScale: number;
   showCounts: boolean;
-  layoutSeed: number;
   selectedPhrase?: string | null;
   onSelectPhrase?: (phrase: string | null) => void;
   label?: string;
@@ -168,7 +167,7 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
     const phrase = phrases[words.findIndex(item => item.text === word)]?.phrase ?? null;
     (onSelectPhrase ?? setHighlight)(phrase);
   }, [onSelectPhrase, phrases, words]);
-  const layoutKey = JSON.stringify([size, fontScale, layoutSeed, wordSnapshot]);
+  const layoutKey = JSON.stringify([size, fontScale, wordSnapshot]);
 
   useEffect(() => {
     const element = host.current;

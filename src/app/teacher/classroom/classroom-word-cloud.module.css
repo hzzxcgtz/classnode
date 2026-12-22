@@ -8,6 +8,13 @@
   transform-origin: center;
 }
 
+/* 2026-12-22 教师：希沃一体机上点选分类时会叠一圈又粗又难看的焦点框。
+   去掉词条自身的 outline；选中态与键盘聚焦仍由下面 :focus-visible / aria-pressed 的发光放大提示。 */
+.word:focus,
+.word:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .appear {
     animation: word-appear .4s cubic-bezier(.34, 1.56, .64, 1) var(--word-delay) backwards;

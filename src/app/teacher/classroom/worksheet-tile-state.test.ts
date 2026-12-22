@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import {
   activeAnswer,
+  pinnedAnswer,
   moduleCountUnit,
   tileBadgeText,
   tileShowsWorksheetClear,
@@ -446,4 +447,22 @@ test('🔴 实时的题号不在学习单里 ⇒ 退回原判据（不挑一道�
   // ⚠️ 原来断言的是 `fromDraft === false`；字段删了之后，这里改成断言**值本身**
   //（更好：原来那个标志只说明「没走预览那条路」，而这一条直接证明「画出来的不是 x」）。
   assert.equal(answer?.value, '库里');
+});
+
+
+test('★ 固定查看某道任务：按题 id 取作答与拍平下标，实时草稿优先，找不到题返回 null', () => {
+  const nodes = [question('q1', 'single-choice'), question('q2', 'short-answer')];
+  const rows = [{ questionId: 'q2', value: '库里那份' }];
+  const pinned = pinnedAnswer(nodes, rows, 'q2');
+  assert.equal(pinned?.index, 1);
+  assert.equal(pinned?.label, '2');
+  assert.equal(pinned?.answer.node.id, 'q2');
+  assert.equal(pinned?.answer.value, '库里那份');
+  assert.equal(pinned?.answer.heading, '2');
+  assert.ok(pinned?.answer.typeLabel, '带题型名');
+  assert.equal(pinnedAnswer(nodes, rows, 'q2', { questionId: 'q2', value: '正在写' })?.answer.value, '正在写');
+  assert.equal(pinnedAnswer(nodes, rows, 'q2', { questionId: 'q1', value: '别的题' })?.answer.value, '库里那份');
+  assert.equal(pinnedAnswer(nodes, rows, 'gone'), null);
+  assert.equal(pinnedAnswer(nodes, rows, ''), null);
+  assert.equal(pinnedAnswer(nodes, rows, null), null);
 });

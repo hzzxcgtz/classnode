@@ -44,7 +44,11 @@ export function WorksheetReleasePanel({ worksheets, open, busy, onChange, onView
       {available.length > 1
         ? <select className="input" aria-label="选择要控制开放的学习单" value={sheet.id} onChange={event => setSheetId(event.target.value)}>{available.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select>
         : <p className="worksheet-release-title" title={sheet.title}>{sheet.title}</p>}
-      <ol className="worksheet-release-list">{units.map((unit, index) => {
+      {/* 2026-12-22 教师：鼠标点任务标题时不叠加焦点框，也不把标题拖成文字选区；
+          键盘 Tab 进来的焦点仍由全局 `:focus` 规则显示。 */}
+      <ol className="worksheet-release-list" onMouseDown={event => {
+        if ((event.target as HTMLElement).closest('button')) event.preventDefault();
+      }}>{units.map((unit, index) => {
         const isOpen = openIds.includes(unit.id);
         const viewing = unit.items.some(item => item.node.id === selectedQuestionId);
         const preview = stripMarkdownToPlainText(unit.items[0].node.prompt).replace(/\s+/g, ' ').trim();

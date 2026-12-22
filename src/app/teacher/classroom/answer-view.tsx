@@ -32,7 +32,6 @@ import { InkPreview } from './ink-preview';
 
 const OK = '#15803d';
 const BAD = '#934e4e';
-const WARN = '#b45309';
 const MUTED = '#64748b';
 const FAINT = '#94a3b8';
 const ANSWER = 'var(--primary-dark)';
@@ -295,21 +294,7 @@ function renderView(node: WorksheetQuestionNode, view: AnswerView, transcription
                 )}
             </div>
           ))}
-          {/* 没归到任何框里的条目。⚠️ 一条都没归的情况在上面就落成「未作答」了
-              （`answerView` 的 `isDraftEmpty`），所以走到这里说明至少归了一条 ——
-              这一行说的是「剩下这些他留在了外面」，而不是「他什么都没做」。 */}
-          {view.loose.length > 0 && (
-            <div style={{ fontSize: '0.75rem', color: WARN }}>
-              <div style={{ marginBottom: 4 }}>未归类</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                {view.loose.map((item, index) => (
-                  <span key={index} style={{ ...chip('#e2e8f0'), flex: '0 1 auto', display: 'inline-flex', alignItems: 'center', padding: item.imageUrl ? 3 : '4px 7px' }}>
-                    <CategorizeItemContent item={item} />
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+          {/* 2026-12-22 教师：「未归类」不显示（作答详情抽屉同样去掉）。 */}
         </div>
       );
 

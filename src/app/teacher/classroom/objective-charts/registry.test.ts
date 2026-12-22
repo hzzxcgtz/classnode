@@ -20,6 +20,17 @@ test('七类客观题每个都有至少两种可用图表，用户点名的备�
   assert.ok(variantsFor('multi', 'collect').some((variant) => variant.id === 'chord'), '多选共选和弦图');
 });
 
+test('归类题默认展示「选择人数」，其余流向图仍可选', () => {
+  for (const mode of modes) {
+    assert.equal(defaultChart('categorize', mode), 'chosen');
+    assert.equal(variantsFor('categorize', mode)[0].id, 'chosen');
+    assert.ok(variantsFor('categorize', mode).some((variant) => variant.id === 'sankey'));
+  }
+  assert.equal(resolveChart('categorize', 'collect', 'chosen'), 'chosen');
+  assert.equal(resolveChart('categorize', 'collect', 'stack'), 'stack');
+  assert.notEqual(chartKey('categorize'), 'classnode:objective-chart:categorize', '旧偏好键不再沿用，首次打开回到新默认');
+});
+
 test('仅收集的排序题没有「位置命中率」，并默认退到位置流向', () => {
   assert.ok(variantsFor('order', 'graded').some((variant) => variant.id === 'hits'));
   assert.equal(variantsFor('order', 'collect').some((variant) => variant.id === 'hits'), false);

@@ -43,7 +43,9 @@ const MATCH_GRADED: ChartVariant[] = [
   { id: 'wrong', label: '高频错配', hint: '出现人数最多的错误连线' },
 ];
 
+// 2026-12-22 教师：归类题最需要一张一眼能看懂的图 —— 每个条目被多少人选、占多少。
 const CATEGORIZE: ChartVariant[] = [
+  { id: 'chosen', label: '选择人数', hint: '每个条目被多少学生选进框里及其比例' },
   { id: 'sankey', label: '归类流向', hint: '每条目流向哪个框' },
   { id: 'matrix', label: '归类矩阵', hint: '每条目放进各框的人数' },
   { id: 'chord', label: '归类和弦', hint: '把条目和框放在一圈看对应关系' },
@@ -65,11 +67,14 @@ export function variantsFor(family: ChartFamily, mode: AnalysisMode): ChartVaria
 export function defaultChart(family: ChartFamily, mode: AnalysisMode): ChartId {
   if (family === 'order') return mode === 'graded' ? 'hits' : 'sankey';
   if (family === 'truefalse') return 'stack';
-  if (family === 'match' || family === 'categorize') return 'sankey';
+  if (family === 'categorize') return 'chosen';
+  if (family === 'match') return 'sankey';
   return 'bar';
 }
 
 export function chartKey(family: ChartFamily): string {
+  // 2026-12-22 归类题新增默认图「选择人数」：换一次键，让之前点过其它图的浏览器也回到新默认。
+  if (family === 'categorize') return 'classnode:objective-chart:categorize:v2';
   return `classnode:objective-chart:${family}`;
 }
 

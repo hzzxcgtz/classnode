@@ -254,12 +254,7 @@ function renderCompact(view: AnswerView, node: WorksheetQuestionNode): React.Rea
     case 'categorize':
       return (
         <>
-          {view.loose.length > 0 && (
-            <Line color={FAINT}>
-              {/* ★ 2026-09-30：`loose` 是教师条目原文里没归进任何框的那些 ⇒ 认公式。 */}
-              未归类：<CategorizeTileItems items={view.loose} />
-            </Line>
-          )}
+          {/* 2026-12-22 教师：学生卡片只显示已拖进框的条目，「未归类」不显示。 */}
           {view.zones.filter((zone) => zone.items.length > 0).map((zone) => (
             <Line key={zone.id}>
               {/* ★ 2026-09-30：框名是教师原文 ⇒ 认公式。 */}

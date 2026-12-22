@@ -18,7 +18,8 @@
 }
 
 .launch:hover { border-color: #92afce; background: #e2eef9; }
-.launch:focus { outline: 2px solid #527aa3; outline-offset: 2px; }
+.launch:focus { outline: none; }
+.launch:focus-visible { outline: 2px solid #527aa3; outline-offset: 2px; }
 
 .dialog {
   --viewer-viewport-height: 100vh;
@@ -123,7 +124,8 @@
 .modes button:hover:not([aria-pressed="true"]) { background: #f5f8fb; }
 .close { flex: 0 0 auto; min-width: 42px; padding: 0; }
 .close:hover, .navigation button:hover:not(:disabled) { background: #eaf2fa; }
-.dialog button:focus, .pageMarker:focus { outline: 2px solid #527aa3; outline-offset: 2px; }
+.dialog button:focus, .pageMarker:focus { outline: none; }
+.dialog button:focus-visible, .pageMarker:focus-visible { outline: 2px solid #527aa3; outline-offset: 2px; }
 
 .notice { margin: 0; padding: 8px 22px; background: #fff8eb; color: #785620; font-size: .8rem; }
 .continuous { min-width: 0; }

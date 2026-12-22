@@ -132,7 +132,6 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const [projecting, setProjecting] = useState(false);
   const [fontScale, setFontScale] = useState(100);
   const [showCounts, setShowCounts] = useState(true);
-  const [layoutSeed, setLayoutSeed] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const launchButton = useRef<HTMLButtonElement>(null);
   const view = selected && views.includes(selected) ? selected : views[0];
@@ -221,8 +220,6 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
                 </div>
                 <button type="button" className="btn btn-secondary" aria-pressed={showCounts}
                   onClick={() => setShowCounts(value => !value)}>显示份数</button>
-                <button type="button" className="btn btn-secondary"
-                  onClick={() => setLayoutSeed(value => value + 1)}>重新排布</button>
               </>}
               {!presentation && usingPrepared && <button className="btn btn-primary" type="button" disabled={generatingPrepared}
                 onClick={() => void generatePrepared()}>
@@ -243,7 +240,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
                 <span>{item.phrase}</span><strong>{item.studentIds.length} {unit}</strong>
               </button>}</li>)}
             </ol> : <OpinionCloud phrases={sharedPhrases} presentation={presentation} fontScale={fontScale}
-              showCounts={showCounts} layoutSeed={layoutSeed}
+              showCounts={showCounts}
               selectedPhrase={selectedPhrase}
               preserveOrder={categoryDisplay}
               label={categoryDisplay ? '按老师设置的顺序展示观点分类' : undefined}
@@ -263,19 +260,23 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
               已归类 {categoryClassified} / {categorySubmitted} {unit}
               {categoryFailed.length > 0 ? ` · 归类失败 ${categoryFailed.length} ${unit}` : ''}
               {categoryUnreadable.length > 0 ? ` · 无法辨认 ${categoryUnreadable.length} ${unit}` : ''}
-              {!presentation && !usingPrepared && <span className={styles.cloudHintInline}> · 点击一个分类，查看相关作答。</span>}
             </p>}
             {categoryDisplay && opinionCloud && (categoryActive.length > 0 || categoryQueued > 0 || categoryPending.length > 0)
               && <p className={styles.cloudNote} aria-live="polite">
                 {categoryActive.length > 0
-                  ? presentation ? '正在归类一份作答。' : `正在归类：${categoryActive.map(opinionCloudName).join('、')}的作答。`
-                  : categoryQueued === 0 && categoryPending.length > 0 ? `还有 ${categoryPending.length} ${unit}等待归类。` : ''}
-                {categoryQueued > 0 ? `后面还有 ${categoryQueued} ${unit}排队。` : ''}
+                  ? presentation ? '正在归类作答。'
+                    : `正在归类：${categoryActive.slice(0, 3).map(opinionCloudName).join('、')}${categoryActive.length > 3 ? ' 等' : ''}的作答。`
+                  : categoryQueued === 0 && categoryPending.length > 0
+                    ? `${unit === '组' ? '还有小组' : '还有人'}在等待归类。` : ''}
+                {categoryQueued > 0 ? `${unit === '组' ? '还有小组' : '还有人'}在排队。` : ''}
               </p>}
-            {categoryDisplay && (categoryFailed.length > 0 || categoryUnreadable.length > 0) && <p className={styles.cloudNote}>
-              {!presentation && <button type="button" className="btn btn-secondary" disabled={retryingClassifications}
-                onClick={() => void retryOpinionCloud()}>{retryingClassifications ? '正在重新归类…' : '重新归类'}</button>}
-            </p>}
+            {categoryDisplay && opinionCloud && !presentation
+              && ((categoryFailed.length > 0 || categoryUnreadable.length > 0) || (!usingPrepared && categorySubmitted > 0))
+              && <div className={styles.cloudActionsRow}>
+                {(categoryFailed.length > 0 || categoryUnreadable.length > 0) && <button type="button" className="btn btn-secondary" disabled={retryingClassifications}
+                  onClick={() => void retryOpinionCloud()}>{retryingClassifications ? '正在重新归类…' : '重新归类'}</button>}
+                {!usingPrepared && categorySubmitted > 0 && <span className={styles.cloudHintInline}>点击一个分类，查看相关作答。</span>}
+              </div>}
             {!presentation && !usingPrepared && !categoryDisplay && <p className={styles.cloudNote}>点击一个观点，查看相关作答。</p>}
             {!presentation && phraseEvidence && <details open key={phraseEvidence.phrase} className={styles.cloudEvidence}>
               <summary className={styles.cloudEvidenceHeading}>

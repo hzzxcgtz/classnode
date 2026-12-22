@@ -68,6 +68,8 @@
 .columns h4 { margin: 0 0 10px; }
 .columns > section > button[aria-label="放大学生作答照片"] img { max-height: min(360px, 43dvh) !important; }
 .review > div > div > strong { display: inline-flex; align-items: center; gap: 8px; }
+.review:focus,
+.review:focus-visible { outline: none; }
 .review { max-height: 29dvh; overflow-y: auto; overscroll-behavior: contain; margin-top: 12px; padding-right: 6px; line-height: 1.75; overflow-wrap: anywhere; }
 .review p { margin: 4px 0 14px; white-space: pre-wrap; }
 @media (max-width: 780px) {

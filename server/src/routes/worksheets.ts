@@ -3560,7 +3560,16 @@ type OpinionCloudJob = {
   worksheetId: string;
   questionId: string;
 };
-const opinionCloudQueues = new Map<string, { current?: OpinionCloudJob; waiting: OpinionCloudJob[] }>();
+/** `started` 含正在准备和正在外发的任务；`active` 是已经拿到并发名额、真正在调用 AI 的任务。 */
+const opinionCloudQueues = new Map<string, { started: OpinionCloudJob[]; active: OpinionCloudJob[]; waiting: OpinionCloudJob[] }>();
+/**
+ * 每个扣子账号同时进行的逐生归类上限。
+ * 扣子（TRAE 轻量版）个人免费版模型限流 300 RPM（= 5 次/秒）、发起对话 20 QPS、上传文件 10 QPS；
+ * 4 路即使每次 1 秒返回也只有 240 RPM，归类带图片上传和模型推理通常更慢，实际远低于上限。
+ */
+const OPINION_CLOUD_PER_TOKEN_CONCURRENCY = 4;
+/** 单个课堂+题目队列内同时在跑的归类上限，与全局 runFileRequest 并发 8 对齐。 */
+const OPINION_CLOUD_QUEUE_CONCURRENCY = 8;
 let nextReviewAgent = 0;
 async function evaluateIndividualReview(req: Request, reviewId: string) {
   const prisma: PrismaClient = req.app.get('prisma');
@@ -3819,46 +3828,59 @@ function opinionCloudScopeKey(classroomId: string, worksheetId: string, question
   return `${classroomId}\u0000${worksheetId}\u0000${questionId}`;
 }
 
-/** 同一课堂同一题的归类按提交顺序串行；跨题 / 跨课堂各自前进，不会互相堵住。 */
+/**
+ * 同一课堂同一题的归类进入同一个有限并发队列；跨题 / 跨课堂各自前进，不会互相堵住。
+ * 队列内最多同时跑 8 份，实际外发时再按每个扣子账号 4 份的上限和账号负载均衡分配。
+ */
 function scheduleOpinionCloudJob(req: Request, job: OpinionCloudJob) {
   const scope = opinionCloudScopeKey(job.classroomId, job.worksheetId, job.questionId);
   let state = opinionCloudQueues.get(scope);
   if (!state) {
-    state = { waiting: [] };
+    state = { started: [], active: [], waiting: [] };
     opinionCloudQueues.set(scope, state);
   }
   const key = opinionCloudJobKey(job.reviewId, job.version);
-  if ((state.current && opinionCloudJobKey(state.current.reviewId, state.current.version) === key)
+  if (state.started.some(item => opinionCloudJobKey(item.reviewId, item.version) === key)
     || state.waiting.some(item => opinionCloudJobKey(item.reviewId, item.version) === key)
     || activeOpinionClassifications.has(key)) return false;
   state.waiting.push(job);
-  if (!state.current) void drainOpinionCloudQueue(req, scope);
+  pumpOpinionCloudQueue(req, scope);
   return true;
 }
 
-async function drainOpinionCloudQueue(req: Request, scope: string) {
+function pumpOpinionCloudQueue(req: Request, scope: string) {
   const state = opinionCloudQueues.get(scope);
-  if (!state || state.current) return;
-  while (state.waiting.length) {
+  if (!state) return;
+  while (state.started.length < OPINION_CLOUD_QUEUE_CONCURRENCY && state.waiting.length) {
     const job = state.waiting.shift()!;
-    state.current = job;
-    try {
-      await evaluateOpinionClassification(req, job.reviewId, job.version);
-    } catch (error) {
+    state.started.push(job);
+    const onRunning = (running: boolean) => {
+      const index = state.active.indexOf(job);
+      if (running && index < 0) state.active.push(job);
+      if (!running && index >= 0) state.active.splice(index, 1);
+    };
+    void evaluateOpinionClassification(req, job.reviewId, job.version, onRunning).catch((error) => {
       console.error('[worksheets] 观点云队列任务异常:', error);
-    } finally {
-      state.current = undefined;
-    }
+    }).finally(() => {
+      const activeIndex = state.active.indexOf(job);
+      if (activeIndex >= 0) state.active.splice(activeIndex, 1);
+      const startedIndex = state.started.indexOf(job);
+      if (startedIndex >= 0) state.started.splice(startedIndex, 1);
+      if (state.waiting.length) pumpOpinionCloudQueue(req, scope);
+      if (!state.started.length && !state.waiting.length && opinionCloudQueues.get(scope) === state) {
+        opinionCloudQueues.delete(scope);
+      }
+    });
   }
-  if (opinionCloudQueues.get(scope) === state) opinionCloudQueues.delete(scope);
 }
 
 function opinionCloudQueueSnapshot(scope: string, version: string) {
   const state = opinionCloudQueues.get(scope);
-  return {
-    active: state?.current?.version === version ? [state.current.studentId] : [],
-    queued: state?.waiting.filter(job => job.version === version).length ?? 0,
-  };
+  if (!state) return { active: [], queued: 0 };
+  const active = state.active.filter(job => job.version === version).map(job => job.studentId);
+  const queued = state.waiting.filter(job => job.version === version).length
+    + state.started.filter(job => job.version === version && !state.active.includes(job)).length;
+  return { active, queued };
 }
 
 function opinionCloudEvents(req: Request, classroomId: string, worksheetId: string) {
@@ -3885,7 +3907,9 @@ async function writeOpinionClassificationState(
  * 按老师分类的逐生异步归类。与 AI 评分互不依赖；归类结果写回提交快照
  * 的 opinionClassification 字段，迟到结果会按版本和最新提交被丢弃。
  */
-async function evaluateOpinionClassification(req: Request, reviewId: string, expectedVersion: string) {
+async function evaluateOpinionClassification(
+  req: Request, reviewId: string, expectedVersion: string, onRunning?: (running: boolean) => void,
+) {
   const prisma: PrismaClient = req.app.get('prisma');
   const key = opinionCloudJobKey(reviewId, expectedVersion);
   if (activeOpinionClassifications.has(key)) return;
@@ -3950,12 +3974,26 @@ async function evaluateOpinionClassification(req: Request, reviewId: string, exp
     }
 
     const settings = normalizeSettings((sheet.settings ?? {}) as Record<string, unknown>) as Record<string, unknown>;
-    const agentId = typeof settings.analysisAgentId === 'string' ? settings.analysisAgentId : '';
-    if (!agentId) throw new Error('请老师先在学习单设置中选择分析智能体');
-    const agent = await prisma.agent.findUnique({
-      where: { id: agentId }, include: { credential: { select: { token: true } } },
+    const agentIds = worksheetReviewAgentIds(settings);
+    if (!agentIds.length) throw new Error('请老师先在学习单设置中选择分析智能体');
+    const agents = await prisma.agent.findMany({
+      where: { id: { in: agentIds }, enabled: true, purpose: 'analysis', OR: [{ id: agentIds[0] }, { platform: 'coze' }] },
+      include: { credential: { select: { token: true } } },
     });
-    if (!agent || !agent.enabled || agent.purpose !== 'analysis') throw new Error('分析智能体不存在或已停用，请联系老师');
+    const primary = agents.find(candidate => candidate.id === agentIds[0]);
+    if (!primary) throw new Error('分析智能体不存在或已停用，请联系老师');
+    const eligibleIds = primary.platform !== 'coze' ? [primary.id] : agentIds;
+    const byToken = new Map<string, Array<{ id: string; config: ReturnType<typeof toAgentConfig> }>>();
+    for (const id of eligibleIds) {
+      const candidate = agents.find(agent => agent.id === id);
+      if (!candidate) continue;
+      const config = toAgentConfig(candidate, candidate.credential);
+      const sameToken = byToken.get(config.apiKey) ?? [];
+      sameToken.push({ id: candidate.id, config });
+      byToken.set(config.apiKey, sameToken);
+    }
+    const tokens = [...byToken.keys()];
+    if (!tokens.length) throw new Error('分析智能体不存在或已停用，请联系老师');
     const label = participantLabel(participants[0]);
     const labels = new Map([[participantId, label]]);
     const knobs = await loadAnalysisKnobs(prisma);
@@ -3974,7 +4012,23 @@ async function evaluateOpinionClassification(req: Request, reviewId: string, exp
       opinionCloudClassificationInstruction(categoryRefs, label),
     ].filter(Boolean).join('\n\n');
     const proxy = (req.app.get('analysisProxy') as typeof proxyAnalysisRequest | undefined) ?? proxyAnalysisRequest;
-    const result = await proxy(toAgentConfig(agent, agent.credential), prompt, media.images, undefined, media.audio);
+    const agentLoad = new Map<string, number>();
+    let usedAgentId = '';
+    // 与个人评价 / 班级分析批次共用全局并发上限；按扣子账号负载均衡，每个账号最多同时 4 份。
+    const result = await runFileRequest(() => runCozeFileRequest(tokens, async (token) => {
+      const available = byToken.get(token)!;
+      const selected = available.reduce((best, item) =>
+        (agentLoad.get(item.id) ?? 0) < (agentLoad.get(best.id) ?? 0) ? item : best);
+      agentLoad.set(selected.id, (agentLoad.get(selected.id) ?? 0) + 1);
+      usedAgentId = selected.id;
+      onRunning?.(true);
+      try {
+        return await proxy(selected.config, prompt, media.images, undefined, media.audio);
+      } finally {
+        onRunning?.(false);
+        agentLoad.set(selected.id, (agentLoad.get(selected.id) ?? 0) - 1);
+      }
+    }, OPINION_CLOUD_PER_TOKEN_CONCURRENCY));
     if (!result.success) throw new Error(result.error ?? '归类失败，请重试');
     const classification = parseOpinionCloudClassification(result.content ?? '', categoryRefs, label);
     const categoryId = classification.categoryId === null
@@ -4001,7 +4055,7 @@ async function evaluateOpinionClassification(req: Request, reviewId: string, exp
         where: { id: reviewId },
         data: { opinionClassification: {
           status: 'succeeded', categoryVersion: expectedVersion, categoryId,
-          analyzedAt: new Date().toISOString(), durationMs: Math.max(0, Date.now() - startedAt), agentId: agent.id,
+          analyzedAt: new Date().toISOString(), durationMs: Math.max(0, Date.now() - startedAt), agentId: usedAgentId,
         } as unknown as Prisma.InputJsonValue },
       });
     });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { WorksheetQuestionNode } from '@/lib/types';
+import { worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { PromptText } from '@/lib/worksheet-prompt-text';
 import type { QuestionStats, Bar } from '../worksheet-question-stats';
 import { combinationSlices, selectionRate } from '../question-option-distribution-data';
@@ -27,6 +28,7 @@ import {
   orderSankeyOption,
   type NamedItem,
 } from './options';
+import { chosenHeatColor, chosenItems } from './chosen';
 import { chartKey, resolveChart, variantsFor } from './registry';
 import { familyOf, type AnalysisMode, type ChartId } from './types';
 import styles from './objective-analysis.module.css';
@@ -39,6 +41,7 @@ function entryItems(entries: Array<{ id: string; text?: string; imageUrl?: strin
   return entries.map((entry, index) => ({
     id: entry.id,
     label: entry.text?.trim() || (entry.imageUrl ? `${fallback}图片 ${index + 1}` : `${fallback} ${index + 1}`),
+    ...(entry.imageUrl ? { imageUrl: worksheetAssetUrl(entry.imageUrl) } : {}),
   }));
 }
 
@@ -332,6 +335,29 @@ export function ObjectiveAnalysis({
       ? <span className={styles.correctLegend}><i aria-hidden="true" />{correctLabel}</span>
       : null;
     headingNote = `已交 ${total} ${unit}`;
+
+    if (choice === 'chosen' && distribution.kind === 'categorize') {
+      const chosen = chosenItems(distribution.items, distribution.cells, total);
+      const chosenAria = chosen.map((item) => `${item.label} ${item.count}${unit} ${item.percent}%`).join('，');
+      content = <div className={styles.chosenGrid} role="list" aria-label={`各条目选择人数与比例：${chosenAria}`}>
+        {chosen.map((item) => <div key={item.id} className={styles.chosenCard} role="listitem"
+          aria-label={`${item.label} ${item.count} ${unit} ${item.percent}%`}>
+          <div className={styles.chosenVisual} aria-hidden="true">
+            {item.imageUrl
+              ? <img className={styles.chosenThumb} src={worksheetAssetUrl(item.imageUrl)} alt="" />
+              : item.text
+                ? <span className={styles.chosenText}><PromptText text={item.text} placeholder="" /></span>
+                : <span className={styles.chosenText}>—</span>}
+          </div>
+          <div className={styles.chosenMeter} aria-hidden="true">
+            {item.percent > 0 && <span className={styles.chosenMeterFill}
+              style={{ width: `${item.percent}%`, background: chosenHeatColor(item.percent) }} />}
+          </div>
+          <div className={styles.chosenValue} aria-hidden="true"><strong>{item.count}</strong> {unit} · {item.percent}%</div>
+        </div>)}
+      </div>;
+      note = `人数为把该条目选进任意框的学生数，比例按已交 ${total} ${unit}计算；颜色越深表示选的人越多。`;
+    }
 
     if (choice === 'sankey') {
       const option = flowSankeyOption({ rows, cols, cells, unit, ariaLabel: linksAria });

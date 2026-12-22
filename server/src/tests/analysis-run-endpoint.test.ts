@@ -704,7 +704,14 @@ test('个人 AI 评价改用自动转写文字：不把原音附件再发给智�
   assert.equal(analyzeCalls, 1);
 });
 
-test('归类队列按提交顺序串行：看板能说出正在归类谁，以及后面有几人排队', async (t) => {
+const FOUR_FIVE_STUDENTS = TWO_STUDENTS.concat([
+  { name: '王五', studentNo: '3' },
+  { name: '赵六', studentNo: '4' },
+  { name: '钱七', studentNo: '5' },
+]);
+const CLASSIFY_LABEL = /张伟#7|李四#12|王五#3|赵六#4|钱七#5/;
+
+test('归类队列有限并发：单个扣子账号最多同时 4 份，多出的排队且看板不报排队人数', async (t) => {
   const { prisma, dir } = await openTempDb();
   const oldDataDir = process.env.CLASSNODE_DATA_DIR;
   process.env.CLASSNODE_DATA_DIR = dir;
@@ -724,19 +731,17 @@ test('归类队列按提交顺序串行：看板能说出正在归类谁，以�
     data: { opinionCloudMode: 'categories', opinionCloudCategories: categories }, children: [],
   };
   const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agent.id, node,
-    withAnswer: false, roster: TWO_STUDENTS.concat([{ name: '王五', studentNo: '3' }]) });
+    withAnswer: false, roster: FOUR_FIVE_STUDENTS });
   const tokens = participants.map(participantId => createStudentToken(classroom.id, participantId));
-  let releaseFirst!: () => void;
-  const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
-  t.after(() => releaseFirst());
-  let markFirstStarted!: () => void;
-  const firstStarted = new Promise<void>(resolve => { markFirstStarted = resolve; });
+  let releaseAll!: () => void;
+  const gate = new Promise<void>(resolve => { releaseAll = resolve; });
+  t.after(() => releaseAll());
   let calls = 0;
   const srv = await withServer(prisma, async (_agent, message) => {
     calls++;
-    if (calls === 1) { markFirstStarted(); await firstGate; }
-    const label = message.match(/张伟#7|李四#12|王五#3/)?.[0];
+    const label = message.match(CLASSIFY_LABEL)?.[0];
     assert.ok(label, '归类消息必须写明当前学生');
+    await gate;
     return { success: true, content: '<classnode-feedback>' + JSON.stringify({
       groups: [], students: [],
       opinionGroups: categories.map((_, index) => ({ categoryId: `C${index + 1}`, students: index === 0 ? [label] : [] })),
@@ -755,19 +760,18 @@ test('归类队列按提交顺序串行：看板能说出正在归类谁，以�
     });
     assert.equal(response.status, 200, await response.clone().text());
   };
-  await submit(0, 'opinion-queue-a');
-  await firstStarted;
-  await submit(1, 'opinion-queue-b');
-  await submit(2, 'opinion-queue-c');
-  await delay(20);
-  assert.equal(calls, 1, '第一名还在归类时，后面的提交必须排队，不能同时外发');
+  for (let index = 0; index < participants.length; index++) await submit(index, `opinion-queue-${index}`);
+  for (let attempt = 0; attempt < 300 && calls < 4; attempt++) await delay(10);
+  assert.equal(calls, 4, '单个账号最多同时外发 4 份');
+  await delay(30);
+  assert.equal(calls, 4, '超过单个账号并发上限的提交必须排队，不能同时外发');
   const queuedSnapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' })).json() as {
     opinionCloud?: { active: string[]; queued: number; pending: string[] };
   };
-  assert.deepEqual(queuedSnapshot.opinionCloud?.active, [participants[0]]);
-  assert.equal(queuedSnapshot.opinionCloud?.queued, 2);
-  assert.equal(queuedSnapshot.opinionCloud?.pending.length, 3);
-  releaseFirst();
+  assert.equal(queuedSnapshot.opinionCloud?.active.length, 4);
+  assert.equal(queuedSnapshot.opinionCloud?.queued, 1);
+  assert.equal(queuedSnapshot.opinionCloud?.pending.length, 5);
+  releaseAll();
   let finished = false;
   for (let attempt = 0; attempt < 300; attempt++) {
     const rows = await Promise.all(participants.map(participantId => prisma.worksheetAnswerReview.findFirst({
@@ -777,13 +781,88 @@ test('归类队列按提交顺序串行：看板能说出正在归类谁，以�
     if (rows.every(row => (row?.opinionClassification as { status?: string } | null)?.status === 'succeeded')) { finished = true; break; }
     await delay(10);
   }
-  assert.equal(finished, true, '队首释放后，后面排队的任务应依次完成');
-  assert.equal(calls, 3);
+  assert.equal(finished, true, '名额释放后，排队的归类应依次完成');
+  assert.equal(calls, 5);
   const doneSnapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as {
     opinionCloud?: { active: string[]; queued: number };
   };
   assert.deepEqual(doneSnapshot.opinionCloud?.active, []);
   assert.equal(doneSnapshot.opinionCloud?.queued, 0);
+});
+
+test('归类按扣子账号负载均衡：配置了分担智能体后并发分摊到不同令牌', async (t) => {
+  const { prisma, dir } = await openTempDb();
+  const oldDataDir = process.env.CLASSNODE_DATA_DIR;
+  process.env.CLASSNODE_DATA_DIR = dir;
+  t.after(async () => {
+    if (oldDataDir === undefined) delete process.env.CLASSNODE_DATA_DIR;
+    else process.env.CLASSNODE_DATA_DIR = oldDataDir;
+    await prisma.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const agentA = await makeAgent(prisma, 'coze', null);
+  const agentB = await makeAgent(prisma, 'coze', null);
+  await prisma.agent.update({ where: { id: agentB.id }, data: { apiKey: 'fake-key-b' } });
+  const categories = [
+    { id: 'c1', name: '运动类', criteria: '提到跑步、跳绳、球类等身体活动' },
+    { id: 'c2', name: '安静类', criteria: '提到阅读、下棋、手工等安静活动' },
+  ];
+  const node = {
+    id: 'q3', type: 'short-answer', prompt: '说说你喜欢的课间活动', inputMode: 'keyboard',
+    data: { opinionCloudMode: 'categories', opinionCloudCategories: categories }, children: [],
+  };
+  const { worksheet, classroom, participants } = await seed(prisma, { analysisAgentId: agentA.id, node,
+    withAnswer: false, roster: TWO_STUDENTS.concat([{ name: '王五', studentNo: '3' }, { name: '赵六', studentNo: '4' }]) });
+  await prisma.worksheet.update({ where: { id: worksheet.id }, data: {
+    settings: { analysisAgentId: agentA.id, additionalReviewAgentIds: [agentB.id] },
+  } });
+  const tokens = participants.map(participantId => createStudentToken(classroom.id, participantId));
+  let releaseAll!: () => void;
+  const gate = new Promise<void>(resolve => { releaseAll = resolve; });
+  t.after(() => releaseAll());
+  const usedKeys: string[] = [];
+  const srv = await withServer(prisma, async (agent, message) => {
+    usedKeys.push(agent.apiKey);
+    const label = message.match(CLASSIFY_LABEL)?.[0];
+    assert.ok(label, '归类消息必须写明当前学生');
+    await gate;
+    return { success: true, content: '<classnode-feedback>' + JSON.stringify({
+      groups: [], students: [],
+      opinionGroups: categories.map((_, index) => ({ categoryId: `C${index + 1}`, students: index === 0 ? [label] : [] })),
+      opinionUnclassified: [],
+    }) + '</classnode-feedback>' };
+  });
+  t.after(() => srv.close());
+  for (let index = 0; index < participants.length; index++) {
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[index]}` };
+    let response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers`, {
+      method: 'PUT', headers, body: JSON.stringify({ questionId: 'q3', value: { format: 'text/v1', text: `我喜欢运动 ${index}` } }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    response = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/answers/submit`, {
+      method: 'POST', headers, body: JSON.stringify({ questionId: 'q3', requestId: `opinion-balance-${index}` }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+  }
+  for (let attempt = 0; attempt < 300 && usedKeys.length < 4; attempt++) await delay(10);
+  assert.equal(usedKeys.length, 4, '4 份作答应同时外发');
+  assert.deepEqual([...new Set(usedKeys)].sort(), ['fake-key', 'fake-key-b'], '并发请求应分摊到两个扣子账号');
+  releaseAll();
+  let finished = false;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const rows = await Promise.all(participants.map(participantId => prisma.worksheetAnswerReview.findFirst({
+      where: { source: 'student', answer: { response: { participantId } } },
+      orderBy: { createdAt: 'desc' }, select: { opinionClassification: true, question: true } })));
+    if (rows.every(row => (row?.opinionClassification as { status?: string } | null)?.status === 'succeeded')) { finished = true; break; }
+    await delay(10);
+  }
+  assert.equal(finished, true, '两个账号分担的归类都应完成');
+  const usedAgents = await prisma.worksheetAnswerReview.findMany({
+    where: { source: 'student', answer: { response: { classroomId: classroom.id } } },
+    select: { opinionClassification: true },
+  });
+  const agentIds = new Set(usedAgents.map(row => (row.opinionClassification as { agentId?: string } | null)?.agentId));
+  assert.deepEqual([...agentIds].sort(), [agentA.id, agentB.id].sort(), '归类结果应记下各自实际使用的智能体');
 });
 
 test('🔴 成功路径：写回 narrative/agentId/model，且**一个载荷字段都不动**', async (t) => {

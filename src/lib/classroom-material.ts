@@ -1,6 +1,6 @@
 // ⚠️ 这两个是**运行期** import（`visibleModules` 真的要调它们）⇒ 必须带 `.ts` 后缀：
 // 本文件被 `node --test` 直接执行（Node 的 ESM 解析不做扩展名补全），而 webpack 两边都认。
-import { MODULE_KEYS, moduleStateOf } from './classroom-modules.ts';
+import { MODULE_ID_BY_KEY, MODULE_KEYS, moduleStateOf, type ModuleId } from './classroom-modules.ts';
 import type {
   AgentSummary,
   ClassroomModuleKey,
@@ -277,6 +277,15 @@ export function visibleModules(
     .map((moduleKey) => ({ moduleKey, state: moduleStateOf(classroom.modules, moduleKey) }))
     .filter((entry) => entry.state !== 'hidden'
       && moduleHasContent(entry.moduleKey, classroom, selectedStudent));
+}
+
+/**
+ * ★ 2026-12-22（教师）：当前只有一个可见且已开放的模块时，不再让学生从首页再选一次，
+ * 直接进入它。有多个可见模块、或唯一模块还锁着（preview）时仍然停在首页。
+ */
+export function autoEntryModuleId(visible: readonly VisibleModule[]): ModuleId | null {
+  const open = visible.filter((entry) => entry.state === 'open');
+  return open.length === 1 ? MODULE_ID_BY_KEY[open[0].moduleKey] : null;
 }
 
 /** 见 `visibleModules` 的注释。「学伴」那一支曾经是 `true`（一条没核实的断言），已更正。 */

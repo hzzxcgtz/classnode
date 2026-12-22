@@ -1,6 +1,6 @@
 'use client';
 
-import { IconPlayerPause, IconShieldCheck } from '@tabler/icons-react';
+import { IconHeart, IconPlayerPause, IconShieldCheck } from '@tabler/icons-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ChatPanelProps, ModuleId } from '../classroom-types';
@@ -405,6 +405,13 @@ export function ClassroomShell({ chat, home, onStepChange, answersLocked, worksh
   const avatarOverlayPortal = useOverlayPortal(true);
 
   /**
+   * ★ 2026-12-22（教师）：学生点「退出课堂」时先给一个温馨的确认提示，确定后再退出。
+   * 与换头像弹窗同一种 portal（顶栏触发、不属于任何一层）；确认后才走会话层的 `onExit`。
+   */
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const exitOverlayPortal = useOverlayPortal(true);
+
+  /**
    * ── 老师消息下拉（M1b-3 T3）─────────────────────────────────────────────────
    *
    * 状态、下拉本体与「点击外部关闭」的 document 监听原本都长在学伴面板头（`chat-panel.tsx`
@@ -685,7 +692,7 @@ export function ClassroomShell({ chat, home, onStepChange, answersLocked, worksh
         avatarTokenCount={chat.avatarTokenCount}
         onChangeAvatar={handleChangeAvatar}
         onSwitchIdentity={chat.onSwitchIdentity}
-        onExit={chat.onExit}
+        onExit={() => setShowExitConfirm(true)}
         teacherMsgCount={chat.teacherMsgs.length}
         teacherMsgsOpen={teacherMsgsOpen}
         teacherMsgsButtonRef={teacherMsgsButtonRef}
@@ -775,6 +782,32 @@ export function ClassroomShell({ chat, home, onStepChange, answersLocked, worksh
           ))
         ))}
       </div>
+
+      {/* 退出课堂确认：既美观又温馨的提示，确认后才真正离开（2026-12-22 教师要求）。 */}
+      {exitOverlayPortal(showExitConfirm && (
+        <div className={styles.exitOverlay} onClick={() => setShowExitConfirm(false)}
+          onKeyDown={(event) => { if (event.key === 'Escape') setShowExitConfirm(false); }}>
+          <div className={styles.exitCard} role="dialog" aria-modal="true"
+            aria-labelledby="exit-classroom-title" aria-describedby="exit-classroom-desc"
+            onClick={(event) => event.stopPropagation()}>
+            <div className={styles.exitBadge} aria-hidden="true"><IconHeart size={30} stroke={1.7} /></div>
+            <h2 id="exit-classroom-title" className={styles.exitTitle}>要离开课堂了吗？</h2>
+            <p id="exit-classroom-desc" className={styles.exitText}>
+              离开后要重新输入互动码才能回来哦。<br />老师还在等你，再学一会儿吧～
+            </p>
+            {chat.waitingAI && <p className={styles.exitWait}>AI 还在回答，等它说完再退出会更稳哦</p>}
+            <div className={styles.exitActions}>
+              <button type="button" className={styles.exitStay} autoFocus onClick={() => setShowExitConfirm(false)}>
+                继续学习
+              </button>
+              <button type="button" className={styles.exitLeave} disabled={chat.waitingAI}
+                onClick={() => { setShowExitConfirm(false); chat.onExit(); }}>
+                确认退出
+              </button>
+            </div>
+          </div>
+        </div>
+      ))}
 
       {/* 换头像弹窗（`.modal-overlay` 是 `position: fixed` / z-index 100，已 portal 到 body）。
           `titleId` 仍是入参而不是常量：DOM 里同时存在几个弹窗由调用方决定，共用 id 会让

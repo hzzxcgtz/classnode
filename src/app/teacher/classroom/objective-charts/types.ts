@@ -4,7 +4,7 @@ export type AnalysisMode = 'graded' | 'collect';
 
 export type ChartFamily = 'single' | 'truefalse' | 'multi' | 'blanks' | 'order' | 'match' | 'categorize';
 
-export type ChartId = 'bar' | 'dot' | 'donut' | 'stack' | 'matrix' | 'chord' | 'sankey' | 'bump' | 'hits' | 'wrong';
+export type ChartId = 'bar' | 'dot' | 'donut' | 'stack' | 'matrix' | 'chord' | 'sankey' | 'bump' | 'hits' | 'wrong' | 'chosen';
 
 export interface ChartVariant {
   id: ChartId;

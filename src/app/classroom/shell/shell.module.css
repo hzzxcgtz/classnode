@@ -706,7 +706,9 @@
   .tab:active,
   .action:active,
   .actionText:active,
-  .studentChipButton:active {
+  .studentChipButton:active,
+  .exitStay:active,
+  .exitLeave:active {
     transform: none;
   }
 }
@@ -1023,4 +1025,94 @@
 .notifyClose:hover {
   background: rgba(0, 0, 0, 0.06);
   color: #94a3b8;
+}
+
+/* ───────── 退出课堂确认（★ 2026-12-22 教师：既美观又温馨，确定后再退出）───────── */
+.exitOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgba(35, 46, 63, .36);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.exitCard {
+  width: 100%;
+  max-width: 360px;
+  box-sizing: border-box;
+  padding: 28px 24px 22px;
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff 58%);
+  border: 1px solid #f0e2d4;
+  box-shadow: 0 22px 60px rgba(76, 52, 36, .18), 0 3px 12px rgba(76, 52, 36, .06);
+}
+.exitBadge {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 16px;
+  border-radius: 22px;
+  color: #cf7a52;
+  background: linear-gradient(135deg, #fff3e8, #ffe4d2);
+  border: 1px solid #f6dcc6;
+}
+.exitTitle {
+  margin: 0;
+  color: #33465c;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.exitText {
+  margin: 10px 0 0;
+  color: #74879b;
+  font-size: .875rem;
+  line-height: 1.75;
+}
+.exitWait {
+  margin: 10px 0 0;
+  color: #b0803d;
+  font-size: .78rem;
+}
+.exitActions {
+  display: flex;
+  gap: 10px;
+  margin-top: 22px;
+}
+.exitStay,
+.exitLeave {
+  flex: 1 1 0;
+  min-height: 42px;
+  border-radius: 14px;
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .12s ease;
+}
+.exitStay {
+  border: 1px solid #3f6e99;
+  background: #3f6e99;
+  color: #fff;
+}
+.exitStay:hover { background: #345f88; }
+.exitStay:active,
+.exitLeave:active { transform: scale(.98); }
+.exitLeave {
+  border: 1px solid #ead9ca;
+  background: #fffaf5;
+  color: #9a6b4a;
+}
+.exitLeave:hover { background: #fff3e8; border-color: #e4c9b3; }
+.exitLeave:disabled { opacity: .5; cursor: not-allowed; }
+.exitStay:focus-visible,
+.exitLeave:focus-visible { outline: 2px solid #7c9bb9; outline-offset: 2px; }
+@media (max-width: 420px) {
+  .exitCard { padding: 24px 18px 18px; border-radius: 20px; }
 }

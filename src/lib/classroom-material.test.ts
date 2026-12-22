@@ -21,7 +21,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { classroomMaterialsInUse, effectiveGroupAgent, effectiveGroupWebapp, effectiveGroupWorksheet, isClassroomCompanionDisabled, visibleModules } from './classroom-material.ts';
+import { autoEntryModuleId, classroomMaterialsInUse, effectiveGroupAgent, effectiveGroupWebapp, effectiveGroupWorksheet, isClassroomCompanionDisabled, visibleModules } from './classroom-material.ts';
 import type { AgentSummary, ClassroomModuleSetting, ClassroomWebappSummary, WorksheetMaterialSummary } from './types';
 
 /** 只填本测试读到的字段；其余字段的存在与否与本函数无关（服务端下发的组材料也只是子集）。 */
@@ -446,4 +446,21 @@ test('学伴可用性按当前课堂或小组的候选池判断', () => {
   assert.equal(isClassroomCompanionDisabled(classroom, { groupId: 'b' }), true);
   assert.equal(isClassroomCompanionDisabled(classroom, { groupId: 'legacy' }), true);
   assert.equal(isClassroomCompanionDisabled({ agents: [primary], companionAvailable: true }, null), false);
+});
+
+
+test('只有一个可见且已开放的模块时直接进入它，多个或锁着时仍停在首页', () => {
+  const onlyWorksheet = visibleModules({ mode: 'standard', modules: allOpen(), worksheets: [worksheet('s1', '第一课练习')] }, null);
+  assert.equal(autoEntryModuleId(onlyWorksheet), 'worksheet');
+  const two = visibleModules(fullClassroom(), null);
+  assert.equal(autoEntryModuleId(two), null, '有多个可见模块仍让学生选');
+  const lockedOnly = visibleModules({
+    mode: 'standard',
+    modules: allOpen().map((module) => module.moduleKey === 'learning-sheet' ? { ...module, state: 'preview' as const } : module),
+    worksheets: [worksheet('s1', '第一课练习')],
+  }, null);
+  assert.equal(autoEntryModuleId(lockedOnly), null, '唯一模块还锁着时不自动进入');
+  assert.equal(autoEntryModuleId([]), null);
+  const onlyCompanion = visibleModules({ mode: 'standard', modules: allOpen(), agents: [agent('a1', '小科老师')] }, null);
+  assert.equal(autoEntryModuleId(onlyCompanion), 'companion', '只有一个可见模块时哪一型都适用');
 });

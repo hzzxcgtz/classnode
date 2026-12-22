@@ -151,7 +151,8 @@
 
 .cloudTitle { display: flex; align-items: center; gap: 8px; margin: 0; color: #234c76; font-size: 1rem; font-weight: 700; }
 .cloudNote { margin: 2px 0; color: #496783; font-size: .85em; }
-.cloudHintInline { color: #6a8197; }
+.cloudHintInline { margin-left: auto; color: #93a7bb; }
+.cloudActionsRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 4px 0 2px; }
 .cloudUnclassifiedRow { margin: 8px 0 2px; }
 .cloudUnclassifiedButton {
   display: inline-flex;
@@ -329,6 +330,8 @@
 .cloudEvidence[open] > summary svg { transform: none; }
 .cloudEvidenceCount { padding: 3px 8px; border-radius: 7px; background: #e6eff7; color: #41617e; white-space: nowrap; font-size: .85em; }
 .cloudEvidence > p { margin: 9px 14px; color: #506b84; font-size: .85em; }
+.cloudEvidenceTrack:focus,
+.cloudEvidenceTrack:focus-visible { outline: none; }
 .cloudEvidenceTrack {
   display: grid;
   grid-auto-flow: column;

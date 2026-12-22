@@ -1,6 +1,6 @@
 'use client';
 
-import type { TileAnswer, WorksheetCellStatus, WorksheetTileState } from './worksheet-tile-state';
+import { stateHasCells, type TileAnswer, type WorksheetCellStatus, type WorksheetTileState } from './worksheet-tile-state';
 import { WorksheetStatusIcon } from '@/components/worksheet-status-icon';
 import { IconMicrophone } from '@tabler/icons-react';
 import { answerView } from '@/lib/worksheet-answer-view';
@@ -99,7 +99,7 @@ function stateTone(state: WorksheetTileState): { background: string; border: str
   return { background: '#f8fafc', border: '1px solid #eef2f6', color: 'var(--text-secondary, #475569)' };
 }
 
-export function WorksheetTileContent({ state, answer, compact, recording = false, rewardStyle }: {
+export function WorksheetTileContent({ state, answer, compact, recording = false, rewardStyle, pinnedTask }: {
   rewardStyle?: RewardStyle;
   recording?: boolean;
   state: WorksheetTileState;
@@ -108,9 +108,46 @@ export function WorksheetTileContent({ state, answer, compact, recording = false
    * 当天学生正在答题的详细动态情况」）。`null` = 挑不出是哪一题 ⇒ 不画那一块。
    */
   answer?: TileAnswer | null;
+  /**
+   * ★ 2026-12-22（教师）：固定显示学习单时，教师选定了某一道具体任务 ⇒ 全班格子统一看这一题。
+   * 这时顶部写明是哪一题（不再写各人正在做哪一题），进度方格仍照常显示并圈出这一题。
+   */
+  pinnedTask?: { index: number; label: string; typeLabel: string } | null;
   /** 全屏网格里格子更小、字更小 —— 与 `renderTileContent` 的同一个旋钮同义。 */
   compact: boolean;
 }) {
+  if (pinnedTask) {
+    const tone = stateHasCells(state)
+      ? stateTone(state)
+      : { background: '#f8fafc', border: '1px solid #eef2f6', color: 'var(--text-secondary, #475569)' };
+    return (
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', gap: compact ? 4 : 5, padding: compact ? '6px 8px' : '8px 10px', borderRadius: compact ? 6 : 8, background: tone.background, border: tone.border }}>
+        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: compact ? 4 : 5 }}>
+          <div style={{ fontSize: compact ? "0.75rem" : '0.813rem', fontWeight: 600, color: tone.color, lineHeight: 1.3 }}>
+            第 {pinnedTask.label} 项任务 · {pinnedTask.typeLabel}
+          </div>
+          {stateHasCells(state) && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+              {state.cells.map((status, index) => (
+                <span key={index}
+                  title={`${state.headings[index]} · ${CELL_STYLE[status].label}`}
+                  style={{
+                    width: compact ? 8 : 10, height: compact ? 8 : 10, borderRadius: 2,
+                    background: CELL_STYLE[status].background, border: `1px solid ${CELL_STYLE[status].border}`,
+                    ...(index === pinnedTask.index ? { boxShadow: '0 0 0 1.5px #365f8d' } : null),
+                  }} />
+              ))}
+            </div>
+          )}
+        </div>
+        {answer && (
+          <div className="preview-scroll" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 3, borderTop: '1px dashed #e2e8f0', paddingTop: 4, overflowY: 'auto' }}>
+            <TileAnswerBody answer={answer} rewardStyle={rewardStyle} />
+          </div>
+        )}
+      </div>
+    );
+  }
   if (recording) return (
     <div role="status" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: compact ? 6 : 10, padding: compact ? '8px' : '10px 12px', borderRadius: 8, background: '#f0f7f5', border: '1px solid #bcd8ce' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#326d58', fontWeight: 600, fontSize: compact ? '0.8rem' : '0.9rem' }}>

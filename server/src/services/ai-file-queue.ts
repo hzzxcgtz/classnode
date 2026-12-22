@@ -52,12 +52,12 @@ export async function waitForCozeUploadSlot(token: string): Promise<void> {
 }
 
 const activeFilesByToken = new Map<string, number>();
-const pendingCozeFiles: Array<{ tokens: string[]; start: (token: string) => void }> = [];
+const pendingCozeFiles: Array<{ tokens: string[]; perTokenLimit: number; start: (token: string) => void }> = [];
 
 function drainCozeFiles() {
   for (let index = 0; index < pendingCozeFiles.length;) {
     const request = pendingCozeFiles[index];
-    const available = request.tokens.filter(token => (activeFilesByToken.get(token) ?? 0) < concurrency);
+    const available = request.tokens.filter(token => (activeFilesByToken.get(token) ?? 0) < request.perTokenLimit);
     if (!available.length) {
       index++;
       continue;
@@ -69,10 +69,16 @@ function drainCozeFiles() {
   }
 }
 
-export function runCozeFileRequest<T>(tokens: string[], job: (token: string) => Promise<T>): Promise<T> {
+export function runCozeFileRequest<T>(
+  tokens: string[],
+  job: (token: string) => Promise<T>,
+  perTokenLimit = concurrency,
+): Promise<T> {
+  const limit = Number.isInteger(perTokenLimit) && perTokenLimit >= 1 ? perTokenLimit : concurrency;
   return new Promise<T>((resolve, reject) => {
     pendingCozeFiles.push({
       tokens,
+      perTokenLimit: limit,
       start(token) {
         activeFilesByToken.set(token, (activeFilesByToken.get(token) ?? 0) + 1);
         void trackCozeRequest(token, () => job(token)).then(resolve, reject).finally(() => {

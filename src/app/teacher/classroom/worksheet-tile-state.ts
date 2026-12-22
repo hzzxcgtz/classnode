@@ -328,6 +328,35 @@ export function activeAnswer(
 }
 
 /**
+ * ★ 2026-12-22（教师）：固定显示学习单时，教师为全班选定某一道具体任务统一查看。
+ * 返回该任务在拍平顺序里的下标与作答预览；题不在学习单里（或没选）⇒ `null`，退回各人当前任务。
+ */
+export function pinnedAnswer(
+  nodes: WorksheetQuestionNode[],
+  answerRows: ReadonlyArray<{ questionId: string; value: unknown }>,
+  questionId: string | null | undefined,
+  draft?: { questionId: string; value: unknown } | null,
+): { index: number; label: string; answer: TileAnswer } | null {
+  if (!questionId) return null;
+  const items = flattenAnswerable(nodes);
+  const index = items.findIndex((item) => item.node.id === questionId);
+  if (index < 0) return null;
+  const item = items[index];
+  const row = answerRows.filter((entry) => entry.questionId === item.node.id)[0];
+  const useDraft = draft !== undefined && draft !== null && draft.questionId === item.node.id;
+  return {
+    index,
+    label: item.label,
+    answer: {
+      node: item.node,
+      heading: item.heading,
+      typeLabel: questionTypeLabel(item.node.type),
+      value: useDraft ? draft.value : row?.value,
+    },
+  };
+}
+
+/**
  * 徽章行里那个**模块相关**的徽章（`null` = 这一格不该有它）。
  *
  * 与 `tileShowsClear` / `tileModuleBadge` 同源：判据都是该格**当前显示的模块**

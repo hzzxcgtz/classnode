@@ -7,7 +7,8 @@
 .tabs { display: flex; gap: 4px; background: #DCE3EC; padding: 4px; border: 1px solid #C5CFDC; border-radius: 10px; }
 .tabs button { padding: 7px 14px; border: 0; border-radius: 7px; background: transparent; color: #475569; font: inherit; cursor: pointer; font-size: .875rem; }
 .tabs button[aria-pressed='true'] { background: #fff; color: #1E293B; font-weight: 700; box-shadow: 0 1px 3px rgb(15 23 42 / 12%); }
-.tabs button:focus { outline: 2px solid #365F91; outline-offset: 2px; }
+.tabs button:focus { outline: none; }
+.tabs button:focus-visible { outline: 2px solid #365F91; outline-offset: 2px; }
 .content { width: 100%; line-height: 1.8; color: #334155; font-size: .9375rem; overflow-wrap: anywhere; }
 .content h1 { font-size: 1.125rem !important; }
 .content h2 { font-size: 1rem !important; border-bottom-color: #CDD5E0 !important; }

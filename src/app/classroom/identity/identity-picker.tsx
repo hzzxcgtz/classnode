@@ -47,7 +47,7 @@ export function IdentityPicker({
       ...group, participantType: 'student' as const, id: member.participantId, studentId: member.studentId, avatarId: member.avatarId,
       groupMemberId: member.id, name: member.name, studentNo: member.studentNo,
     })) : students.filter(student => !student.disabled), [group, students]);
-    const nameColumnWidth = Math.min(108, Math.max(54, ...choices.map(s =>
+    const nameColumnWidth = Math.min(220, Math.max(54, ...choices.map(s =>
       Array.from(s.name).reduce((width, char) => width + (/[^\x00-\xff]/.test(char) ? 18 : 10), 0)
     )));
     const numberColumnWidth = Math.max(24, ...choices.map(s => s.studentNo ? (String(s.studentNo).length + 1) * 8 : 0));
@@ -193,7 +193,7 @@ export function IdentityPicker({
                           <SvgAvatar svg={avatarSvgs[s.avatarId]} size={36} fallback={s.name[0]} />
                         ) : s.name[0]}
                       </span>
-                      <span className="min-w-0 break-words" style={{ fontSize: '1.125rem', fontWeight: 700, color: isOnline ? '#9ca3af' : '#1a1a2e', lineHeight: 1.35 }}><span className={/^[\p{Script=Han}]{2}$/u.test(s.name) ? styles.shortName : undefined}>{s.name}</span>{isOnline && <span className={styles.onlineLabel}>已登录</span>}</span>
+                      <span className={styles.studentName} style={{ fontSize: '1.125rem', fontWeight: 700, color: isOnline ? '#9ca3af' : '#1a1a2e', lineHeight: 1.35 }}><span className={/^[\p{Script=Han}]{2}$/u.test(s.name) ? styles.shortName : undefined}>{s.name}</span>{isOnline && <span className={styles.onlineLabel}>已登录</span>}</span>
                       <span className="shrink-0 text-xs font-medium text-slate-500">{s.studentNo ? `#${s.studentNo}` : ''}</span>
                     </span>
                   )}

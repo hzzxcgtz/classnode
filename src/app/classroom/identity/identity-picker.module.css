@@ -44,12 +44,17 @@
 
 .personContent {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) var(--identity-number-width, 24px);
+  grid-template-columns: 36px minmax(var(--identity-name-width, 54px), max-content) var(--identity-number-width, 24px);
   align-items: center;
   gap: 10px;
-  width: calc(36px + var(--identity-name-width, 54px) + var(--identity-number-width, 24px) + 20px);
+  width: max-content;
   max-width: 100%;
   text-align: left;
+}
+
+.studentName {
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .onlineLabel {

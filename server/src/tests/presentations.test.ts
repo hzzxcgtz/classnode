@@ -26,6 +26,7 @@ function slideFixture() {
   add('ppt/_rels/presentation.xml.rels', '<Relationships><Relationship Id="first" Type="types/slide" Target="slides/slide1.xml"/><Relationship Id="second" Type="types/slide" Target="/ppt/slides/slide2.xml"/></Relationships>');
   add('ppt/slides/slide1.xml', '<slide/>');
   add('ppt/slides/slide2.xml', '<slide/>');
+  add('ppt/slideMasters/slideMaster1.xml', '<p:sldMaster xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp useBgFill="1"><p:nvSpPr/><p:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln><a:noFill/></a:ln></p:spPr></p:sp></p:spTree></p:cSld></p:sldMaster>');
   add('ppt/slides/_rels/slide2.xml.rels', '<Relationships><Relationship Id="video" Type="types/video" Target="https://example.test/class.mp4" TargetMode="External"/><Relationship Id="audio" Type="types/audio" Target="../media/audio.mp3"/></Relationships>');
   return new Uint8Array(archive.toBuffer());
 }
@@ -88,6 +89,12 @@ test('课件导入、仅教师访问、本地原件读取和外链补传', async
   const item = base + '/' + deck.id;
   assert.equal((await fetch(item + '/original')).status, 401);
   assert.deepEqual(new Uint8Array(await (await fetch(item + '/original', { headers })).arrayBuffer()), pptx);
+  assert.equal((await fetch(item + '/playback')).status, 401);
+  const playback = await fetch(item + '/playback?revision=initial', { headers });
+  assert.equal(playback.status, 200);
+  const patchedMaster = new Zip(Buffer.from(await playback.arrayBuffer())).readAsText('ppt/slideMasters/slideMaster1.xml');
+  assert.match(patchedMaster, /<a:solidFill><a:schemeClr val="bg1"\/><\/a:solidFill>/);
+  assert.equal(new Zip(Buffer.from(await (await fetch(item + '/original', { headers })).arrayBuffer())).readAsText('ppt/slideMasters/slideMaster1.xml').includes('bg1'), false);
   const replacement = item + '/media/' + deck.linkedMedia[0].id;
   const mp4Header = new Uint8Array(Buffer.from('00000018667479706d703432', 'hex'));
   assert.equal((await fetch(replacement, { method: 'PUT', headers, body: wrapped(mp4Header, 'a.mp4') })).status, 204);

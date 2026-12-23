@@ -207,7 +207,7 @@ export function PresentationPlayer({ presentationId, classroomId }: { presentati
       ]);
       if (controller.signal.aborted) return;
       revision = information.revision;
-      const response = await presentationRequest(presentationUrl(presentationId, `/original?revision=${encodeURIComponent(revision ?? 'initial')}`), request);
+      const response = await presentationRequest(presentationUrl(presentationId, `/playback?revision=${encodeURIComponent(revision ?? 'initial')}`), request);
       deck = await engine.parse(await response.arrayBuffer());
       if (controller.signal.aborted) { deck.dispose?.(); return; }
       if (deck.slides.length === 0) throw new Error('课件中没有可放映的页面');

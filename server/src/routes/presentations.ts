@@ -6,6 +6,7 @@ import type { PrismaClient } from '@prisma/client';
 import multer from 'multer';
 import { decodeUploadName } from '../services/upload-security.js';
 import { inspectPptx, presentationLimit, type PresentationMedia } from '../services/presentation-media.js';
+import { normalizePresentationPlaybackPptx } from '../services/presentation-playback.js';
 import { findPresentation, listPresentations, presentationIdPattern, presentationRoot, withPresentationMutation, type PresentationRecord } from '../services/presentation-library.js';
 
 function asyncRoute(handler: (req: Request, res: Parameters<RequestHandler>[1]) => Promise<unknown>): RequestHandler {
@@ -26,6 +27,34 @@ function receiveUpload(req: Request, res: Response, staging: string): Promise<vo
 function originalPath(directory: string, deck: PresentationRecord) {
   const suffix = deck.revision ? `-${deck.revision}` : '';
   return path.join(directory, `original${suffix}${path.extname(deck.name).toLowerCase()}`);
+}
+
+function playbackCachePaths(directory: string, deck: PresentationRecord) {
+  const suffix = deck.revision ? `-${deck.revision}` : '';
+  return {
+    patched: path.join(directory, `playback${suffix}.pptx`),
+    skipped: path.join(directory, `playback${suffix}.none`),
+  };
+}
+
+/** A cached playback copy with renderer-compatibility fills; original downloads stay untouched. */
+async function playbackFile(directory: string, deck: PresentationRecord): Promise<string> {
+  const original = originalPath(directory, deck);
+  if (path.extname(deck.name).toLowerCase() !== '.pptx') return original;
+  const cache = playbackCachePaths(directory, deck);
+  try { await fs.access(cache.patched); return cache.patched; } catch { /* 首次放映或课件已更新。 */ }
+  try { await fs.access(cache.skipped); return original; } catch { /* 首次检查这个版本。 */ }
+  let patched: Buffer | null = null;
+  try { patched = normalizePresentationPlaybackPptx(await fs.readFile(original)); }
+  catch (error) { console.warn('[presentations] 无法生成兼容放映文件，继续使用原课件', error); }
+  if (patched) {
+    const temporary = `${cache.patched}.${randomUUID()}.tmp`;
+    try { await fs.writeFile(temporary, patched, { mode: 0o600 }); await fs.rename(temporary, cache.patched); }
+    finally { await fs.rm(temporary, { force: true }); }
+    return cache.patched;
+  }
+  await fs.writeFile(cache.skipped, 'unchanged\n', { mode: 0o600 });
+  return original;
 }
 
 export function presentationRoutes(dataRoot: string): Router {
@@ -123,6 +152,8 @@ export function presentationRoutes(dataRoot: string): Router {
         throw error;
       }
       await fs.rm(originalPath(current.directory, current.deck), { force: true }).catch(console.error);
+      const oldCache = playbackCachePaths(current.directory, current.deck);
+      await Promise.all([fs.rm(oldCache.patched, { force: true }), fs.rm(oldCache.skipped, { force: true })]).catch(console.error);
       return res.json(updated);
     } finally {
       if (staging) await fs.rm(staging, { recursive: true, force: true });
@@ -142,6 +173,23 @@ export function presentationRoutes(dataRoot: string): Router {
     }
     await new Promise<void>(resolve => {
       res.download(originalPath(directory, deck), deck.name, error => {
+        if (error && !res.headersSent) res.status(404).end();
+        resolve();
+      });
+    });
+  })));
+
+  router.get('/:id/playback', asyncRoute((req, res) => withPresentationMutation(req.params.id, async () => {
+    const item = await findPresentation(req.params.id, root);
+    if (!item) return res.status(404).end();
+    const { directory, deck } = item;
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.query.revision !== undefined && req.query.revision !== (deck.revision ?? 'initial')) {
+      return res.status(409).json({ error: '课件刚刚更新，请重新打开课件' });
+    }
+    const file = await playbackFile(directory, deck);
+    await new Promise<void>(resolve => {
+      res.sendFile(file, error => {
         if (error && !res.headersSent) res.status(404).end();
         resolve();
       });

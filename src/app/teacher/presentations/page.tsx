@@ -44,8 +44,8 @@ export default function TeachingPresentationsPage() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (file.size > 80 * 1024 * 1024) {
-      notify('请选择 80 MB 以内的文件', 'error');
+    if (file.size > 100 * 1024 * 1024) {
+      notify('请选择 100 MB 以内的文件', 'error');
       return;
     }
     const body = new FormData();

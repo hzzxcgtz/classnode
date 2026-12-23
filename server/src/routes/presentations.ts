@@ -5,7 +5,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import type { PrismaClient } from '@prisma/client';
 import multer from 'multer';
 import { decodeUploadName } from '../services/upload-security.js';
-import { inspectPptx, presentationLimit, type PresentationMedia } from '../services/presentation-media.js';
+import { inspectPptx, presentationLimit, presentationMediaLimit, type PresentationMedia } from '../services/presentation-media.js';
 import { normalizePresentationPlaybackPptx } from '../services/presentation-playback.js';
 import { findPresentation, listPresentations, presentationIdPattern, presentationRoot, withPresentationMutation, type PresentationRecord } from '../services/presentation-library.js';
 
@@ -13,13 +13,13 @@ function asyncRoute(handler: (req: Request, res: Parameters<RequestHandler>[1]) 
   return (req, res, next) => { void handler(req, res).catch(next); };
 }
 
-function receiveUpload(req: Request, res: Response, staging: string): Promise<void> {
+function receiveUpload(req: Request, res: Response, staging: string, limit = presentationLimit): Promise<void> {
   const upload = multer({
     storage: multer.diskStorage({
       destination: (_req, _file, done) => done(null, staging),
       filename: (_req, _file, done) => done(null, 'upload'),
     }),
-    limits: { fileSize: presentationLimit, files: 1, fields: 0, parts: 2 },
+    limits: { fileSize: limit, files: 1, fields: 0, parts: 2 },
   }).single('file');
   return new Promise((resolve, reject) => upload(req, res, error => error ? reject(error) : resolve()));
 }
@@ -99,7 +99,7 @@ export function presentationRoutes(dataRoot: string): Router {
         await receiveUpload(req, res, staging);
       } catch (error) {
         if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-          return res.status(413).json({ error: '课件超过 80 MB' });
+          return res.status(413).json({ error: '课件超过 100 MB' });
         }
         if (error instanceof multer.MulterError) return res.status(400).json({ error: '请一次上传一个课件' });
         throw error;
@@ -206,7 +206,7 @@ export function presentationRoutes(dataRoot: string): Router {
       if (!media) return res.status(404).end();
       staging = await fs.mkdtemp(path.join(directory, '.media-'));
       try {
-        await receiveUpload(req, res, staging);
+        await receiveUpload(req, res, staging, presentationMediaLimit);
       } catch (error) {
         if (error instanceof multer.MulterError) return res.status(400).json({ error: '请上传一个 80 MB 以内的音视频文件' });
         throw error;

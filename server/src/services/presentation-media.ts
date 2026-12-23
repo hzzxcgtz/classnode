@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-export const presentationLimit = 80 * 1024 * 1024;
+export const presentationLimit = 100 * 1024 * 1024;
+export const presentationMediaLimit = 80 * 1024 * 1024;
 
 export interface PresentationMedia {
   id: string;

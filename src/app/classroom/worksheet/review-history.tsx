@@ -59,7 +59,7 @@ export function ReviewHistory({ node, reviews, currentValue, onRetry, renderRevi
       {r.status === 'failed' && <ReviewFailure review={r} onRetry={onRetry && r.canRetry !== false && r.id === reviews.find(item => item.source === 'student')?.id ? () => retry(r.id) : undefined} retrying={retrying !== null} />}
       </div>
   );
-  const single = teacherView && submitLimitFor(node, records[0].allowResubmit === true) === 1;
+  const single = teacherView && (records.length === 1 || submitLimitFor(node, records[0].allowResubmit === true) === 1);
   if (single) {
     const review = records[0];
     return <section aria-label="评价结果">
@@ -158,9 +158,9 @@ export function ReviewReward({ score, maxScore, unit }: { score: number | null; 
   if (maxScore === 0) return <span>评价完成</span>;
   const style = REWARD_STYLE_OPTIONS.find(option => option.value !== 'points' && pointsUnitLabel(option.value) === unit)?.value;
   if (!style) return <span>{score}/{maxScore} {unit}</span>;
-  const count = Math.min(10, Math.max(0, Math.floor(maxScore)));
-  return <span className={styles.reviewReward} aria-label={`${score}/${maxScore} ${unit}`}>
-    {Array.from({ length: count }, (_, index) => <RewardIcon key={index} kind={style} state={index < (score ?? 0) ? 'earned' : 'empty'} size={24} />)}
-    {maxScore > 10 && <span>{score}/{maxScore}</span>}
+  const earned = score !== null && score > 0;
+  return <span className={styles.reviewReward} aria-label={`${score}/${maxScore} ${unit}`} title={`${score}/${maxScore} ${unit}`}>
+    <RewardIcon kind={style} state={earned ? 'earned' : 'empty'} size={24} />
+    <span className={styles.reviewRewardCount}>×{score ?? 0}</span>
   </span>;
 }

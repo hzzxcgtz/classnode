@@ -3261,7 +3261,8 @@
 .reviewRevisionSummary::-webkit-details-marker { display: none; }
 .reviewRevisionSummary:hover { background: #f7faff; }
 .reviewRevisionSummary:focus-visible { outline: 2px solid #648ab2; outline-offset: -2px; }
-.reviewRevisionIdentity { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: .875rem; }
+.reviewRevisionIdentity { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 4px; font-size: .875rem; }
+.reviewRevisionIdentity strong, .reviewRevisionIdentity time { white-space: nowrap; }
 .reviewRevisionIdentity time { font-size: .8125rem; color: #7a8da1; }
 .reviewRevisionResult { flex-shrink: 0; font-size: .8125rem; }
 .reviewRevisionChevron { display: inline-flex; flex-shrink: 0; color: #7a8da1; transition: transform .18s ease; }
@@ -3306,7 +3307,8 @@
 
 .reviewTiming { display: block; font-size: .8125rem; line-height: 1.6; color: #7a8da1; font-weight: 400; }
 .reviewRevisionBody > .reviewTiming { margin: 0 0 10px; }
-.reviewReward { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
+.reviewReward { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 3px; vertical-align: middle; white-space: nowrap; }
+.reviewRewardCount { font-size: .875rem; font-weight: 600; color: #5b4430; font-variant-numeric: tabular-nums; }
 .reviewStatus { display: flex; align-items: center; gap: 10px; margin: 14px 0; color: #657b95; font-size: .875rem; min-height: 30px; }
 .reviewStatus strong { color: #365f90; font-variant-numeric: tabular-nums; }
 .thinkingDots { display: inline-flex; gap: 4px; }

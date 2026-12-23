@@ -6,7 +6,7 @@ import { OpinionCloudSettings } from './opinion-cloud-settings';
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
 import type { QuestionPointsDraft, WorksheetQuestionNode } from '@/lib/types';
-import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
+import { readPromptImage, readPromptImageWidth, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { RatingEditor } from './bodies/rating-editor';
 import { deskReviewSettings, isExpressionTask } from '@/lib/worksheet-expression';
 import { AnswerVisibilitySwitch, EvaluationSettings, SubmitLimitSettings } from './evaluation-settings';
@@ -263,6 +263,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
     : typeOption?.label ?? node.type;
   const promptRuns = readPromptRunsFor(node);
   const promptImage = readPromptImage(node);
+  const promptImageWidth = readPromptImageWidth(node);
 
   /**
    * ★ 2026-09-27（教师）：「在题目内容框内增加从剪贴板粘贴类似的按钮，不要使用在选项框内
@@ -834,6 +835,7 @@ export function QuestionCard({ heading, label, expanded, focusedMode = false, on
               className="worksheet-editor-question-preview-image"
               src={worksheetAssetUrl(promptImage)}
               alt="任务描述配图预览"
+              style={promptImageWidth === null ? undefined : { width: `${promptImageWidth}%` }}
             />
           )}
           <QuestionInput node={node} rewardStyle={rewardStyle} draft={undefined} disabled />

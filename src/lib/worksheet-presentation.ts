@@ -36,6 +36,16 @@ export function readPromptImage(node: WorksheetQuestionNode): string | null {
   return typeof value === 'string' && /^\/uploads\/(?:chat|classrooms\/[A-Za-z0-9_-]{1,128}\/(?:worksheet|chat))\//.test(value) ? value : null;
 }
 
+export const PROMPT_IMAGE_WIDTH_MIN = 20;
+export const PROMPT_IMAGE_WIDTH_MAX = 100;
+
+/** 题干配图的显示宽度（相对题目栏的百分比）；未设置时保持原图自适应宽度。 */
+export function readPromptImageWidth(node: WorksheetQuestionNode): number | null {
+  const value = node.data.promptImageWidth;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return Math.min(PROMPT_IMAGE_WIDTH_MAX, Math.max(PROMPT_IMAGE_WIDTH_MIN, Math.round(value)));
+}
+
 export function worksheetAssetUrl(value: string): string {
   return value.startsWith('/uploads/') ? `${getApiBaseUrl()}${value}` : value;
 }

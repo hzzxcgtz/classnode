@@ -12,7 +12,7 @@ import { ReviewEvidencePanel, type TeacherReviewEvidence } from './review-eviden
 import { PromptText } from '@/lib/worksheet-prompt-text';
 import { isMultipleChoice } from '@/lib/worksheet-questions';
 import { answerView } from '@/lib/worksheet-answer-view';
-import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
+import { readPromptImage, readPromptImageWidth, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { aiEvaluationEnabled } from '@/lib/worksheet-evaluation';
 import { getApiBaseUrl } from '@/lib/api-base';
 import type { WorksheetQuestionNode } from '@/lib/types';
@@ -101,6 +101,7 @@ function MultiTaskCard({ index, task, reviews, fontSize }: {
   const { node, value, label } = task;
   const kind = answerView(node, value).kind;
   const promptImage = readPromptImage(node);
+  const promptImageWidth = readPromptImageWidth(node);
   const taskReviews = useMemo(() => reviews.filter(review => review.questionId === node.id), [reviews, node.id]);
   const showHistory = aiEvaluationEnabled(node);
   return <article className={styles.card} aria-label={`第 ${index + 1} 个任务：${label}`}>
@@ -111,7 +112,7 @@ function MultiTaskCard({ index, task, reviews, fontSize }: {
         <PromptText text={node.prompt} runs={readPromptRunsFor(node)} placeholder={<span className={styles.placeholder}>（尚未填写任务要求）</span>} />
       </div>
     </header>
-    {promptImage && <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />}
+    {promptImage && <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" style={promptImageWidth === null ? undefined : { width: `${promptImageWidth}%`, maxHeight: 'none' }} />}
     <section className={styles.answer} aria-label="学生作答与答案对照">
       <div className={styles.answerContent} style={{ '--task-text-size': `${fontSize}px` } as React.CSSProperties}>
         <div className={taskStyles.lectureBody}>

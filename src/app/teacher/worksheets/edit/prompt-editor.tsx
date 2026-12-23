@@ -12,6 +12,9 @@ import type { WorksheetQuestionNode } from '@/lib/types';
 import {
   BLANK_MARK_TEXT,
   DEFAULT_PROMPT_STYLE,
+  PROMPT_FONT_SIZE_MAX,
+  PROMPT_FONT_SIZE_MIN,
+  PROMPT_FONT_SIZE_PRESETS,
   blankRuns,
   convertBlankMarks,
   insertBlank,
@@ -22,6 +25,7 @@ import {
   promptBlankWidth,
   isPlainRuns,
   rangeColor,
+  rangeFontSize,
   rangeHasKey,
   recognizeBlanks,
   remapRuns,
@@ -34,7 +38,10 @@ import {
 } from '@/lib/worksheet-prompt-marks';
 import {
   WORKSHEET_TEXT_COLORS,
+  PROMPT_IMAGE_WIDTH_MAX,
+  PROMPT_IMAGE_WIDTH_MIN,
   readPromptImage,
+  readPromptImageWidth,
   readPromptRunsFor,
   worksheetAssetUrl,
 } from '@/lib/worksheet-presentation';
@@ -134,6 +141,7 @@ interface ToolbarState {
   underline: boolean;
   emphasis: boolean;
   color: string;
+  fontSize: number | null;
 }
 
 const NO_SELECTION: ToolbarState = {
@@ -143,6 +151,7 @@ const NO_SELECTION: ToolbarState = {
   underline: false,
   emphasis: false,
   color: DEFAULT_PROMPT_STYLE.color,
+  fontSize: null,
 };
 
 /**
@@ -280,6 +289,60 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
 
   const runs = readPromptRunsFor(node);
   const imageUrl = readPromptImage(node);
+  const imageWidth = readPromptImageWidth(node);
+  const [imageDragWidth, setImageDragWidth] = useState<number | null>(null);
+  const [imageNatural, setImageNatural] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => { setImageNatural(null); }, [imageUrl]);
+  const imageFrameRef = useRef<HTMLDivElement | null>(null);
+  const imageDragRef = useRef<{ startX: number; startWidth: number; containerWidth: number; side: 'west' | 'east'; moved: boolean } | null>(null);
+  const imageDragWidthRef = useRef<number | null>(null);
+  imageDragWidthRef.current = imageDragWidth;
+  const displayImageWidth = imageDragWidth ?? imageWidth;
+  const imageAspect = imageNatural && imageNatural.height > 0 ? imageNatural.width / imageNatural.height : null;
+  const imageFrameStyle = displayImageWidth !== null
+    ? { width: `${displayImageWidth}%` }
+    : imageNatural && imageAspect
+      ? { width: `min(${imageNatural.width}px, 100%, ${(360 * imageAspect).toFixed(2)}px)` }
+      : undefined;
+  const imageFillsFrame = displayImageWidth !== null || Boolean(imageNatural);
+
+  const startImageResize = (side: 'west' | 'east', event: React.PointerEvent<HTMLElement>) => {
+    const frame = imageFrameRef.current;
+    const container = frame?.parentElement;
+    if (!frame || !container) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const containerWidth = container.getBoundingClientRect().width;
+    if (containerWidth <= 0) return;
+    const startWidth = Math.min(PROMPT_IMAGE_WIDTH_MAX, Math.max(PROMPT_IMAGE_WIDTH_MIN, frame.getBoundingClientRect().width / containerWidth * 100));
+    imageDragRef.current = { startX: event.clientX, startWidth, containerWidth, side, moved: false };
+    imageDragWidthRef.current = startWidth;
+    setImageDragWidth(startWidth);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch {}
+  };
+  const moveImageResize = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = imageDragRef.current;
+    if (!drag) return;
+    event.preventDefault();
+    const delta = event.clientX - drag.startX;
+    if (Math.abs(delta) > 0) drag.moved = true;
+    const next = Math.min(PROMPT_IMAGE_WIDTH_MAX, Math.max(PROMPT_IMAGE_WIDTH_MIN,
+      drag.startWidth + (drag.side === 'east' ? 1 : -1) * delta / drag.containerWidth * 100));
+    imageDragWidthRef.current = next;
+    setImageDragWidth(next);
+  };
+  const finishImageResize = (commit: boolean, event?: React.PointerEvent<HTMLElement>) => {
+    const drag = imageDragRef.current;
+    if (!drag) return;
+    if (event) {
+      try { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); } catch {}
+    }
+    const finalWidth = imageDragWidthRef.current;
+    imageDragRef.current = null;
+    imageDragWidthRef.current = null;
+    setImageDragWidth(null);
+    if (commit && drag.moved && finalWidth !== null) onDataChange({ promptImageWidth: Math.round(finalWidth) });
+  };
   const editableRef = useRef<HTMLDivElement | null>(null);
   const editorRootRef = useRef<HTMLDivElement | null>(null);
   /** 拼字中（约束 2）。 */
@@ -305,6 +368,39 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
   const typingStyleRef = useRef<{ offset: number; style: PromptStylePatch } | null>(null);
   const pendingCellRangeRef=useRef<ReturnType<typeof selectedCellRange>>(null);
   const colorSelectionRef=useRef<{cell:ReturnType<typeof selectedCellRange>;range:{from:number;to:number}|null}|null>(null);
+  const sizeSelectionRef=useRef<{cell:ReturnType<typeof selectedCellRange>;range:{from:number;to:number}|null}|null>(null);
+  const fontSizeInputRef=useRef<HTMLInputElement|null>(null);
+  const fontSizeBoxRef=useRef<HTMLDivElement|null>(null);
+  const fontSizeMenuRef=useRef<HTMLDivElement|null>(null);
+  const [fontSizeOpen, setFontSizeOpen] = useState(false);
+  const [fontSizeDraft, setFontSizeDraft] = useState('');
+  useEffect(() => {
+    if (document.activeElement === fontSizeInputRef.current) return;
+    setFontSizeDraft(toolbar.fontSize === null ? '' : String(toolbar.fontSize));
+  }, [toolbar.fontSize]);
+  useLayoutEffect(() => {
+    const menu = fontSizeMenuRef.current;
+    const box = fontSizeBoxRef.current;
+    if (!fontSizeOpen || !menu || !box) return;
+    const left = box.getBoundingClientRect().left;
+    const width = menu.getBoundingClientRect().width;
+    menu.style.left = `${Math.max(12 - left, Math.min(0, document.documentElement.clientWidth - 12 - width - left))}px`;
+  }, [fontSizeOpen]);
+  useEffect(() => {
+    if (!fontSizeOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const box = fontSizeBoxRef.current;
+      if (box && event.target instanceof Node && box.contains(event.target)) return;
+      setFontSizeOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setFontSizeOpen(false); };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [fontSizeOpen]);
   const nodeRef=useRef(node);nodeRef.current=node;
 
 
@@ -336,7 +432,12 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
       const caret = caretOffset(el) ?? range?.from ?? nodeRef.current.prompt.length;
       const inherited = styleAt(current, Math.max(0, caret - 1));
       const pending = typingStyleRef.current;
-      setToolbar({ canFormat: true, ...inherited, ...(pending?.offset === caret ? pending.style : {}) });
+      setToolbar({
+        canFormat: true,
+        ...inherited,
+        fontSize: inherited.fontSize ?? null,
+        ...(pending?.offset === caret ? pending.style : {}),
+      });
       return;
     }
     setToolbar({
@@ -346,6 +447,7 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
       underline: rangeHasKey(current, range.from, range.to, 'underline'),
       emphasis: rangeHasKey(current, range.from, range.to, 'emphasis'),
       color: rangeColor(current, range.from, range.to) || DEFAULT_PROMPT_STYLE.color,
+      fontSize: rangeFontSize(current, range.from, range.to),
     });
   }, []);
 
@@ -715,6 +817,26 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
     refreshToolbar();
   };
 
+  const commitFontSize = (close = false) => {
+    const raw = fontSizeDraft.trim();
+    const saved = sizeSelectionRef.current ?? undefined;
+    if (raw === '') {
+      applyToSelection({ fontSize: null }, saved);
+      if (close) setFontSizeOpen(false);
+      return;
+    }
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) {
+      setFontSizeDraft(toolbar.fontSize === null ? '' : String(toolbar.fontSize));
+      if (close) setFontSizeOpen(false);
+      return;
+    }
+    const value = Math.min(PROMPT_FONT_SIZE_MAX, Math.max(PROMPT_FONT_SIZE_MIN, Math.round(parsed)));
+    setFontSizeDraft(String(value));
+    applyToSelection({ fontSize: value }, saved);
+    if (close) setFontSizeOpen(false);
+  };
+
   /** 点击结构化横线定位到同一 ID 的设置，不依赖显示空号。表格入口滚到可编辑网格。 */
   const handleEditableClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -984,6 +1106,68 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
                 {button.label}
               </button>
             ))}
+            {!basicFormatting && (
+              <div className="worksheet-editor-fontsize-control" ref={fontSizeBoxRef}>
+                <button
+                  type="button"
+                  className="worksheet-editor-fontsize-trigger"
+                  disabled={!toolbar.canFormat}
+                  aria-haspopup="dialog"
+                  aria-expanded={fontSizeOpen}
+                  aria-label="任务描述文字大小"
+                  title={toolbar.canFormat ? '文字大小' : '请先选中表格中的文字'}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => {
+                    sizeSelectionRef.current = { cell: pendingCellRangeRef.current, range: pendingRangeRef.current };
+                    setFontSizeDraft(toolbar.fontSize === null ? '' : String(toolbar.fontSize));
+                    setFontSizeOpen(open => !open);
+                  }}
+                >
+                  <span className="worksheet-editor-fontsize-glyph" aria-hidden="true">A</span>
+                  <span className="worksheet-editor-fontsize-caret" aria-hidden="true">▾</span>
+                </button>
+                {fontSizeOpen && (
+                  <div className="worksheet-editor-color-menu worksheet-editor-fontsize-menu" ref={fontSizeMenuRef} role="dialog" aria-label="文字大小选择">
+                    <div className="worksheet-editor-fontsize-custom">
+                      <label htmlFor={`${node.id}-fontsize`}>自定义</label>
+                      <input
+                        ref={fontSizeInputRef}
+                        id={`${node.id}-fontsize`}
+                        type="number"
+                        min={PROMPT_FONT_SIZE_MIN}
+                        max={PROMPT_FONT_SIZE_MAX}
+                        step={1}
+                        value={fontSizeDraft}
+                        placeholder="默认"
+                        aria-label="自定义文字大小（像素）"
+                        onChange={event => setFontSizeDraft(event.target.value)}
+                        onKeyDown={event => {
+                          if (event.key === 'Enter') { event.preventDefault(); commitFontSize(true); }
+                        }}
+                      />
+                      <span>px</span>
+                      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => commitFontSize(true)}>应用</button>
+                    </div>
+                    <div className="worksheet-editor-fontsize-options" role="listbox" aria-label="常用字号">
+                      <button type="button" role="option" aria-selected={toolbar.fontSize === null}
+                        className={`worksheet-editor-color-option${toolbar.fontSize === null ? ' is-active' : ''}`}
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={() => { applyToSelection({ fontSize: null }, sizeSelectionRef.current ?? undefined); setFontSizeOpen(false); }}>
+                        默认字号
+                      </button>
+                      {PROMPT_FONT_SIZE_PRESETS.map(size => (
+                        <button key={size} type="button" role="option" aria-selected={toolbar.fontSize === size}
+                          className={`worksheet-editor-color-option${toolbar.fontSize === size ? ' is-active' : ''}`}
+                          onMouseDown={event => event.preventDefault()}
+                          onClick={() => { applyToSelection({ fontSize: size }, sizeSelectionRef.current ?? undefined); setFontSizeOpen(false); }}>
+                          {size} px
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="worksheet-editor-color-control" ref={colorBoxRef}>
               <button
                 type="button"
@@ -1235,8 +1419,44 @@ export function PromptEditor({ heading, node, onPromptChange, onDataChange, onRe
           放在**框外面**：它夹在工具条与正文中间的话，那个框就不像一个整体了。 */}
       {imageUrl && (
         <div className="worksheet-editor-upload-preview">
-          <img src={worksheetAssetUrl(imageUrl)} alt="任务描述配图预览" />
-          <button type="button" className="worksheet-editor-image-remove" aria-label="移除任务描述配图" title="移除图片" onClick={() => onDataChange({ promptImageUrl: undefined })} />
+          <div
+            ref={imageFrameRef}
+            className="worksheet-editor-upload-frame"
+            data-resizing={imageDragWidth !== null || undefined}
+            style={imageFrameStyle}
+          >
+            <img
+              src={worksheetAssetUrl(imageUrl)}
+              alt="任务描述配图预览"
+              draggable={false}
+              style={imageFillsFrame ? { width: '100%' } : undefined}
+              onLoad={event => {
+                const image = event.currentTarget;
+                if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+                  setImageNatural({ width: image.naturalWidth, height: image.naturalHeight });
+                }
+              }}
+            />
+            <button type="button" className="worksheet-editor-image-remove" aria-label="移除任务描述配图" title="移除图片" onClick={() => onDataChange({ promptImageUrl: undefined, promptImageWidth: undefined })} />
+            {(['west', 'east'] as const).map(side => (['top', 'bottom'] as const).map(vertical => {
+              const corner = `${vertical}-${side}`;
+              return (
+                <span
+                  key={corner}
+                  role="button"
+                  className={`worksheet-editor-image-handle is-${corner}`}
+                  data-side={side}
+                  aria-label="拖动调整图片大小"
+                  title="拖动调整图片大小"
+                  onPointerDown={event => startImageResize(side, event)}
+                  onPointerMove={moveImageResize}
+                  onPointerUp={event => finishImageResize(true, event)}
+                  onPointerCancel={event => finishImageResize(false, event)}
+                />
+              );
+            }))}
+            {imageDragWidth !== null && <output className="worksheet-editor-image-size-badge">{Math.round(imageDragWidth)}%</output>}
+          </div>
         </div>
       )}
       {uploadError && <p className="worksheet-editor-upload-error" role="alert">{uploadError}</p>}

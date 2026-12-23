@@ -30,7 +30,7 @@ import { answerModeView, normalizeAnswerMode, normalizeOpenQuestions } from '@/l
 import { resolveFullPoints, resolveRewardScale, resolveWorksheetFullStep, rewardAmount, type RewardScale } from '@/lib/worksheet-reward';
 import { aiScoredFor, correctKeysFromPayload, isMultipleChoice, questionCanEarnReward, questionTypeLabel, questionTypeNickname, studentVisibleGroups, type AnswerableGroup } from '@/lib/worksheet-questions';
 import { questionTypeIcon } from '@/lib/worksheet-question-icons';
-import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
+import { readPromptImage, readPromptImageWidth, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { readBlankCount } from '@/lib/worksheet-answer-value';
 import { fillWholeScore, fillSettingsFor, hasExplicitFillGrading } from '@/lib/worksheet-fill-modes';
 import { PromptText } from '@/lib/worksheet-prompt-text';
@@ -496,6 +496,7 @@ export function WorksheetQuestionList({
           },
         };
         const promptImage = readPromptImage(node);
+        const promptImageWidth = readPromptImageWidth(node);
         const feedbackReady = (interactive || reviewOnly) && !reviewPending && !submitting[node.id] && currentFeedbackAvailable;
         const gradeState = feedbackReady ? gradeStates?.[node.id] : undefined;
         const currentScore = feedbackReady ? scores?.[node.id] ?? null : null;
@@ -794,7 +795,7 @@ export function WorksheetQuestionList({
               {!ordinaryTheme && !placement && questionMeta}
             </div>
             {promptImage && <ThemePart part="image" label="配图">
-              <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />
+              <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" style={promptImageWidth === null ? undefined : { width: `${promptImageWidth}%`, maxHeight: 'none' }} />
             </ThemePart>}
 
             {hideAnswerPreview ? null

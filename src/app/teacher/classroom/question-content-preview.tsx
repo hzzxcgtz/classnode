@@ -2,7 +2,7 @@
 
 import type { WorksheetQuestionNode } from '@/lib/types';
 import { PromptText } from '@/lib/worksheet-prompt-text';
-import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
+import { readPromptImage, readPromptImageWidth, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { readOptions, readOrderItems, readMatchLeft, readMatchRight, readCategorizeItems, readCategorizeZones, questionTypeLabel, TRUE_FALSE_OPTIONS } from '@/lib/worksheet-questions';
 import { fillSettingsFor, sharedPoolChoices } from '@/lib/worksheet-fill-modes';
 import { readDrawingBackground, readDrawingTool } from '@/lib/worksheet-drawing';
@@ -26,6 +26,7 @@ function EntryPreview({ item, fallback }: { item: { text: string; imageUrl?: str
 export function QuestionContentPreview({ node, showType = true }: { node: WorksheetQuestionNode; showType?: boolean }) {
   const runs = readPromptRunsFor(node);
   const image = readPromptImage(node);
+  const imageWidth = readPromptImageWidth(node);
   const options = node.type === 'true-false' ? TRUE_FALSE_OPTIONS : readOptions(node);
   const left = node.type === 'match' ? readMatchLeft(node) : [];
   const right = node.type === 'match' ? readMatchRight(node) : [];
@@ -39,7 +40,7 @@ export function QuestionContentPreview({ node, showType = true }: { node: Worksh
   return <div className={styles.preview}>
     {showType && <QuestionTypeBadge node={node} />}
     <div className={styles.prompt}><PromptText text={node.prompt} runs={runs} table={node.data.table} placeholder="任务要求未填写" /></div>
-    {image && <img className={styles.image} src={worksheetAssetUrl(image)} alt="任务要求配图" />}
+    {image && <img className={styles.image} src={worksheetAssetUrl(image)} alt="任务要求配图" style={{ marginLeft: 'auto', marginRight: 'auto', ...(imageWidth === null ? {} : { width: `${imageWidth}%` }) }} />}
     {options.length>0 && ['single-choice','multi-choice','true-false'].includes(node.type) && <ul className={styles.items}>{options.map(option=><li key={option.key}><b>{option.key}</b><span><PromptText text={option.text} placeholder="" />{option.imageUrl && <img className={styles.image} src={worksheetAssetUrl(option.imageUrl)} alt={`${option.key}选项配图`} />}</span></li>)}</ul>}
     {left.length>0 && <div className={styles.match}><div><small>左侧</small>{left.map((item,index)=><p key={item.id}><EntryPreview item={item} fallback={`左侧条目 ${index + 1} 配图`} /></p>)}</div><div><small>右侧</small>{right.map((item,index)=><p key={item.id}><EntryPreview item={item} fallback={`右侧条目 ${index + 1} 配图`} /></p>)}</div></div>}
     {items.length>0 && <ul className={`${styles.items}${imageOnlyItems ? ` ${styles.itemsImageGrid}` : ''}`}>{items.map((item,index)=><li key={item.id}><b>{index+1}</b><EntryPreview item={item} fallback={`条目 ${index + 1} 配图`} /></li>)}</ul>}

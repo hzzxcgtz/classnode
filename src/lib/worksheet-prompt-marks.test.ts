@@ -40,6 +40,7 @@ import {
   normalizePastedText,
   promptRunStyle,
   rangeColor,
+  rangeFontSize,
   rangeHasKey,
   readPromptRuns,
   recognizeBlanks,
@@ -202,6 +203,22 @@ test('设 bold=false 把加粗清掉，清完与左右合并回一条', () => {
   const cleared = setStyleOnRange(runs, text, 2, 4, { bold: false });
   assert.equal(shape(cleared), '0-8');
   assert.ok(isPlainRuns(cleared), '全清掉 ⇒ 又变回「没有格式」');
+});
+
+test('字号以像素值随分段保存，非法值在读入时回退到默认字号', () => {
+  const text = '光合作用';
+  const sized = setStyleOnRange(readPromptRuns(undefined, text), text, 1, 3, { fontSize: 24 });
+  assert.equal(sized.length, 3);
+  assert.equal(sized[1].fontSize, 24);
+  assert.equal(rangeFontSize(sized, 1, 3), 24);
+  assert.equal(rangeFontSize(sized, 0, 4), null);
+  assert.equal(promptRunStyle(sized[1]).fontSize, '24px');
+  assert.equal(isPlainRuns(sized), false);
+  assert.deepEqual(readPromptRuns(JSON.parse(JSON.stringify(sized)), text), sized);
+  const cleared = setStyleOnRange(sized, text, 1, 3, { fontSize: null });
+  assert.ok(isPlainRuns(cleared), '恢复默认字号后与默认段落合并');
+  const bad = readPromptRuns([{ start: 0, end: 4, fontSize: 999 }], text);
+  assert.equal('fontSize' in bad[0], false, '越界字号不生效，旧数据形状不变');
 });
 
 test('🔴 color 是**覆盖**不是并存：同一段文字上永远只有一个颜色', () => {

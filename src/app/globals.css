@@ -4358,7 +4358,7 @@ tr:hover td {
   display: block;
   max-width: min(100%, 420px);
   max-height: 220px;
-  margin: 0 0 12px;
+  margin: 0 auto 12px;
   border-radius: 9px;
   object-fit: contain;
 }
@@ -7945,6 +7945,89 @@ tr:hover td {
   cursor: pointer;
 }
 
+.worksheet-editor-fontsize-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.worksheet-editor-fontsize-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 38px;
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid #dbe3ee;
+  border-radius: 6px;
+  background: #fff;
+  color: #64748b;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.worksheet-editor-fontsize-trigger:disabled { opacity: .5; cursor: default; }
+.worksheet-editor-fontsize-glyph { display: block; font-size: 0.9rem; line-height: 1; }
+.worksheet-editor-fontsize-caret { font-size: 0.625rem; line-height: 1; }
+
+.worksheet-editor-fontsize-menu {
+  width: 204px;
+  max-height: min(70vh, 440px);
+  overflow-y: auto;
+}
+
+.worksheet-editor-fontsize-custom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid #e6edf4;
+  color: #475569;
+  font-size: 0.75rem;
+}
+
+.worksheet-editor-fontsize-custom input {
+  width: 58px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 1px solid #d7e1ec;
+  border-radius: 6px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.813rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.worksheet-editor-fontsize-custom input::placeholder { color: #94a3b8; font-weight: 500; }
+.worksheet-editor-fontsize-custom > button {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--primary, #4f46e5);
+  color: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.worksheet-editor-fontsize-custom > button:hover { filter: brightness(1.05); }
+
+.worksheet-editor-fontsize-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding-top: 4px;
+}
+
 .worksheet-editor-tool-group.is-insert {
   flex-wrap: wrap;
 }
@@ -8426,18 +8509,72 @@ tr:hover td {
 }
 
 .worksheet-editor-upload-preview {
+  display: block;
+  width: 100%;
+  max-width: 744px;
+  margin: 10px auto 0;
+}
+
+.worksheet-editor-upload-frame {
   position: relative;
-  display: inline-block;
+  width: fit-content;
   max-width: 100%;
-  margin-top: 10px;
+  margin: 0 auto;
 }
 
 .worksheet-editor-upload-preview img {
   display: block;
+  width: auto;
   max-width: 100%;
-  max-height: 300px;
+  height: auto;
+  margin: 0 auto;
   border-radius: 9px;
-  object-fit: contain;
+}
+
+/* 编辑预览不按最大高度裁切：图片盒子与画面严格同尺寸，四角手柄才贴得住图片四角。 */
+.worksheet-editor-upload-preview .worksheet-editor-upload-frame img {
+  min-width: 0;
+  min-height: 0;
+}
+
+
+.worksheet-editor-upload-frame[data-resizing] { user-select: none; }
+
+.worksheet-editor-image-handle {
+  position: absolute;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--primary, #4f46e5);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  cursor: nwse-resize;
+}
+
+.worksheet-editor-image-handle:hover { background: #eef2ff; }
+.worksheet-editor-image-handle.is-top-west { left: 0; top: 0; cursor: nwse-resize; }
+.worksheet-editor-image-handle.is-top-east { left: 100%; top: 0; cursor: nesw-resize; }
+.worksheet-editor-image-handle.is-bottom-west { left: 0; top: 100%; cursor: nesw-resize; }
+.worksheet-editor-image-handle.is-bottom-east { left: 100%; top: 100%; cursor: nwse-resize; }
+
+.worksheet-editor-image-size-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .worksheet-editor-upload-preview button {

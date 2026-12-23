@@ -9,7 +9,7 @@ import type { WorksheetQuestionNode } from '@/lib/types';
 import { AudioBody } from './audio-body';
 import { blankSlots } from '@/lib/worksheet-fill-modes';
 import { PromptText } from '@/lib/worksheet-prompt-text';
-import { readPromptImage, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
+import { readPromptImage, readPromptImageWidth, readPromptRunsFor, worksheetAssetUrl } from '@/lib/worksheet-presentation';
 import { fixedBlankWidth, fillSettingsFor, placedValue, sharedPoolChoices } from '@/lib/worksheet-fill-modes';
 import { usePointerDrag, type DragPoint } from '../use-pointer-drag';
 import { CorrectAnswerNote } from './correct-answer-note';
@@ -73,6 +73,7 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
   const settings = useMemo(() => fillSettingsFor(node, runs), [node, runs]);
   const poolChoices = useMemo(() => sharedPoolChoices(node), [node]);
   const promptImage = readPromptImage(node);
+  const promptImageWidth = readPromptImageWidth(node);
   // ★ 2026-09-28：空的布局只算一次（表格空占哪几号、表格从哪一号开始）
   const layout = blankLayout(node);
   const poolValues = useMemo(() => draft.texts.filter((_, index) => settings[index]?.mode === 'pool'), [draft.texts, settings]);
@@ -277,7 +278,7 @@ export function ChoiceBlankAnswer({ node, draft, onChange, disabled, wrongBlankI
         />
       </div></ThemePart>
       {promptImage && <ThemePart part="image" label="配图">
-        <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" />
+        <img className={styles.promptImage} src={worksheetAssetUrl(promptImage)} alt="任务配图" style={promptImageWidth === null ? undefined : { width: `${promptImageWidth}%`, maxHeight: 'none' }} />
       </ThemePart>}
       {hasWordPool && (
         <ThemePart part="pool" label="待选词"><div className={styles.choicePoolArea}>

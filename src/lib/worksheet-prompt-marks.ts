@@ -51,6 +51,8 @@ export interface PromptTextStyle {
   underline: boolean;
   emphasis: boolean;
   color: string;
+  /** 题干文字字号（px）；未设置 = 跟随学习单默认字号。旧数据没有这个字段。 */
+  fontSize?: number;
 }
 
 /** 一条分段：`[start, end)` 上的**一整份样式**，外加「它是不是一个填空域」。 */
@@ -91,6 +93,14 @@ export const DEFAULT_PROMPT_STYLE: PromptTextStyle = {
   emphasis: false,
   color: '#1e293b',
 };
+
+/** 题干文字可输入的字号范围（px）。 */
+export const PROMPT_FONT_SIZE_MIN = 8;
+export const PROMPT_FONT_SIZE_MAX = 72;
+export const PROMPT_FONT_SIZE_PRESETS = [12, 14, 16, 18, 20, 24, 28, 32, 36, 48] as const;
+export function isPromptFontSize(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= PROMPT_FONT_SIZE_MIN && value <= PROMPT_FONT_SIZE_MAX;
+}
 
 /**
  * 可选的文字颜色。
@@ -137,6 +147,8 @@ export interface PromptStylePatch {
   underline?: boolean;
   emphasis?: boolean;
   color?: string;
+  /** 数字 = 设置字号（px）；null = 恢复跟随默认。 */
+  fontSize?: number | null;
 }
 
 function isKnownColor(value: unknown): boolean {
@@ -154,6 +166,7 @@ function styleOf(run: PromptRun): PromptTextStyle {
     underline: run.underline,
     emphasis: run.emphasis,
     color: run.color,
+    ...(isPromptFontSize(run.fontSize) ? {fontSize: run.fontSize} : {}),
     ...(run.frame ? {frame: run.frame, frameId: run.frameId, ...(run.frameBorderColor ? {frameBorderColor:run.frameBorderColor} : {}), ...(run.frameFillColor ? {frameFillColor:run.frameFillColor} : {})} : {}),
   };
 }
@@ -163,7 +176,9 @@ function sameStyle(a: PromptTextStyle, b: PromptTextStyle): boolean {
     && a.italic === b.italic
     && a.underline === b.underline
     && a.emphasis === b.emphasis
-    && a.color === b.color && a.frame === b.frame && a.frameId === b.frameId && a.frameBorderColor === b.frameBorderColor && a.frameFillColor === b.frameFillColor;
+    && a.color === b.color
+    && a.fontSize === b.fontSize
+    && a.frame === b.frame && a.frameId === b.frameId && a.frameBorderColor === b.frameBorderColor && a.frameFillColor === b.frameFillColor;
 }
 
 /**
@@ -242,6 +257,7 @@ function readStyle(item: Record<string, unknown>): PromptTextStyle {
     underline: item.underline === true,
     emphasis: item.emphasis === true,
     color: isKnownColor(item.color) ? (item.color as string).toLowerCase() : DEFAULT_PROMPT_STYLE.color,
+    ...(isPromptFontSize(item.fontSize) ? { fontSize: item.fontSize } : {}),
   };
 }
 
@@ -361,6 +377,15 @@ export function rangeColor(runs: PromptRun[], from: number, to: number): string 
   return covered.every(item => item.color === first) ? first : null;
 }
 
+/** 选区上字号一致时返回那个倍数，不一致（或没选）返回 null。 */
+export function rangeFontSize(runs: PromptRun[], from: number, to: number): number | null {
+  const covered = runsInRange(runs, from, to);
+  if (covered.length === 0) return null;
+  const first = isPromptFontSize(covered[0].fontSize) ? covered[0].fontSize : null;
+  if (first === null) return null;
+  return covered.every(item => item.fontSize === first) ? first : null;
+}
+
 /**
  * 给选区 `[from, to)` 设样式：**先切开、再写、最后合并**。
  *
@@ -387,6 +412,7 @@ export function setStyleOnRange(
     if (typeof value === 'boolean') clean[key] = value;
   });
   if (patch && typeof patch.color === 'string' && isKnownColor(patch.color)) clean.color = patch.color.toLowerCase();
+  if (patch && (patch.fontSize === null || isPromptFontSize(patch.fontSize))) clean.fontSize = patch.fontSize ?? undefined;
   if (patch && ['label', 'oval', 'content', ''].includes(patch.frame as string)) {
     clean.frame = patch.frame || undefined;
     clean.frameId = patch.frame ? patch.frameId : undefined;
@@ -978,6 +1004,7 @@ export function promptRunStyle(run: PromptTextStyle): Record<string, string | nu
     fontWeight: run.bold ? 700 : 400,
     fontStyle: run.italic ? 'italic' : 'normal',
   };
+  if (isPromptFontSize(run.fontSize)) style.fontSize = `${run.fontSize}px`;
   if (run.underline) style.textDecoration = 'underline';
   if (run.emphasis) {
     // ── 着重号的形状：为什么是**一个字符**，而不是 `dot` / `circle` ──────────────

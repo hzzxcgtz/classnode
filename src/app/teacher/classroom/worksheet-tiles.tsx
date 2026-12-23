@@ -110,7 +110,7 @@ export function WorksheetTileContent({ state, answer, compact, recording = false
   answer?: TileAnswer | null;
   /**
    * ★ 2026-12-22（教师）：固定显示学习单时，教师选定了某一道具体任务 ⇒ 全班格子统一看这一题。
-   * 这时顶部写明是哪一题（不再写各人正在做哪一题），进度方格仍照常显示并圈出这一题。
+   * 这时顶部写明是哪一题（不再写各人正在做哪一题），进度方格仍照常显示。
    */
   pinnedTask?: { index: number; label: string; typeLabel: string } | null;
   /** 全屏网格里格子更小、字更小 —— 与 `renderTileContent` 的同一个旋钮同义。 */
@@ -134,7 +134,6 @@ export function WorksheetTileContent({ state, answer, compact, recording = false
                   style={{
                     width: compact ? 8 : 10, height: compact ? 8 : 10, borderRadius: 2,
                     background: CELL_STYLE[status].background, border: `1px solid ${CELL_STYLE[status].border}`,
-                    ...(index === pinnedTask.index ? { boxShadow: '0 0 0 1.5px #365f8d' } : null),
                   }} />
               ))}
             </div>

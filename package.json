@@ -73,6 +73,7 @@
     "micromark-extension-gfm-table": "2.1.1",
     "micromark-extension-gfm-task-list-item": "2.1.0",
     "mind-elixir": "5.15.1",
+    "mtx-decompressor": "1.9.0",
     "next": "15.5.25",
     "opus-media-recorder": "0.8.0",
     "pinyin-pro": "^3.29.5",

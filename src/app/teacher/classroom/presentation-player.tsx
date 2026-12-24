@@ -201,11 +201,18 @@ export function PresentationPlayer({ presentationId, classroomId }: { presentati
 
     async function load() {
       const request = { signal: controller.signal };
-      const [engine, playback, information] = await Promise.all([
-        import('@web-ppt/core'), import('@web-ppt/viewer-core'),
+      const [engine, playback, { eotToTtf }, information] = await Promise.all([
+        import('@web-ppt/core'), import('@web-ppt/viewer-core'), import('mtx-decompressor'),
         presentationRequest(presentationUrl(presentationId), request).then(res => res.json() as Promise<PresentationSummary>),
       ]);
       if (controller.signal.aborted) return;
+      // PowerPoint embeds many Chinese fonts as compressed EOT (.fntdata). The parser only
+      // decodes uncompressed EOT on its own; register the MTX decoder before parsing so the
+      // slider's @font-face rules point at usable TTF/OTF blobs instead of system fallbacks.
+      engine.setFontDecoder(bytes => {
+        try { return eotToTtf(bytes, { maxOutputBytes: 64 * 1024 * 1024 }); }
+        catch { return null; }
+      });
       revision = information.revision;
       const response = await presentationRequest(presentationUrl(presentationId, `/playback?revision=${encodeURIComponent(revision ?? 'initial')}`), request);
       deck = await engine.parse(await response.arrayBuffer());

@@ -50,6 +50,8 @@ export interface ClassroomShellProps {
    * 这里搬的只是**广播**那一层（面板按「有没有这一份单的键」决定用哪个）。
    */
   worksheetOpen: Record<string, string[]>;
+  /** student-view 的周期读取把最新开放清单同步回会话层，避免陈旧广播值长期覆盖读取值。 */
+  onWorksheetOpenSync?: (worksheetId: string, questionIds: string[]) => void;
 }
 
 /** 层的键空间：首页 + 三个模块。 */
@@ -135,7 +137,7 @@ function slideDurationMs(el: HTMLElement | null): number {
  * （滚动位置、换头像弹窗开着没关），而且 §4.6 的切换动画要求两个面板在动画期共存 ——
  * 首页与模块之间也要动画。写成 `step` 的两个分支就没有共存的窗口了。
  */
-export function ClassroomShell({ chat, home, onStepChange, answersLocked, worksheetOpen }: ClassroomShellProps) {
+export function ClassroomShell({ chat, home, onStepChange, answersLocked, worksheetOpen, onWorksheetOpenSync }: ClassroomShellProps) {
   // 外壳与学伴面板共用同一个 setToast（会话级状态由 page.tsx 持有，这里只是转手）。
   const { setToast } = chat;
   /**
@@ -760,6 +762,7 @@ export function ClassroomShell({ chat, home, onStepChange, answersLocked, worksh
               answersLocked={answersLocked}
               // ★ 2026-09-30：同上一条 —— 从会话层的专门 state 搬过来，不读 15 秒快照。
               worksheetOpen={worksheetOpen}
+              onWorksheetOpenSync={onWorksheetOpenSync}
             />
           ) : (
             // 🔴 **这一支是这道编译期门本身，别删。** 三个模块全落地之后 `id` 到这里是

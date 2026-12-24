@@ -75,6 +75,13 @@ export function useClassroomSession(options: ClassroomSessionOptions) {
    *    这与作答数据那条路是同一个性质（那条也不补发），不在本次扩大范围。
    */
   const [worksheetOpen, setWorksheetOpen] = useState<Record<string, string[]>>({});
+  const syncWorksheetOpen = useCallback((worksheetId: string, questionIds: string[]) => {
+    setWorksheetOpen(previous => {
+      const current = previous[worksheetId];
+      if (current && current.length === questionIds.length && current.every((id, index) => id === questionIds[index])) return previous;
+      return { ...previous, [worksheetId]: questionIds };
+    });
+  }, []);
   const [agentDisabled, setAgentDisabled] = useState(false);
   /**
    * 探究空间按需推流：本课堂此刻有没有教师在看探究空间视图（P2 / Ruling 9）。
@@ -670,6 +677,7 @@ export function useClassroomSession(options: ClassroomSessionOptions) {
     paused,
     answersLocked,
     worksheetOpen,
+    syncWorksheetOpen,
     agentDisabled,
     webappDemand,
     shieldWarning,

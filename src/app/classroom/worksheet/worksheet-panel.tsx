@@ -940,9 +940,10 @@ export interface WorksheetPanelProps extends ModulePanelProps {
    * 它一到就覆盖；读取是**底**，它只在没有广播时说话。
    */
   worksheetOpen: Record<string, string[]>;
+  onWorksheetOpenSync?: (worksheetId: string, questionIds: string[]) => void;
 }
 
-export function WorksheetPanel({ active, classroom, session, toast, setToast, answersLocked, worksheetOpen }: WorksheetPanelProps) {
+export function WorksheetPanel({ active, classroom, session, toast, setToast, answersLocked, worksheetOpen, onWorksheetOpenSync }: WorksheetPanelProps) {
   const accent = MODULE_META.worksheet.accent;
   const label = MODULE_META.worksheet.label;
 
@@ -1096,12 +1097,13 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
             aiAdvice: parseAiAdvice(rowsData),
           },
         });
+        onWorksheetOpenSync?.(worksheetId, normalizeOpenQuestions(data.openQuestions));
       } catch {
         if (!cancelled) setLoad({ kind: 'error', message: '网络不太好，学习单没能读出来' });
       }
     })();
     return () => { cancelled = true; controller.abort(); };
-  }, [worksheetId, session?.id, reloadToken]);
+  }, [worksheetId, session?.id, reloadToken, onWorksheetOpenSync]);
 
   // 只更新AI反馈；保留答案数组引用，避免刷新建议时覆盖学生正在编辑的草稿。
   useEffect(() => {
@@ -1132,6 +1134,7 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
         setLoad(previous => previous.kind === 'ready' && previous.worksheet.id === worksheetId
           ? { ...previous, worksheet: { ...previous.worksheet, ...(config ? (() => { const groups = studentVisibleGroups(config.content?.nodes ?? []); return { groups, questions: groups.flatMap(group => group.items.map(item => item.node)), allowResubmit: config.settings?.allowResubmit !== false, reward: resolveRewardScale(config.settings), rewardFullFallback: resolveWorksheetFullStep(config.settings), answerMode: normalizeAnswerMode(config.settings?.answerMode), openQuestions: normalizeOpenQuestions(config.openQuestions) }; })() : {}), aiReferenceScores: parseAiReferenceScores(data), aiAdvice: parseAiAdvice(data) } }
           : previous);
+        if (config) onWorksheetOpenSync?.(worksheetId, normalizeOpenQuestions(config.openQuestions));
       } catch { /* 保留已有反馈，稍后重新取得焦点时重试。 */ }
     };
     const unsubscribe = subscribeWorksheetAnalysisUpdated(event => {
@@ -1146,7 +1149,7 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
     document.addEventListener('visibilitychange', visible);
     // 首次加载已并行读取题目和作答；不要在挂载时再发一轮相同请求。
     return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('worksheet-review-refresh', submitted); unsubscribe(); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); };
-  }, [worksheetId, session?.id, active, reloadToken]);
+  }, [worksheetId, session?.id, active, reloadToken, onWorksheetOpenSync]);
 
   const questions = load.kind === 'ready' ? load.worksheet.questions : [];
   const answers = useWorksheetAnswers({

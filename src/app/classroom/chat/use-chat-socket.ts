@@ -108,6 +108,9 @@ export function useChatSocket(options: ChatSocketOptions) {
       if (generation !== optionsRef.current.chatConnectionGenerationRef.current) return;
       const socket = io(optionsRef.current.SOCKET_URL, { transports: ['websocket', 'polling'] });
       socket.on('connect', () => {
+        // 重连期间可能错过 worksheet-open-changed；清掉旧的广播覆盖值，
+        // 让 student-view 的周期读取重新成为权威来源（随后广播会继续覆盖）。
+        optionsRef.current.setWorksheetOpen({});
         socket.emit('join-classroom', { classroomCode: joinCode, studentId, token });
         optionsRef.current.setConnected(true);
         // 三态补读：广播只在连接存活时能收到，而这个连接成立前有两条空窗 ——

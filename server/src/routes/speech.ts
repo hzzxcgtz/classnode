@@ -1,4 +1,4 @@
-import {TRANSCRIPTION_CONFIG,transcribeRecording,transcriptionConfig} from '../services/audio-transcription.js';
+import {TRANSCRIPTION_CONFIG,TRANSCRIPTION_MAX_ACCOUNTS,transcribeRecording,transcriptionConfig} from '../services/audio-transcription.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { speechConfig, speechToken, listSpeechVoices, synthesizeSpeech, SPEECH_KEY } from '../services/coze-speech.js';
 import {voicePreview,previewText,bundledPreviewVoices} from '../services/voice-preview-store.js';
@@ -32,11 +32,16 @@ router.post('/read',async(req,res)=>{try{
  }catch(e){res.status(502).json({error:e instanceof Error?e.message:'朗读暂不可用，请重试'});}});
 router.get('/transcription-config',async(req,res)=>{try{res.setHeader('Cache-Control','no-store');res.json(await transcriptionConfig(req.app.get('prisma')));}catch{res.status(500).json({error:'读取转写配置失败，请重试'});}});
 router.put('/transcription-config',async(req,res)=>{try{
- const {credentialId,enabled}=req.body??{};
- if(typeof credentialId!=='string'||typeof enabled!=='boolean'||enabled&&!credentialId)return res.status(400).json({error:'开启转写前请选择服务令牌'});
- if(enabled)await speechToken(req.app.get('prisma'),credentialId);
- const value=JSON.stringify({credentialId,enabled});await req.app.get('prisma').setting.upsert({where:{key:TRANSCRIPTION_CONFIG},create:{key:TRANSCRIPTION_CONFIG,value},update:{value}});res.json({ok:true});
-}catch{res.status(400).json({error:'保存失败，请检查令牌是否有效'});}});
+ const {credentialId,credentialIds,enabled}=req.body??{};
+ if(typeof enabled!=='boolean')return res.status(400).json({error:'转写开关格式不正确'});
+ const raw=Array.isArray(credentialIds)?credentialIds:(typeof credentialId==='string'?[credentialId]:[]);
+ if(raw.some((id:unknown)=>typeof id!=='string'))return res.status(400).json({error:'转写令牌格式不正确'});
+ const ids=[...new Set((raw as string[]).filter(id=>id!==''))];
+ if(ids.length>TRANSCRIPTION_MAX_ACCOUNTS)return res.status(400).json({error:`最多选择 ${TRANSCRIPTION_MAX_ACCOUNTS} 个转写令牌`});
+ if(enabled&&ids.length===0)return res.status(400).json({error:'开启转写前请至少选择一个服务令牌'});
+ for(const id of ids)await speechToken(req.app.get('prisma'),id);
+ const value=JSON.stringify({credentialIds:ids,enabled});await req.app.get('prisma').setting.upsert({where:{key:TRANSCRIPTION_CONFIG},create:{key:TRANSCRIPTION_CONFIG,value},update:{value}});res.json({ok:true,credentialIds:ids});
+}catch{return res.status(400).json({error:'保存失败，请检查令牌是否有效'});}});
 const TRANSCRIPTION_RECORDING = /^\/uploads\/classrooms\/([A-Za-z0-9_-]{1,128})\/(?:chat|worksheet)\/chat-[0-9a-f-]+\.ogg$/i;
 function requireTranscriptionAccess(req: Request, res: Response, next: NextFunction){
  if(hasTeacherSession(req))return next();

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type {PrismaClient} from '@prisma/client';
-import {recognizeAudio,transcribeRecording,transcriptionConfig,TRANSCRIPTION_CONFIG} from '../services/audio-transcription.js';
+import {recognizeAudio,transcribeRecording,transcriptionConfig,TRANSCRIPTION_CONFIG,TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY} from '../services/audio-transcription.js';
 test('transcription sends multipart file and handles empty/error upstream responses',async()=>{
  const text=await recognizeAudio(Buffer.from('OggSsample'),'test-token',async(_url,options)=>{
   assert.ok(options?.body instanceof FormData);assert.ok(options.body.get('file') instanceof Blob);assert.equal(new Headers(options.headers).get('Content-Type'),null);
@@ -35,18 +35,38 @@ test('saved transcripts survive service calls, separate recordings and changed b
  }finally{if(previous===undefined)delete process.env.CLASSNODE_DATA_DIR;else process.env.CLASSNODE_DATA_DIR=previous;await fs.rm(dir,{recursive:true,force:true});}
 });
 
-test('批量自动转写最多同时跑两条，其余排队而不是直接失败', async () => {
+test('批量自动转写受并发上限约束，其余排队而不是直接失败', async () => {
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'classnode-asr-queue-'));const previous=process.env.CLASSNODE_DATA_DIR;process.env.CLASSNODE_DATA_DIR=dir;
  const values=new Map<string,string>([[TRANSCRIPTION_CONFIG,JSON.stringify({credentialId:'test',enabled:true})]]);
  const db={setting:{findUnique:async({where}:{where:{key:string}})=>values.has(where.key)?{value:values.get(where.key)}:null,upsert:async({where,create}:{where:{key:string};create:{value:string}})=>{values.set(where.key,create.value);}},platformToken:{findUnique:async()=>({platform:'coze',token:'test-token',expiresAt:null})}} as unknown as PrismaClient;
- const urls=Array.from({length:3},(_,i)=>`/uploads/chat/chat-${String(i+1).repeat(8)}-1111-4111-8111-111111111111.ogg`);
+ const urls=Array.from({length:TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY + 2},(_,i)=>`/uploads/chat/chat-${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111.ogg`);
  await fs.mkdir(path.join(dir,'uploads/chat'),{recursive:true});
  for(const url of urls) await fs.writeFile(path.join(dir,url.slice(1)),'OggS'+url);
  let active=0,max=0,calls=0;
  const fetcher:typeof fetch=async()=>{calls++;active++;max=Math.max(max,active);await new Promise(r=>setTimeout(r,15));active--;return Response.json({code:0,data:{text:'转写结果'}});};
  try{
   const results=await Promise.all(urls.map(url=>transcribeRecording(db,url,true,fetcher)));
-  assert.equal(calls,3);assert.equal(max,2);assert.equal(results.length,3);
+  assert.equal(calls,TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY + 2);assert.equal(max,TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY);assert.equal(results.length,TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY + 2);
+ }finally{if(previous===undefined)delete process.env.CLASSNODE_DATA_DIR;else process.env.CLASSNODE_DATA_DIR=previous;await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('多个扣子账号按账号分别限流并分配转写任务', async () => {
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'classnode-asr-multi-'));const previous=process.env.CLASSNODE_DATA_DIR;process.env.CLASSNODE_DATA_DIR=dir;
+ const values=new Map<string,string>([[TRANSCRIPTION_CONFIG,JSON.stringify({credentialIds:['account-a','account-b'],enabled:true})]]);
+ const db={setting:{findUnique:async({where}:{where:{key:string}})=>values.has(where.key)?{value:values.get(where.key)}:null,upsert:async({where,create}:{where:{key:string};create:{value:string}})=>{values.set(where.key,create.value);}},platformToken:{findUnique:async({where}:{where:{id:string}})=>({platform:'coze',token:`token-${where.id}`,expiresAt:null})}} as unknown as PrismaClient;
+ const count=TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY*2+2;
+ const urls=Array.from({length:count},(_,i)=>`/uploads/chat/chat-${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111.ogg`);
+ await fs.mkdir(path.join(dir,'uploads/chat'),{recursive:true});
+ for(const url of urls) await fs.writeFile(path.join(dir,url.slice(1)),'OggS'+url);
+ let total=0,maxTotal=0;const perAccount=new Map<string,number>(),maxPerAccount=new Map<string,number>();
+ const fetcher:typeof fetch=async(_url,options)=>{const auth=new Headers(options?.headers).get('Authorization')??'';const account=auth.replace('Bearer token-','');total++;maxTotal=Math.max(maxTotal,total);const active=(perAccount.get(account)??0)+1;perAccount.set(account,active);maxPerAccount.set(account,Math.max(maxPerAccount.get(account)??0,active));await new Promise(r=>setTimeout(r,20));perAccount.set(account,active-1);total--;return Response.json({code:0,data:{text:'转写结果'}});};
+ try{
+  const results=await Promise.all(urls.map(url=>transcribeRecording(db,url,true,fetcher)));
+  assert.equal(results.length,count);
+  assert.equal(maxTotal,TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY*2);
+  assert.equal(maxPerAccount.get('account-a'),TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY);
+  assert.equal(maxPerAccount.get('account-b'),TRANSCRIPTION_PER_ACCOUNT_CONCURRENCY);
+  assert.deepEqual((await transcriptionConfig(db)).credentialIds,['account-a','account-b']);
  }finally{if(previous===undefined)delete process.env.CLASSNODE_DATA_DIR;else process.env.CLASSNODE_DATA_DIR=previous;await fs.rm(dir,{recursive:true,force:true});}
 });
 

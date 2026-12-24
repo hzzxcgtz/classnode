@@ -1,4 +1,5 @@
 import { speechConfig } from '../services/coze-speech.js';
+import { transcriptionConfig } from '../services/audio-transcription.js';
 import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { decrypt, encrypt, isEncrypted } from '../services/crypto.js';
@@ -190,6 +191,8 @@ router.delete('/:id', async (req, res) => {
 
     const speech = await speechConfig(prisma);
     if (speech.enabled && speech.credentialId === req.params.id) return res.status(400).json({error:'评价语音朗读正在使用这份令牌，请先在语音朗读设置中更换令牌或关闭朗读。'});
+    const transcription = await transcriptionConfig(prisma);
+    if (transcription.enabled && transcription.credentialIds.includes(req.params.id)) return res.status(400).json({error:'录音转文字正在使用这份令牌，请先在语音设置中取消选择或关闭录音转文字。'});
     await prisma.platformToken.delete({ where: { id: req.params.id } });
     res.json({ success: true });
   } catch (error) {

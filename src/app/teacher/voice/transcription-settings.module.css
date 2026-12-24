@@ -1,2 +1,10 @@
 .form { padding:28px; max-width:780px; box-sizing:border-box; }
 @media(max-width:760px) { .form { padding:20px; max-width:none; } }
+
+.fieldLabel { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.tokenGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.tokenOption { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #d8e2ec; border-radius: 8px; background: #fff; cursor: pointer; word-break: break-word; }
+.tokenOption input { width: 16px; height: 16px; flex: none; accent-color: var(--primary); }
+.tokenOption[data-checked='true'] { border-color: var(--primary); background: #eef4fb; }
+.tokenOption:has(input:disabled) { opacity: .55; cursor: default; }
+.empty { font-size: .813rem; color: #94a3b8; }

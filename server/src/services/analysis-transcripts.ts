@@ -78,7 +78,7 @@ export async function hydrateAudioTranscripts(
   const urls = audioUrlsInEntries(entries);
   if (urls.length === 0) return { entries: [...entries], transcriptByUrl };
   const config = await transcriptionConfig(prisma);
-  const canCreate = config.enabled && Boolean(config.credentialId);
+  const canCreate = config.enabled && config.credentialIds.length > 0;
   await Promise.all(urls.map(async url => {
     try {
       const result = await transcribeRecording(prisma, url, canCreate, fetcher);
@@ -97,7 +97,7 @@ export async function warmAudioTranscripts(prisma: PrismaClient, value: unknown,
   let enabled = false;
   try {
     const config = await transcriptionConfig(prisma);
-    enabled = config.enabled && Boolean(config.credentialId);
+    enabled = config.enabled && config.credentialIds.length > 0;
   } catch (error) {
     warnTranscriptError('自动转写失败', error);
   }

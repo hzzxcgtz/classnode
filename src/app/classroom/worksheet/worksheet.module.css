@@ -3327,7 +3327,7 @@
 .opinionCloudResultIcon { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, #ffd27a, #ff9f5a); color: #fff; box-shadow: 0 0 0 4px rgba(255, 210, 122, .28), 0 4px 12px rgba(214, 123, 60, .25); animation: opinionCloudPop .55s .08s cubic-bezier(.2, 1.4, .4, 1) both; }
 .opinionCloudResultBody { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .opinionCloudResultLabel { font-size: .78rem; line-height: 1.4; letter-spacing: .02em; color: #9c5a2b; font-weight: 500; }
-.opinionCloudResultMessage { font-size: 1rem; line-height: 1.5; font-weight: 700; color: #6b3214; }
+.opinionCloudResultMessage { min-width: 0; font-size: 1rem; line-height: 1.5; font-weight: 700; color: #6b3214; }
 .opinionCloudResult[data-status='pending'] .opinionCloudResultBadge { border-color: #edc98f; background: radial-gradient(circle at 12% 15%, #fffdf5 0%, rgba(255, 253, 245, 0) 55%), linear-gradient(135deg, #fff6dd 0%, #ffeecb 100%); box-shadow: 0 6px 0 rgba(224, 160, 63, .1), 0 10px 24px rgba(224, 160, 63, .2); }
 .opinionCloudResult[data-status='pending'] .opinionCloudResultIcon { background: linear-gradient(135deg, #ffd98a, #f4b85a); box-shadow: 0 0 0 4px rgba(255, 217, 138, .28), 0 4px 12px rgba(196, 126, 18, .22); }
 .opinionCloudResult[data-status='failed'] .opinionCloudResultBadge,

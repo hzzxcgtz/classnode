@@ -10,7 +10,9 @@ import {
   OPINION_CATEGORY_COLORS,
   defaultOpinionCloudCategoryColor,
   opinionCloudCategoryGradient,
+  opinionCloudStudentMessage,
   readOpinionCloudCategories,
+  readOpinionCloudStudentTemplate,
   resolveOpinionCloudWordColor,
   readOpinionCloudClassification,
   resolvedOpinionCloudCategoryColor,
@@ -19,6 +21,7 @@ import {
   type OpinionCloudCategory,
 } from '../services/opinion-cloud.js';
 import { parseOpinionCloudClassification } from '../services/opinion-cloud-classification.js';
+import { myOpinionCloudItem } from '../services/opinion-cloud-publish.js';
 import { wordCloudRequirementsOf, mergeAnalysisFeedback, parseAnalysisFeedback, readAnalysisFeedback } from '../services/analysis-feedback.js';
 
 const categories: OpinionCloudCategory[] = [
@@ -231,4 +234,31 @@ test('颜色只是展示设置：改颜色不改变归类版本，也不进入 A
   assert.equal(opinionCloudClassificationVersion(colored), opinionCloudClassificationVersion(node));
   assert.deepEqual(opinionCloudCategoriesForAnalysis(colored), opinionCloudCategoriesForAnalysis(node));
   assert.ok(!opinionCloudCategoriesForAnalysis(colored).some(category => 'color' in category));
+});
+
+test('学生端分类文案支持教师自定义模板，占位符替换为分类名，留空回落默认', () => {
+  assert.equal(opinionCloudStudentMessage(undefined, '运动类'), '你被分到了「运动类」这一类～');
+  assert.equal(opinionCloudStudentMessage('   ', '运动类'), '你被分到了「运动类」这一类～');
+  assert.equal(opinionCloudStudentMessage('恭喜你，成为「{分类名称}」啦！', '运动类'), '恭喜你，成为「运动类」啦！');
+  assert.equal(opinionCloudStudentMessage('你在 {分类} 里表现不错', '安静类'), '你在 安静类 里表现不错');
+  assert.equal(opinionCloudStudentMessage('太棒了！', '安静类'), '太棒了！');
+
+  const templated = { ...node, data: { ...node.data, opinionCloudStudentTemplate: '恭喜你，成为「{分类名称}」啦！' } };
+  assert.equal(readOpinionCloudStudentTemplate(templated), '恭喜你，成为「{分类名称}」啦！');
+  assert.deepEqual(opinionCloudCategoryErrors(templated), []);
+  assert.equal(opinionCloudClassificationVersion(templated), opinionCloudClassificationVersion(node), '改文案不触发重新归类');
+  const tooLong = { ...node, data: { ...node.data, opinionCloudStudentTemplate: '字'.repeat(81) } };
+  assert.match(opinionCloudCategoryErrors(tooLong).join('；'), /学生端显示文案须在 80 字以内/);
+});
+
+test('本人分类视图带入教师自定义文案', () => {
+  const templated = { ...node, data: { ...node.data, opinionCloudStudentTemplate: '恭喜你，成为「{分类名称}」啦！' } };
+  const version = opinionCloudClassificationVersion(templated)!;
+  const item = myOpinionCloudItem('q1', templated, true, { status: 'succeeded', categoryVersion: version, categoryId: 'sport' });
+  assert.deepEqual(item, {
+    questionId: 'q1', status: 'classified', categoryId: 'sport', categoryName: '运动类',
+    studentTemplate: '恭喜你，成为「{分类名称}」啦！',
+  });
+  const pending = myOpinionCloudItem('q1', templated, true, { status: 'pending', categoryVersion: version });
+  assert.deepEqual(pending, { questionId: 'q1', status: 'pending' });
 });

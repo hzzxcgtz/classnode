@@ -1,4 +1,5 @@
 import type { MyOpinionCloudItem, MyOpinionCloudStatus } from './opinion-cloud-publish';
+import { opinionCloudStudentMessage } from './opinion-cloud';
 
 const STATUSES: ReadonlySet<string> = new Set(['classified', 'unclassified', 'pending', 'failed']);
 
@@ -22,7 +23,8 @@ export function parseMyOpinionCloudResponse(raw: unknown): Record<string, MyOpin
       const categoryName = typeof row.categoryName === 'string' ? row.categoryName.trim() : '';
       if (!categoryName) continue;
       const categoryId = typeof row.categoryId === 'string' && row.categoryId.trim() ? row.categoryId.trim() : undefined;
-      result[questionId] = { questionId, status: row.status, ...(categoryId ? { categoryId } : {}), categoryName };
+      const studentTemplate = typeof row.studentTemplate === 'string' && row.studentTemplate.trim() ? row.studentTemplate.trim() : undefined;
+      result[questionId] = { questionId, status: row.status, ...(categoryId ? { categoryId } : {}), categoryName, ...(studentTemplate ? { studentTemplate } : {}) };
       continue;
     }
     result[questionId] = { questionId, status: row.status };
@@ -56,7 +58,7 @@ export function withoutOpinionCloudResult(
 export function opinionCloudResultMessage(item: MyOpinionCloudItem): string {
   if (item.status === 'classified') {
     const name = item.categoryName?.trim();
-    return name ? `你被分到了「${name}」这一类～` : '老师正在整理你的回答，稍等一会儿～';
+    return name ? opinionCloudStudentMessage(item.studentTemplate, name) : '老师正在整理你的回答，稍等一会儿～';
   }
   if (item.status === 'unclassified') return '这次没有归入具体分类，你的想法也很独特～';
   if (item.status === 'failed') return '这次暂时没能归类，等老师来看看吧～';

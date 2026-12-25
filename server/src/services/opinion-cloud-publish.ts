@@ -8,6 +8,7 @@
 import {
   opinionCloudClassificationVersion,
   readOpinionCloudCategories,
+  readOpinionCloudStudentTemplate,
   type OpinionCloudClassification,
 } from './opinion-cloud.js';
 
@@ -62,6 +63,8 @@ export interface MyOpinionCloudItem {
   status: MyOpinionCloudStatus;
   categoryId?: string;
   categoryName?: string;
+  /** 教师自定义的学生端提示文案；只在已归类时下发。 */
+  studentTemplate?: string;
 }
 
 /**
@@ -90,7 +93,11 @@ export function myOpinionCloudItem(
     }
     const category = readOpinionCloudCategories(node).find(item => item.id === classification.categoryId);
     if (!category || !category.name.trim()) return { questionId, status: 'pending' };
-    return { questionId, status: 'classified', categoryId: category.id, categoryName: category.name.trim() };
+    const studentTemplate = readOpinionCloudStudentTemplate(node);
+    return {
+      questionId, status: 'classified', categoryId: category.id, categoryName: category.name.trim(),
+      ...(studentTemplate ? { studentTemplate } : {}),
+    };
   }
   return { questionId, status: 'pending' };
 }

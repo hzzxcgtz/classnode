@@ -14,6 +14,9 @@ export const OPINION_CATEGORY_MAX = 6;
 export const OPINION_CATEGORY_NAME_MAX = 20;
 export const OPINION_CATEGORY_CRITERIA_MAX = 200;
 export const OPINION_CLOUD_UNCLASSIFIED = '未归入';
+export const OPINION_CLOUD_STUDENT_TEMPLATE_FIELD = 'opinionCloudStudentTemplate';
+export const OPINION_CLOUD_STUDENT_TEMPLATE_MAX = 80;
+export const OPINION_CLOUD_DEFAULT_STUDENT_MESSAGE = '你被分到了「{分类名称}」这一类～';
 /** 归类协议版本：只在传给模型的分类编号 / 返回解析规则变化时递增，并让旧归类重新排队。 */
 export const OPINION_CLOUD_CLASSIFICATION_PROTOCOL = 2;
 
@@ -173,6 +176,19 @@ export function readOpinionCloudEnabled(node: OpinionCloudNode): boolean {
  * 读分类。这个函数服务编辑页，坏掉 / 空的字段也按行返回，老师才能把没填完的分类补齐；
  * 真正的保存校验在 `opinionCloudCategoryErrors` 里。
  */
+/** 教师自定义的学生端提示文案；留空使用默认文案。仅展示用，不参与归类版本。 */
+export function readOpinionCloudStudentTemplate(node: OpinionCloudNode): string {
+  const raw = node.data?.[OPINION_CLOUD_STUDENT_TEMPLATE_FIELD];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/** 把自定义文案里的 {分类名称} / {分类} 替换成实际分类名。 */
+export function opinionCloudStudentMessage(template: string | undefined, categoryName: string): string {
+  const source = typeof template === 'string' && template.trim() ? template.trim() : OPINION_CLOUD_DEFAULT_STUDENT_MESSAGE;
+  const name = categoryName.trim();
+  return source.split('{分类名称}').join(name).split('{分类}').join(name);
+}
+
 export function readOpinionCloudCategories(node: OpinionCloudNode): OpinionCloudCategory[] {
   const raw = node.data?.[OPINION_CLOUD_CATEGORIES_FIELD];
   if (!Array.isArray(raw)) return [];
@@ -206,6 +222,10 @@ export function opinionCloudCategoryErrors(
   if (rawMode === undefined || rawMode === 'auto') return [];
   if (rawMode !== 'categories') return ['观点云开关状态无效'];
   if (!isOpinionCloudQuestion(node)) return ['当前题型不支持观点云分类'];
+  const template = data[OPINION_CLOUD_STUDENT_TEMPLATE_FIELD];
+  if (template != null && (typeof template !== 'string' || template.trim().length > OPINION_CLOUD_STUDENT_TEMPLATE_MAX)) {
+    return [`学生端显示文案须在 ${OPINION_CLOUD_STUDENT_TEMPLATE_MAX} 字以内`];
+  }
 
   const raw = data[OPINION_CLOUD_CATEGORIES_FIELD];
   if (!Array.isArray(raw)) return ['请设置观点云分类'];

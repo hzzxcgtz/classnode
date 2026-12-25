@@ -4,6 +4,7 @@ import { opinionCloudResultMessage, parseMyOpinionCloudResponse, visibleOpinionC
 
 test('本人分类文案：亲切地告诉学生自己被分在哪一类', () => {
   assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类' }), '你被分到了「运动类」这一类～');
+  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'classified', categoryName: '运动类', studentTemplate: '恭喜你，成为「{分类名称}」啦！' }), '恭喜你，成为「运动类」啦！');
   assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'unclassified' }), '这次没有归入具体分类，你的想法也很独特～');
   assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'pending' }), '老师正在整理你的回答，稍等一会儿～');
   assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'failed' }), '这次暂时没能归类，等老师来看看吧～');
@@ -13,14 +14,14 @@ test('解析本人分类响应：空列表为空对象，有效项按题 id 建�
   assert.deepEqual(parseMyOpinionCloudResponse({ items: [] }), {});
   const parsed = parseMyOpinionCloudResponse({
     items: [
-      { questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类' },
+      { questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类', studentTemplate: '恭喜你，成为「{分类名称}」啦！' },
       { questionId: 'q2', status: 'pending' },
       { questionId: 'q3', status: 'unclassified' },
       { questionId: 'q4', status: 'failed' },
     ],
   });
   assert.deepEqual(parsed, {
-    q1: { questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类' },
+    q1: { questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类', studentTemplate: '恭喜你，成为「{分类名称}」啦！' },
     q2: { questionId: 'q2', status: 'pending' },
     q3: { questionId: 'q3', status: 'unclassified' },
     q4: { questionId: 'q4', status: 'failed' },

@@ -5,10 +5,11 @@ import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import {
   OPINION_CATEGORY_CRITERIA_MAX, OPINION_CATEGORY_MAX, OPINION_CATEGORY_MIN, OPINION_CATEGORY_NAME_MAX,
-  OPINION_CATEGORY_COLORS,
-  defaultOpinionCloudCategoryColor, opinionCloudCategoryErrors, opinionCloudCategoryGradient,
-  readOpinionCloudCategories, readOpinionCloudEnabled, readOpinionCloudMode, resolvedOpinionCloudCategoryColor,
-  type OpinionCloudCategory,
+  OPINION_CATEGORY_COLORS, OPINION_CLOUD_STUDENT_TEMPLATE_FIELD, OPINION_CLOUD_STUDENT_TEMPLATE_MAX,
+  OPINION_CLOUD_DEFAULT_STUDENT_MESSAGE,
+  defaultOpinionCloudCategoryColor, opinionCloudCategoryErrors, opinionCloudCategoryGradient, opinionCloudStudentMessage,
+  readOpinionCloudCategories, readOpinionCloudEnabled, readOpinionCloudMode, readOpinionCloudStudentTemplate,
+  resolvedOpinionCloudCategoryColor, type OpinionCloudCategory,
 } from '@/lib/opinion-cloud';
 import { fillSettingsFor, writeFillSettings, type BlankSlot } from '@/lib/worksheet-fill-modes';
 import { readPromptRunsFor } from '@/lib/worksheet-presentation';
@@ -31,6 +32,10 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
   const title = categoriesMode ? '分类云' : '观点云';
   const TitleIcon = categoriesMode ? IconCategory : IconCloud;
   const categories = readOpinionCloudCategories(node);
+  const rawTemplate = typeof node.data?.[OPINION_CLOUD_STUDENT_TEMPLATE_FIELD] === 'string'
+    ? node.data[OPINION_CLOUD_STUDENT_TEMPLATE_FIELD] as string : '';
+  const studentTemplate = readOpinionCloudStudentTemplate(node);
+  const previewCategory = categories.find(category => category.name.trim())?.name.trim() || '分类名称';
   const issues = enabled && categoriesMode ? opinionCloudCategoryErrors(node) : [];
   const empty = (index = categories.length): OpinionCloudCategory => ({
     id: newItemId(), name: '', criteria: '', color: defaultOpinionCloudCategoryColor(index),
@@ -162,7 +167,17 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
         <span className={styles.count}>{categories.length} / {OPINION_CATEGORY_MAX} 类</span>
       </div>
       {issues.length > 0 && <p className={styles.error} role="alert">{issues[0]}</p>}
-      <p className={styles.note}>分类名称、顺序与颜色会显示在分类云；颜色只影响展示，修改颜色不会重新归类。修改名称、顺序或归类条件后，已提交的作答会自动按新分类重新归类，不需要更新班级分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
+      <div className={styles.studentMessage}>
+        <label className={styles.field}>
+          <span>学生端显示文案<WorksheetFieldTag optional /></span>
+          <input className="input" value={rawTemplate} maxLength={OPINION_CLOUD_STUDENT_TEMPLATE_MAX}
+            aria-label="学生端显示文案" placeholder={OPINION_CLOUD_DEFAULT_STUDENT_MESSAGE}
+            onChange={event => onDataChange({ [OPINION_CLOUD_STUDENT_TEMPLATE_FIELD]: event.target.value })} />
+        </label>
+        <p className={styles.note}>{'可用 {分类名称} 或 {分类} 替换为具体分类名，留空使用默认文案；仅影响“已归类”时的提示。'}</p>
+        <p className={styles.preview}>学生将看到：{opinionCloudStudentMessage(studentTemplate, previewCategory)}</p>
+      </div>
+      <p className={styles.note}>分类名称、顺序与颜色会显示在分类云；颜色与文案只影响展示，修改它们不会重新归类。修改名称、顺序或归类条件后，已提交的作答会自动按新分类重新归类，不需要更新班级分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
       </> : <label className={styles.requirements}>
         <span>观点提炼要求<WorksheetFieldTag optional /></span>
         <textarea className="input" rows={7} maxLength={1200}

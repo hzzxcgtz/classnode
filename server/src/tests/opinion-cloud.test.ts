@@ -11,6 +11,7 @@ import {
   defaultOpinionCloudCategoryColor,
   opinionCloudCategoryGradient,
   readOpinionCloudCategories,
+  resolveOpinionCloudWordColor,
   readOpinionCloudClassification,
   resolvedOpinionCloudCategoryColor,
   readOpinionCloudEnabled,
@@ -217,6 +218,10 @@ test('分类颜色使用预设色板：合法颜色保留，非法颜色校验�
   assert.equal(resolvedOpinionCloudCategoryColor({}, 1), palette[1]);
   assert.match(opinionCloudCategoryGradient('teal')!, /#0891b2/);
   assert.equal(opinionCloudCategoryGradient('bad'), undefined);
+  // 词云布局会按字号重排词语：词对象自带的颜色优先于重排后的位置。
+  assert.equal(resolveOpinionCloudWordColor('violet', 0, 'rose'), 'violet');
+  assert.equal(resolveOpinionCloudWordColor(undefined, 0, 'rose'), 'rose');
+  assert.equal(resolveOpinionCloudWordColor('bad', 2, 'bad'), palette[2]);
 });
 
 test('颜色只是展示设置：改颜色不改变归类版本，也不进入 AI 分类输入', () => {

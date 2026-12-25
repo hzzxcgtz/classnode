@@ -2,7 +2,7 @@
 
 import { useId, useMemo, type CSSProperties, type Ref } from 'react';
 import type { Gradient, Word, WordRendererData } from '@isoterik/react-word-cloud';
-import { OPINION_CATEGORY_COLORS, readOpinionCloudCategoryColor, type OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
+import { OPINION_CATEGORY_COLORS, resolveOpinionCloudWordColor, type OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
 import styles from './classroom-word-cloud.module.css';
 
 export const CLOUD_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -20,14 +20,17 @@ export function useClassroomCloudColors(colorIds?: ReadonlyArray<OpinionCloudCat
       stops: [{ offset: '0%', color: option.start }, { offset: '100%', color: option.end }],
     }));
     const byId = new Map(OPINION_CATEGORY_COLORS.map(option => [option.id, option]));
-    const pick = (index: number) => {
-      const override = readOpinionCloudCategoryColor(overrides[index]);
-      return (override && byId.get(override)) || OPINION_CATEGORY_COLORS[index % OPINION_CATEGORY_COLORS.length];
+    const pick = (index: number, wordColor?: unknown) => {
+      const colorId = resolveOpinionCloudWordColor(wordColor, index, overrides[index]);
+      return byId.get(colorId) ?? OPINION_CATEGORY_COLORS[index % OPINION_CATEGORY_COLORS.length];
     };
     return {
       gradients,
       textColor: (index: number) => pick(index).start,
-      fill: (_word: Word, index: number) => `url(#cloud-${id}-${pick(index).id})`,
+      fill: (word: Word, index: number) => {
+        const wordColor = (word as Word & { colorId?: unknown }).colorId;
+        return `url(#cloud-${id}-${pick(index, wordColor).id})`;
+      },
     };
   }, [id, colorKey]);
 }

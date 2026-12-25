@@ -8,6 +8,7 @@ import type { OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
 import styles from './collection-results.module.css';
 
 type CloudPhrase = { phrase: string; studentIds: string[]; color?: OpinionCloudCategoryColor };
+type ColoredWord = Word & { colorId?: OpinionCloudCategoryColor };
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
 
@@ -15,7 +16,7 @@ const superscriptDigits = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const layoutScales = [1, .82, .67, .55];
 
 function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts, colorIds }: {
-  words: Word[];
+  words: ColoredWord[];
   size: Size;
   fontScale: number;
   selected: string | null;
@@ -171,6 +172,10 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
     (onSelectPhrase ?? setHighlight)(phrase);
   }, [onSelectPhrase, phrases, words]);
   const visibleColorIds = useMemo(() => (colorIds ?? []).slice(0, OPINION_CLOUD_LIMIT), [colorIds]);
+  // d3-cloud 会按字号重排词语；把颜色绑到词对象上，避免按重排后的下标错位。
+  const coloredWords = useMemo<ColoredWord[]>(() => words.map((word, index) => ({
+    ...word, ...(visibleColorIds[index] ? { colorId: visibleColorIds[index] } : {}),
+  })), [words, visibleColorIds]);
   const layoutKey = JSON.stringify([size, fontScale, wordSnapshot, visibleColorIds]);
 
   useEffect(() => {
@@ -189,6 +194,6 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
 
   return <div ref={host} className={styles.cloud} data-presentation={presentation || undefined}
     role="group" aria-label={label ?? '按提及人数展示前十条观点'}>
-    {size && words.length > 0 && <OpinionLayout key={layoutKey} words={words} size={size} fontScale={fontScale} showCounts={showCounts} selected={selectedWord} onSelect={selectWord} colorIds={visibleColorIds} />}
+    {size && words.length > 0 && <OpinionLayout key={layoutKey} words={coloredWords} size={size} fontScale={fontScale} showCounts={showCounts} selected={selectedWord} onSelect={selectWord} colorIds={visibleColorIds} />}
   </div>;
 }

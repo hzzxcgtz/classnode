@@ -59,6 +59,13 @@ export function resolvedOpinionCloudCategoryColor(category: { color?: unknown },
   return readOpinionCloudCategoryColor(category.color) ?? defaultOpinionCloudCategoryColor(index);
 }
 
+/** 词云布局会按字号重排词语，颜色必须跟着词本身走，不能按重排后的下标分配。 */
+export function resolveOpinionCloudWordColor(wordColor: unknown, index: number, fallback?: unknown): OpinionCloudCategoryColor {
+  return readOpinionCloudCategoryColor(wordColor)
+    ?? readOpinionCloudCategoryColor(fallback)
+    ?? defaultOpinionCloudCategoryColor(index);
+}
+
 export function opinionCloudCategoryGradient(value: unknown): string | undefined {
   const option = opinionCloudCategoryColorOption(value);
   return option ? `linear-gradient(135deg, ${option.start}, ${option.end})` : undefined;

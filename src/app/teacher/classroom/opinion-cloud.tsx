@@ -4,7 +4,7 @@ import { opinionFontWeights, orderedOpinions, rankedOpinions, OPINION_CLOUD_LIMI
 import { WordCloud, type ComputedWordData, type Word, type WordRendererData } from '@isoterik/react-word-cloud';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from 'react';
 import { CLOUD_FONT, ClassroomCloudWord, horizontalCloudWord, useClassroomCloudColors } from './classroom-word-cloud';
-import type { OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
+import { readOpinionCloudCategoryColor, type OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
 import styles from './collection-results.module.css';
 
 type CloudPhrase = { phrase: string; studentIds: string[]; color?: OpinionCloudCategoryColor };
@@ -171,7 +171,12 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
     const phrase = phrases[words.findIndex(item => item.text === word)]?.phrase ?? null;
     (onSelectPhrase ?? setHighlight)(phrase);
   }, [onSelectPhrase, phrases, words]);
-  const visibleColorIds = useMemo(() => (colorIds ?? []).slice(0, OPINION_CLOUD_LIMIT), [colorIds]);
+  // 父组件每次快照轮询都会重渲染并传入新数组；颜色序列没变时必须保持引用稳定，
+  // 否则 WordCloud 会把「words 变了」当成重排信号，分类云跟着每轮闪烁重排。
+  const colorKey = (colorIds ?? []).slice(0, OPINION_CLOUD_LIMIT).map(value => value ?? '').join(',');
+  const visibleColorIds = useMemo<ReadonlyArray<OpinionCloudCategoryColor | undefined>>(() => (
+    colorKey ? colorKey.split(',').map(value => readOpinionCloudCategoryColor(value)) : []
+  ), [colorKey]);
   // d3-cloud 会按字号重排词语；把颜色绑到词对象上，避免按重排后的下标错位。
   const coloredWords = useMemo<ColoredWord[]>(() => words.map((word, index) => ({
     ...word, ...(visibleColorIds[index] ? { colorId: visibleColorIds[index] } : {}),

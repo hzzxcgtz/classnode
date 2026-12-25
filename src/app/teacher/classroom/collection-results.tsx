@@ -125,7 +125,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
     : categoryDisplay ? (categorySubmitted > 0 ? categoryPhrases : [])
       : loadingPreference ? []
         : rankedOpinions(reportPhrases ?? []), [loadingPreference, usingPrepared, prepared?.phrases, categoryDisplay, categorySubmitted, categoryPhrases, reportPhrases]);
-  const sharedPhrases = allPhrases.slice(0, OPINION_CLOUD_LIMIT);
+  const sharedPhrases = useMemo(() => allPhrases.slice(0, OPINION_CLOUD_LIMIT), [allPhrases]);
   const [opinionView, setOpinionView] = useState<'cloud' | 'list'>('cloud');
   const distribution = stats.distribution;
   const views: View[] = [];

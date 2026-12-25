@@ -852,15 +852,24 @@ test('归类按扣子账号负载均衡：配置了分担智能体后并发分�
   assert.equal(usedKeys.length, 4, '4 份作答应同时外发');
   assert.deepEqual([...new Set(usedKeys)].sort(), ['fake-key', 'fake-key-b'], '并发请求应分摊到两个扣子账号');
   releaseAll();
+  // 用一个查询轮询，避免每 10ms 并发 4 条查询与 SQLite 单连接的归类写入争抢（Windows CI 会因此超时）。
+  const classificationStatuses = async () => (await prisma.worksheetAnswerReview.findMany({
+    where: { source: 'student', answer: { response: { classroomId: classroom.id, participantId: { in: participants } } } },
+    orderBy: { createdAt: 'desc' }, select: { opinionClassification: true, answer: { select: { response: { select: { participantId: true } } } } },
+  })).map(row => ({
+    participantId: row.answer.response.participantId,
+    status: (row.opinionClassification as { status?: string; error?: string } | null)?.status,
+    error: (row.opinionClassification as { status?: string; error?: string } | null)?.error,
+  }));
   let finished = false;
+  let lastStatuses: Awaited<ReturnType<typeof classificationStatuses>> = [];
   for (let attempt = 0; attempt < 300; attempt++) {
-    const rows = await Promise.all(participants.map(participantId => prisma.worksheetAnswerReview.findFirst({
-      where: { source: 'student', answer: { response: { participantId } } },
-      orderBy: { createdAt: 'desc' }, select: { opinionClassification: true, question: true } })));
-    if (rows.every(row => (row?.opinionClassification as { status?: string } | null)?.status === 'succeeded')) { finished = true; break; }
-    await delay(10);
+    lastStatuses = await classificationStatuses();
+    if (lastStatuses.length >= participants.length && lastStatuses.every(row => row.status === 'succeeded')) { finished = true; break; }
+    if (lastStatuses.some(row => row.status === 'failed')) break;
+    await delay(50);
   }
-  assert.equal(finished, true, '两个账号分担的归类都应完成');
+  assert.equal(finished, true, `两个账号分担的归类都应完成：${JSON.stringify(lastStatuses)}`);
   const usedAgents = await prisma.worksheetAnswerReview.findMany({
     where: { source: 'student', answer: { response: { classroomId: classroom.id } } },
     select: { opinionClassification: true },

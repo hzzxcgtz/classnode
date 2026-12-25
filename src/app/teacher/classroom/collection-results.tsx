@@ -91,8 +91,9 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const loadingPreference = supportsPrepared && prepared === undefined;
   const usingPrepared = supportsPrepared && prepared?.enabled === true;
   const categoryMode = cloudEnabled && readOpinionCloudMode(node) === 'categories';
-  // 课前观点云优先：它一启用，分类结果不参与展示，等首选项读取完再决定显示什么。
-  const categoryDisplay = categoryMode && !usingPrepared && !loadingPreference;
+  // 分类云不等课前观点云的首选项接口：先立即显示已缓存的分类结果；若之后读到课前观点云已开启再切过去。
+  const categoryDisplay = categoryMode && !usingPrepared;
+  const waitingPreference = loadingPreference && !categoryMode;
   const cloudTitle = (cloudBlank ? `第 ${cloudBlank.index + 1} 空 · ` : '') + (categoryDisplay ? '分类云' : '观点云');
   const opinionCloud = categoryDisplay ? analysisState.payload?.opinionCloud : undefined;
   const categoryGroups = opinionCloud?.groups;
@@ -109,9 +110,9 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const categoryPhrases = useMemo(() => categoryGroups
     ? categoryGroups.map(group => ({ phrase: group.name, studentIds: group.studentIds }))
     : [], [categoryGroups]);
-  const allPhrases = useMemo(() => loadingPreference ? []
-    : usingPrepared ? rankedOpinions(prepared?.phrases ?? [])
-      : categoryDisplay ? categorySubmitted > 0 ? categoryPhrases : []
+  const allPhrases = useMemo(() => usingPrepared ? rankedOpinions(prepared?.phrases ?? [])
+    : categoryDisplay ? (categorySubmitted > 0 ? categoryPhrases : [])
+      : loadingPreference ? []
         : rankedOpinions(reportPhrases ?? []), [loadingPreference, usingPrepared, prepared?.phrases, categoryDisplay, categorySubmitted, categoryPhrases, reportPhrases]);
   const sharedPhrases = allPhrases.slice(0, OPINION_CLOUD_LIMIT);
   const [opinionView, setOpinionView] = useState<'cloud' | 'list'>('cloud');
@@ -171,7 +172,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
 
   function renderContent(presentation: boolean) {
     const projectionButton = <button ref={presentation ? undefined : launchButton} type="button"
-      className={`btn btn-secondary ${styles.projectionButton}`} disabled={!presentation && (loadingPreference || (usingPrepared && sharedPhrases.length === 0))} onClick={() => {
+      className={`btn btn-secondary ${styles.projectionButton}`} disabled={!presentation && (waitingPreference || (usingPrepared && sharedPhrases.length === 0))} onClick={() => {
         if (presentation) dialog.current?.close();
         else { setSelectedPhrase(null); dialog.current?.showModal(); setProjecting(true); }
       }}><IconDeviceDesktop size={16} aria-hidden="true" />{presentation ? '退出投屏' : '投屏展示'}</button>;
@@ -299,7 +300,7 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
             </details>}
           </> : <div className={styles.cloudNotice} role="status">
             <IconSparkles size={19} aria-hidden="true" />
-            <span>{loadingPreference || analysisState.loading ? '正在读取观点云…'
+            <span>{waitingPreference || analysisState.loading ? '正在读取观点云…'
               : usingPrepared ? generatingPrepared ? '正在提炼观点，请稍等…' : '点击“生成观点云”开始分析。'
               : categoryDisplay
                 ? categorySetupIncomplete ? '观点云分类设置不完整，请先在题目编辑页补全分类。'

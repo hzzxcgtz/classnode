@@ -2064,7 +2064,7 @@ router.post('/:id/analysis/:questionId', async (req, res) => {
     const participants = await loadAnalysisParticipants(prisma, classroomId, worksheetId);
     const answers = await loadAnalysisAnswers(prisma, classroomId, worksheetId);
     const selectedEntries = selectAnalyzeEntries(answers, participants, questionId, target.node);
-    const { entries } = await hydrateAudioTranscripts(prisma, selectedEntries, transcriptionFetch(req));
+    const { entries } = await hydrateAudioTranscripts(prisma, selectedEntries, transcriptionFetch(req), false);
     const knobs = await loadAnalysisKnobs(prisma);
     const meta = analysisQuestionMeta(target.node, target.heading, target.scoringUnit, target.context);
     const payload = buildAnalysisPayload({ question: meta, entries, total: participants.length, knobs, participants });
@@ -2140,10 +2140,11 @@ router.get('/:id/analysis/:questionId', async (req, res) => {
     //   而 `payloadResponse` 还要用它做真名对照表。两处**同一份**。
     const participants = await loadAnalysisParticipants(prisma, classroomId, worksheetId);
     const selectedEntries = analysisEntriesWithSubmissions(row.aggregate, answers, participants, questionId, target.node);
-    const { entries } = await hydrateAudioTranscripts(prisma, selectedEntries, transcriptionFetch(req));
+    const { entries } = await hydrateAudioTranscripts(prisma, selectedEntries, transcriptionFetch(req), false);
     const payload = buildAnalysisPayload({ question: analysisQuestionMeta(target.node, target.heading, target.scoringUnit, target.context), entries, total: participants.length, knobs, participants });
     if (hasOpinionCloudQuestion(target.node) && opinionCloudClassificationVersion(target.node)) {
-      await wakeOpinionCloudForClassroom(req, classroomId, worksheetId, questionId);
+      // 看板读取不等归类唤醒的数据库写入：返回后再补排任务，避免切换任务时被 SQLite 写入拖慢。
+      void wakeOpinionCloudForClassroom(req, classroomId, worksheetId, questionId);
     }
     const body = await payloadResponse(prisma, classroomId, worksheetId,
       payload,
@@ -4101,7 +4102,9 @@ async function queueOpinionCloudForClassroom(
     const task = row.classification;
     const current = task?.categoryVersion === version;
     if (current && task.status === 'succeeded') {
-      if (task.categoryId == null || (typeof task.categoryId === 'string' && validCategories.has(task.categoryId))) continue;
+      const validCategory = task.categoryId == null || (typeof task.categoryId === 'string' && validCategories.has(task.categoryId));
+      // 自动唤醒永远不重排已成功的当前版本结果；只有教师明确点「重新归类」才允许重试异常分类 ID。
+      if (!retryFailed || validCategory) continue;
     }
     if (current && (task.status === 'failed' || task.status === 'unreadable') && !retryFailed) continue;
     const key = opinionCloudJobKey(row.reviewId, version);

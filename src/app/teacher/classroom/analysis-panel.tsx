@@ -27,6 +27,10 @@ import styles from './analysis-panel.module.css';
 import { completedReviewIds } from '@/lib/worksheet-review-completion';
 import { worksheetAnalysisActions } from '@/lib/worksheet-analysis-actions';
 
+/** 同一道题的分析载荷做短时缓存：切换任务回来先显示上次结果，再后台刷新，避免整块空白数秒。 */
+const analysisPayloadCache = new Map<string, WorksheetAnalysisPayload>();
+const ANALYSIS_PAYLOAD_CACHE_LIMIT = 24;
+
 export type AnalysisOperation = 'analyzing' | null;
 export type AnalysisRunStage = 'preparing' | 'sending' | 'analyzing' | 'finalizing' | null;
 
@@ -87,7 +91,31 @@ export function useWorksheetAnalysis(
   poll = true,
 ): WorksheetAnalysisState {
   const { on } = useSocket();
-  const [payload, setPayload] = useState<WorksheetAnalysisPayload | null>(null);
+  const payloadCacheKey = `${classroomId}\u0000${worksheetId}\u0000${questionId}`;
+  const [payload, setPayloadState] = useState<WorksheetAnalysisPayload | null>(() => {
+    const cached = analysisPayloadCache.get(payloadCacheKey);
+    return cached && cached.questionId === questionId ? cached : null;
+  });
+  const setPayload = useCallback((value: WorksheetAnalysisPayload | null | ((previous: WorksheetAnalysisPayload | null) => WorksheetAnalysisPayload | null)) => {
+    setPayloadState(previous => {
+      const next = typeof value === 'function' ? value(previous) : value;
+      if (next && next.questionId === questionId) {
+        analysisPayloadCache.delete(payloadCacheKey);
+        analysisPayloadCache.set(payloadCacheKey, next);
+        while (analysisPayloadCache.size > ANALYSIS_PAYLOAD_CACHE_LIMIT) {
+          const oldest = analysisPayloadCache.keys().next().value;
+          if (oldest === undefined) break;
+          analysisPayloadCache.delete(oldest);
+        }
+      }
+      return next;
+    });
+  }, [payloadCacheKey, questionId]);
+  useEffect(() => {
+    const cached = analysisPayloadCache.get(payloadCacheKey);
+    setPayloadState(previous => previous && previous.questionId === questionId
+      ? previous : cached && cached.questionId === questionId ? cached : null);
+  }, [payloadCacheKey, questionId]);
   const [loading, setLoading] = useState(true);
   const ownedRun = useRef(false);
   const [activeAction, setActiveAction] = useState<AnalysisAction | null>(null);

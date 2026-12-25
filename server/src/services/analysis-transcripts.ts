@@ -73,12 +73,14 @@ export async function hydrateAudioTranscripts(
   prisma: PrismaClient,
   entries: readonly AnalyzeEntry[],
   fetcher?: typeof fetch,
+  /** false = 只读已有转写（看看板/详情时不发起新转写，避免被转写队列或多秒等待拖住）。 */
+  createMissing = true,
 ): Promise<{ entries: AnalyzeEntry[]; transcriptByUrl: Map<string, string> }> {
   const transcriptByUrl = new Map<string, string>();
   const urls = audioUrlsInEntries(entries);
   if (urls.length === 0) return { entries: [...entries], transcriptByUrl };
   const config = await transcriptionConfig(prisma);
-  const canCreate = config.enabled && config.credentialIds.length > 0;
+  const canCreate = createMissing && config.enabled && config.credentialIds.length > 0;
   await Promise.all(urls.map(async url => {
     try {
       const result = await transcribeRecording(prisma, url, canCreate, fetcher);

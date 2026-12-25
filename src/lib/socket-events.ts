@@ -45,6 +45,8 @@ export interface ServerToClientEvents {
    */
   'worksheet-open-changed': (data: { worksheetId: string; questionIds: string[] }) => void;
   'worksheet-analysis-updated': (data: { worksheetId: string }) => void;
+  /** 服务端 → 教师：某段语音作答的转写结果已写入缓存，看板上的语音卡片据此刷新文字。 */
+  'audio-transcript-ready': (data: { classroomId?: string; url: string }) => void;
   'worksheet-analysis-batches': (data: { classroomId: string; worksheetId: string; questionId: string; batches: NonNullable<WorksheetAnalysisPayload['batchProgress']>; startedAt?: number }) => void;
   'allow-stop-changed': (data: { allow: boolean }) => void;
   // ★ 2026-09-25：只禁提问（与 `classroom-paused` 那个整节课暂停是两件事）。

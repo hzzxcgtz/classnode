@@ -152,6 +152,8 @@ test('真实HTTP提交：文字与图片共同传给AI，反馈成功计次数�
   assert.ok(message.includes(reportPreference));
   assert.equal(images.length,0);
   assert.deepEqual(audio,[]);
+  // 分析开始后个人评价被更新：本次报告仍按点击时的快照生成，不因此作废。
+  await db.worksheetAnswerReview.update({where:{id:teacherReview.id},data:{advice:'分析期间更新后的建议'}});
   return {success:true,content:'### 主要表现\n已有评价显示能描述变化，建议补充前后过程。<classnode-feedback>{"groups":[],"students":[],"wordCloud":[]}</classnode-feedback>'};
  });
  const reviewSummaryResult=await teacherPost(`/analysis/q/run?classroomId=${room.id}&analysisOnly=true&source=reviews`);

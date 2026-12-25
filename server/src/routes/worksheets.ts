@@ -105,6 +105,7 @@ import { labelsRenderOk, renderSheets } from '../services/analysis-render.js';
 // ★ M7b：编排层的三个纯函数（平台闸门 / 消息构造 / 解读归一化）
 import { analysisGateOf, AUDIO_TRANSCRIPT_NOTE, buildAnalysisMessage, DRAWING_STARTER_NOTE, normalizeNarrative } from '../services/analysis-agent.js';
 import { hydrateAudioTranscripts, warmAudioTranscripts } from '../services/analysis-transcripts.js';
+import { recordingClassroomId } from '../services/audio-transcription.js';
 import {
   aiScoringConfigOf, supportsAiScoring, mergeAiScoring, parseAiAnalysisResult,
   readStoredAiScoring, readStudentAiReferenceScore,
@@ -2538,7 +2539,9 @@ router.post('/:id/analysis/:questionId/run', async (req, res) => {
       const summaryClassReport = { ...classReport, submitted: input.total, included: input.records.length };
       const reviewSummary = { version: 1, basis: input.basis, covered: input.records.length, submitted: input.total, missing: input.missing, limited };
       const saved = await prisma.$transaction(async tx => {
-        if ((await collect(tx as PrismaClient)).basis !== input.basis) return false;
+        // 只校验评价规则/任务上下文没有变化；分析开始后新提交或新完成的个人评价不纳入本次报告，
+        // 不因它们改变而作废已经生成好的报告（教师点击时的那一份快照即本次分析范围）。
+        await collect(tx as PrismaClient);
         const current = await tx.worksheetQuestionAnalysis.findUniqueOrThrow({ where: { classroomId_worksheetId_questionId: { classroomId, worksheetId, questionId } } });
         if (current.computedAt.getTime() !== row.computedAt.getTime()) return false;
         const metadata = current.perStudent && typeof current.perStudent === 'object' && !Array.isArray(current.perStudent)
@@ -4821,7 +4824,11 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
       } });
       reviewId = review.id; reviewStatus = review.status;
       if (collectAudioAnswerUrls(answer.value).length) mutationEvents.get(req)!.push(() => {
-        void warmAudioTranscripts(req.app.get('prisma') as PrismaClient, answer.value, transcriptionFetch(req));
+        const io = req.app.get('io');
+        void warmAudioTranscripts(req.app.get('prisma') as PrismaClient, answer.value, transcriptionFetch(req), (url) => {
+          const classroomId = recordingClassroomId(url) || ctx.classroomId;
+          io?.to(`teacher:${classroomId}`).emit('audio-transcript-ready', { classroomId, url });
+        });
       });
       if (evaluate) mutationEvents.get(req)!.push(() => { void evaluateIndividualReview(req, review.id); });
       if (opinionVersion) mutationEvents.get(req)!.push(() => {

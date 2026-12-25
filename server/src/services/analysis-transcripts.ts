@@ -91,7 +91,7 @@ export async function hydrateAudioTranscripts(
 }
 
 /** 提交后预转写：不等待结果，失败留给后续分析按原音兜底。 */
-export async function warmAudioTranscripts(prisma: PrismaClient, value: unknown, fetcher?: typeof fetch) {
+export async function warmAudioTranscripts(prisma: PrismaClient, value: unknown, fetcher?: typeof fetch, onSaved?: (url: string) => void) {
   const urls = collectAudioAnswerUrls(value);
   if (urls.length === 0) return;
   let enabled = false;
@@ -103,7 +103,7 @@ export async function warmAudioTranscripts(prisma: PrismaClient, value: unknown,
   }
   if (!enabled) return;
   for (const url of urls) {
-    void transcribeRecording(prisma, url, true, fetcher).catch(error => {
+    void transcribeRecording(prisma, url, true, fetcher, onSaved).catch(error => {
       warnTranscriptError('自动转写失败', error);
     });
   }

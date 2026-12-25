@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { useSocket } from '@/lib/socket';
 
 /** 看板小格只读取已有转写，打开预览不会自动发起付费转写。 */
 export function TileAudioAnswer({ url, durationMs, controls }: {
@@ -11,6 +12,7 @@ export function TileAudioAnswer({ url, durationMs, controls }: {
 }) {
   const [transcript, setTranscript] = useState('');
   const [status, setStatus] = useState<'loading' | 'ready' | 'busy' | 'failed'>('loading');
+  const { on } = useSocket();
   async function requestTranscript() {
     setStatus('busy');
     try {
@@ -23,13 +25,40 @@ export function TileAudioAnswer({ url, durationMs, controls }: {
   }
   useEffect(() => {
     let alive = true;
+    const pollRef: { current?: number } = {};
+    let attempts = 0;
     setTranscript('');
+    setStatus('loading');
     if (!url.startsWith('/uploads/')) return () => { alive = false; };
-    api.transcribeRecording(url).then(({ result }) => {
-      if (alive && result?.text.trim()) setTranscript(result.text.trim());
-    }).catch(() => {}).finally(() => { if (alive) setStatus('ready'); });
-    return () => { alive = false; };
-  }, [url]);
+    const load = async () => {
+      try {
+        const { result } = await api.transcribeRecording(url);
+        const text = result?.text.trim() ?? '';
+        if (alive && text) {
+          setTranscript(text);
+          setStatus('ready');
+          if (pollRef.current !== undefined) window.clearInterval(pollRef.current);
+          return true;
+        }
+      } catch { if (alive) setStatus('failed'); }
+      return false;
+    };
+    void load().finally(() => { if (alive) setStatus(previous => previous === 'loading' ? 'ready' : previous); });
+    const stopListening = on('audio-transcript-ready', data => {
+      if (data?.url === url) void load();
+    });
+    // 后台转写完成会广播事件；轮询只做漏收事件时的兜底，最多 2 分钟。
+    pollRef.current = window.setInterval(() => {
+      attempts += 1;
+      if (attempts > 24) { if (pollRef.current !== undefined) window.clearInterval(pollRef.current); return; }
+      void load();
+    }, 5000);
+    return () => {
+      alive = false;
+      stopListening();
+      if (pollRef.current !== undefined) window.clearInterval(pollRef.current);
+    };
+  }, [url, on]);
   return <>
     {controls ?? <div style={{
       display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', gap: 4,

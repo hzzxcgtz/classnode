@@ -60,7 +60,12 @@ export async function recognizeAudio(bytes:Buffer,token:string,fetcher:typeof fe
  const data=await response.json();if(data.code!==0||typeof data.data?.text!=='string')throw Error('语音识别未返回有效结果，请重试');
  const text=data.data.text.trim();if(!text)throw Error('未识别到有效语音，请播放原音核对后重试');if(text.length>60000)throw Error('转写结果过长');return text;
 }
-export async function transcribeRecording(db:PrismaClient,url:unknown,create:boolean,fetcher:typeof fetch=fetch){
+export function recordingClassroomId(url: unknown): string {
+ if (typeof url !== 'string') return '';
+ return /^\/uploads\/classrooms\/([A-Za-z0-9_-]{1,128})\/(?:chat|worksheet)\//i.exec(url)?.[1] ?? '';
+}
+
+export async function transcribeRecording(db:PrismaClient,url:unknown,create:boolean,fetcher:typeof fetch=fetch,onSaved?:(url:string)=>void){
  if(typeof url!=='string'||!/^\/uploads\/(?:chat|classrooms\/[A-Za-z0-9_-]{1,128}\/(?:chat|worksheet))\/chat-[0-9a-f-]+\.ogg$/.test(url))throw Error('仅支持课堂中的学生录音');
  const file=resolveLocalPath(url);const real=await fs.realpath(file);const root=await fs.realpath(resolveLocalPath('/uploads/'));
  if(!real.startsWith(root+path.sep))throw Error('录音路径无效');
@@ -84,7 +89,7 @@ export async function transcribeRecording(db:PrismaClient,url:unknown,create:boo
   try {
    const token=accounts.find(account=>account.id===credentialId)!.token;
    const text=await recognizeAudio(bytes,token,fetcher);const result={text,createdAt:new Date().toISOString()};
-   await db.setting.upsert({where:{key},create:{key,value:JSON.stringify(result)},update:{value:JSON.stringify(result)}});return result;
+   await db.setting.upsert({where:{key},create:{key,value:JSON.stringify(result)},update:{value:JSON.stringify(result)}});try{onSaved?.(url as string);}catch{}return result;
   } finally {releaseTranscriptionSlot(credentialId);}
  })();
  pending.set(key,job);try{return await job;}finally{pending.delete(key);}

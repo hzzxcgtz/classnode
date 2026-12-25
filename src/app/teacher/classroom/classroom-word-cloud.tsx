@@ -2,35 +2,34 @@
 
 import { useId, useMemo, type CSSProperties, type Ref } from 'react';
 import type { Gradient, Word, WordRendererData } from '@isoterik/react-word-cloud';
+import { OPINION_CATEGORY_COLORS, readOpinionCloudCategoryColor, type OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
 import styles from './classroom-word-cloud.module.css';
 
 export const CLOUD_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
 export const horizontalCloudWord = () => 0;
 
-const colors = [
-  [45, 'var(--primary)', '#7c3aed'],
-  [-45, '#db2777', '#ea580c'],
-  [135, '#059669', '#10b981'],
-  [90, '#7c3aed', '#c084fc'],
-  [0, '#934e4e', '#fbbf24'],
-  [-90, '#0891b2', '#2dd4bf'],
-] as const;
-
-export function useClassroomCloudColors() {
+export function useClassroomCloudColors(colorIds?: ReadonlyArray<OpinionCloudCategoryColor | undefined>) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const colorKey = (colorIds ?? []).map(value => value ?? '').join(',');
   return useMemo(() => {
-    const gradients: Gradient[] = colors.map(([angle, start, end], index) => ({
-      id: `cloud-${id}-${index}`,
+    const overrides = colorKey ? colorKey.split(',') : [];
+    const gradients: Gradient[] = OPINION_CATEGORY_COLORS.map(option => ({
+      id: `cloud-${id}-${option.id}`,
       type: 'linear',
-      angle,
-      stops: [{ offset: '0%', color: start }, { offset: '100%', color: end }],
+      angle: option.angle,
+      stops: [{ offset: '0%', color: option.start }, { offset: '100%', color: option.end }],
     }));
+    const byId = new Map(OPINION_CATEGORY_COLORS.map(option => [option.id, option]));
+    const pick = (index: number) => {
+      const override = readOpinionCloudCategoryColor(overrides[index]);
+      return (override && byId.get(override)) || OPINION_CATEGORY_COLORS[index % OPINION_CATEGORY_COLORS.length];
+    };
     return {
       gradients,
-      textColor: (index: number) => colors[index % colors.length][1],
-      fill: (_word: Word, index: number) => `url(#${gradients[index % gradients.length].id})`,
+      textColor: (index: number) => pick(index).start,
+      fill: (_word: Word, index: number) => `url(#cloud-${id}-${pick(index).id})`,
     };
-  }, [id]);
+  }, [id, colorKey]);
 }
 
 export function ClassroomCloudWord({ data, ref, selected, onSelect, countLabel }: {

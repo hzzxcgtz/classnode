@@ -6,7 +6,13 @@ import {
   opinionCloudClassificationInstruction,
   opinionCloudCategoriesForAnalysis,
   opinionCloudCategoryErrors,
+  OPINION_CATEGORY_COLOR_IDS,
+  OPINION_CATEGORY_COLORS,
+  defaultOpinionCloudCategoryColor,
+  opinionCloudCategoryGradient,
+  readOpinionCloudCategories,
   readOpinionCloudClassification,
+  resolvedOpinionCloudCategoryColor,
   readOpinionCloudEnabled,
   summarizeOpinionCloud,
   type OpinionCloudCategory,
@@ -183,4 +189,41 @@ test('填空云只读取指定空，按提交快照定位，切换空后不复�
   assert.equal(opinionCloudAnswer(node, answer), answer);
   assert.notDeepEqual(opinionCloudAnalysisBasis(second), opinionCloudAnalysisBasis(first));
   assert.notEqual(opinionCloudClassificationVersion(second), opinionCloudClassificationVersion(first));
+});
+
+test('分类颜色使用预设色板：合法颜色保留，非法颜色校验失败，未指定时按位置配色', () => {
+  const palette = OPINION_CATEGORY_COLORS.map(option => option.id);
+  assert.equal(palette.length, 6);
+  assert.deepEqual(palette, [...OPINION_CATEGORY_COLOR_IDS]);
+  assert.equal(new Set(palette).size, palette.length);
+
+  const mixed = { ...node, data: { ...node.data, opinionCloudCategories: [
+    { ...categories[0], color: 'rose' },
+    { ...categories[1], color: 'not-a-color' },
+    { ...categories[2], color: null },
+  ] } };
+  const read = readOpinionCloudCategories(mixed);
+  assert.equal(read[0].color, 'rose');
+  assert.equal(read[1].color, undefined);
+  assert.equal(read[2].color, undefined);
+  assert.match(opinionCloudCategoryErrors(mixed).join('；'), /第 2 个分类颜色无效/);
+  assert.deepEqual(opinionCloudCategoryErrors({ ...node, data: { ...node.data, opinionCloudCategories: [
+    { ...categories[0], color: 'teal' }, categories[1], categories[2],
+  ] } }), []);
+
+  assert.equal(defaultOpinionCloudCategoryColor(0), palette[0]);
+  assert.equal(defaultOpinionCloudCategoryColor(6), palette[0]);
+  assert.equal(resolvedOpinionCloudCategoryColor({ color: 'teal' }, 0), 'teal');
+  assert.equal(resolvedOpinionCloudCategoryColor({}, 1), palette[1]);
+  assert.match(opinionCloudCategoryGradient('teal')!, /#0891b2/);
+  assert.equal(opinionCloudCategoryGradient('bad'), undefined);
+});
+
+test('颜色只是展示设置：改颜色不改变归类版本，也不进入 AI 分类输入', () => {
+  const colored = { ...node, data: { ...node.data, opinionCloudCategories: categories.map((category, index) => ({
+    ...category, color: OPINION_CATEGORY_COLOR_IDS[index],
+  })) } };
+  assert.equal(opinionCloudClassificationVersion(colored), opinionCloudClassificationVersion(node));
+  assert.deepEqual(opinionCloudCategoriesForAnalysis(colored), opinionCloudCategoriesForAnalysis(node));
+  assert.ok(!opinionCloudCategoriesForAnalysis(colored).some(category => 'color' in category));
 });

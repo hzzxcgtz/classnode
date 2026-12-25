@@ -5,7 +5,10 @@ import { WorksheetFieldTag } from '@/components/worksheet-field-tag';
 import type { WorksheetQuestionNode } from '@/lib/types';
 import {
   OPINION_CATEGORY_CRITERIA_MAX, OPINION_CATEGORY_MAX, OPINION_CATEGORY_MIN, OPINION_CATEGORY_NAME_MAX,
-  opinionCloudCategoryErrors, readOpinionCloudCategories, readOpinionCloudEnabled, readOpinionCloudMode, type OpinionCloudCategory,
+  OPINION_CATEGORY_COLORS,
+  defaultOpinionCloudCategoryColor, opinionCloudCategoryErrors, opinionCloudCategoryGradient,
+  readOpinionCloudCategories, readOpinionCloudEnabled, readOpinionCloudMode, resolvedOpinionCloudCategoryColor,
+  type OpinionCloudCategory,
 } from '@/lib/opinion-cloud';
 import { fillSettingsFor, writeFillSettings, type BlankSlot } from '@/lib/worksheet-fill-modes';
 import { readPromptRunsFor } from '@/lib/worksheet-presentation';
@@ -29,7 +32,9 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
   const TitleIcon = categoriesMode ? IconCategory : IconCloud;
   const categories = readOpinionCloudCategories(node);
   const issues = enabled && categoriesMode ? opinionCloudCategoryErrors(node) : [];
-  const empty = (): OpinionCloudCategory => ({ id: newItemId(), name: '', criteria: '' });
+  const empty = (index = categories.length): OpinionCloudCategory => ({
+    id: newItemId(), name: '', criteria: '', color: defaultOpinionCloudCategoryColor(index),
+  });
 
   function toggleCloud(checked: boolean) {
     if (!checked || !blank) {
@@ -53,7 +58,7 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
       return;
     }
     const next = [...categories];
-    while (next.length < OPINION_CATEGORY_MIN) next.push(empty());
+    while (next.length < OPINION_CATEGORY_MIN) next.push(empty(next.length));
     onDataChange({ opinionCloudMode: 'categories', opinionCloudCategories: next });
   }
 
@@ -61,10 +66,14 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
     onDataChange({ opinionCloudCategories: next });
   }
 
+  function pinColors(rows: OpinionCloudCategory[]) {
+    return rows.map((row, index) => ({ ...row, color: resolvedOpinionCloudCategoryColor(row, index) }));
+  }
+
   function move(index: number, direction: -1 | 1) {
     const target = index + direction;
     if (target < 0 || target >= categories.length) return;
-    const next = [...categories];
+    const next = pinColors(categories);
     [next[index], next[target]] = [next[target], next[index]];
     replace(next);
   }
@@ -112,6 +121,21 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
                 onChange={event => replace(categories.map((row, rowIndex) =>
                   rowIndex === index ? { ...row, criteria: event.target.value } : row))} />
             </label>
+            <div className={styles.colorField}>
+              <span>分类颜色</span>
+              <div className={styles.swatches} role="group" aria-label={`分类 ${index + 1} 颜色`}>
+                {OPINION_CATEGORY_COLORS.map(option => {
+                  const current = resolvedOpinionCloudCategoryColor(category, index);
+                  return <button type="button" key={option.id} className={styles.swatch}
+                    style={{ background: opinionCloudCategoryGradient(option.id) }}
+                    aria-label={`分类 ${index + 1} 颜色：${option.label}`} title={option.label}
+                    aria-pressed={current === option.id}
+                    onClick={() => replace(categories.map((row, rowIndex) =>
+                      rowIndex === index ? { ...row, color: option.id } : row))} />;
+                })}
+                <span className={styles.colorHint}>拖动顺序后颜色会跟随分类</span>
+              </div>
+            </div>
           </div>
           <div className={styles.rowActions}>
             <button type="button" className="btn btn-secondary" aria-label={`上移分类 ${index + 1}`}
@@ -124,7 +148,7 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
             </button>
             <button type="button" className={`btn btn-secondary ${styles.remove}`} aria-label={`删除分类 ${index + 1}`}
               title="删除分类" disabled={categories.length <= OPINION_CATEGORY_MIN}
-              onClick={() => replace(categories.filter((_, rowIndex) => rowIndex !== index))}>
+              onClick={() => replace(pinColors(categories.filter((_, rowIndex) => rowIndex !== index)))}>
               <IconTrash size={16} aria-hidden="true" />
             </button>
           </div>
@@ -138,7 +162,7 @@ export function OpinionCloudSettings({ node, blank, onDataChange }: {
         <span className={styles.count}>{categories.length} / {OPINION_CATEGORY_MAX} 类</span>
       </div>
       {issues.length > 0 && <p className={styles.error} role="alert">{issues[0]}</p>}
-      <p className={styles.note}>分类名称与顺序会原样显示在分类云。修改后，已提交的作答会自动按新分类重新归类，不需要更新班级分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
+      <p className={styles.note}>分类名称、顺序与颜色会显示在分类云；颜色只影响展示，修改颜色不会重新归类。修改名称、顺序或归类条件后，已提交的作答会自动按新分类重新归类，不需要更新班级分析。若课前观点云已开启，看板会优先显示课前观点云。</p>
       </> : <label className={styles.requirements}>
         <span>观点提炼要求<WorksheetFieldTag optional /></span>
         <textarea className="input" rows={7} maxLength={1200}

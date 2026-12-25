@@ -4,22 +4,24 @@ import { opinionFontWeights, orderedOpinions, rankedOpinions, OPINION_CLOUD_LIMI
 import { WordCloud, type ComputedWordData, type Word, type WordRendererData } from '@isoterik/react-word-cloud';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type Ref } from 'react';
 import { CLOUD_FONT, ClassroomCloudWord, horizontalCloudWord, useClassroomCloudColors } from './classroom-word-cloud';
+import type { OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
 import styles from './collection-results.module.css';
 
-type CloudPhrase = { phrase: string; studentIds: string[] };
+type CloudPhrase = { phrase: string; studentIds: string[]; color?: OpinionCloudCategoryColor };
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
 
 const superscriptDigits = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const layoutScales = [1, .82, .67, .55];
 
-function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts }: {
+function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts, colorIds }: {
   words: Word[];
   size: Size;
   fontScale: number;
   selected: string | null;
   onSelect: (word: string | null) => void;
   showCounts: boolean;
+  colorIds?: ReadonlyArray<OpinionCloudCategoryColor | undefined>;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [placedWords, setPlacedWords] = useState<ComputedWordData[] | null>(null);
@@ -28,7 +30,7 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts 
   const drag = useRef<{
     pointerId: number; origin: Point; offset: Point; min: Point; max: Point; moved: boolean;
   } | null>(null);
-  const { fill, gradients, textColor } = useClassroomCloudColors();
+  const { fill, gradients, textColor } = useClassroomCloudColors(colorIds);
   // The layout engine writes coordinates and sprite data onto its input words.
   const layoutInputs = useMemo(() => layoutScales.map(() => words.map(word => ({ ...word }))), [words]);
   // d3-cloud packs into 32-pixel columns. Leave room for the hover effect around the layout.
@@ -140,7 +142,7 @@ function OpinionLayout({ words, size, fontScale, selected, onSelect, showCounts 
   </div>;
 }
 
-export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, showCounts, selectedPhrase, onSelectPhrase, label, preserveOrder = false }: {
+export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, showCounts, selectedPhrase, onSelectPhrase, label, preserveOrder = false, colorIds }: {
   phrases: CloudPhrase[];
   presentation: boolean;
   fontScale: number;
@@ -149,6 +151,7 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
   onSelectPhrase?: (phrase: string | null) => void;
   label?: string;
   preserveOrder?: boolean;
+  colorIds?: ReadonlyArray<OpinionCloudCategoryColor | undefined>;
 }) {
   const phrases = useMemo(() => (preserveOrder ? orderedOpinions(inputPhrases) : rankedOpinions(inputPhrases)).slice(0, OPINION_CLOUD_LIMIT), [inputPhrases, preserveOrder]);
   const host = useRef<HTMLDivElement>(null);
@@ -167,7 +170,8 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
     const phrase = phrases[words.findIndex(item => item.text === word)]?.phrase ?? null;
     (onSelectPhrase ?? setHighlight)(phrase);
   }, [onSelectPhrase, phrases, words]);
-  const layoutKey = JSON.stringify([size, fontScale, wordSnapshot]);
+  const visibleColorIds = useMemo(() => (colorIds ?? []).slice(0, OPINION_CLOUD_LIMIT), [colorIds]);
+  const layoutKey = JSON.stringify([size, fontScale, wordSnapshot, visibleColorIds]);
 
   useEffect(() => {
     const element = host.current;
@@ -185,6 +189,6 @@ export function OpinionCloud({ phrases: inputPhrases, presentation, fontScale, s
 
   return <div ref={host} className={styles.cloud} data-presentation={presentation || undefined}
     role="group" aria-label={label ?? '按提及人数展示前十条观点'}>
-    {size && words.length > 0 && <OpinionLayout key={layoutKey} words={words} size={size} fontScale={fontScale} showCounts={showCounts} selected={selectedWord} onSelect={selectWord} />}
+    {size && words.length > 0 && <OpinionLayout key={layoutKey} words={words} size={size} fontScale={fontScale} showCounts={showCounts} selected={selectedWord} onSelect={selectWord} colorIds={visibleColorIds} />}
   </div>;
 }

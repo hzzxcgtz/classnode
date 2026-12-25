@@ -19,10 +19,57 @@ export const OPINION_CLOUD_CLASSIFICATION_PROTOCOL = 2;
 
 export type OpinionCloudMode = 'auto' | 'categories';
 
+/** 老师可选的预设分类颜色（与现有观点云 6 组渐变一一对应）。 */
+export const OPINION_CATEGORY_COLOR_IDS = ['indigo', 'rose', 'emerald', 'violet', 'amber', 'teal'] as const;
+export type OpinionCloudCategoryColor = typeof OPINION_CATEGORY_COLOR_IDS[number];
+
+export interface OpinionCloudCategoryColorOption {
+  id: OpinionCloudCategoryColor;
+  label: string;
+  angle: number;
+  start: string;
+  end: string;
+}
+
+export const OPINION_CATEGORY_COLORS: readonly OpinionCloudCategoryColorOption[] = [
+  { id: 'indigo', label: '靛蓝', angle: 45, start: 'var(--primary)', end: '#7c3aed' },
+  { id: 'rose', label: '玫红', angle: -45, start: '#db2777', end: '#ea580c' },
+  { id: 'emerald', label: '翠绿', angle: 135, start: '#059669', end: '#10b981' },
+  { id: 'violet', label: '紫罗兰', angle: 90, start: '#7c3aed', end: '#c084fc' },
+  { id: 'amber', label: '琥珀', angle: 0, start: '#934e4e', end: '#fbbf24' },
+  { id: 'teal', label: '青蓝', angle: -90, start: '#0891b2', end: '#2dd4bf' },
+];
+
+export function readOpinionCloudCategoryColor(value: unknown): OpinionCloudCategoryColor | undefined {
+  return typeof value === 'string' && (OPINION_CATEGORY_COLOR_IDS as readonly string[]).includes(value)
+    ? value as OpinionCloudCategoryColor : undefined;
+}
+
+export function opinionCloudCategoryColorOption(value: unknown): OpinionCloudCategoryColorOption | undefined {
+  const id = readOpinionCloudCategoryColor(value);
+  return id ? OPINION_CATEGORY_COLORS.find(option => option.id === id) : undefined;
+}
+
+export function defaultOpinionCloudCategoryColor(index: number): OpinionCloudCategoryColor {
+  const safe = Number.isInteger(index) && index >= 0 ? index : 0;
+  return OPINION_CATEGORY_COLOR_IDS[safe % OPINION_CATEGORY_COLOR_IDS.length];
+}
+
+export function resolvedOpinionCloudCategoryColor(category: { color?: unknown }, index: number): OpinionCloudCategoryColor {
+  return readOpinionCloudCategoryColor(category.color) ?? defaultOpinionCloudCategoryColor(index);
+}
+
+export function opinionCloudCategoryGradient(value: unknown): string | undefined {
+  const option = opinionCloudCategoryColorOption(value);
+  return option ? `linear-gradient(135deg, ${option.start}, ${option.end})` : undefined;
+}
+
 export interface OpinionCloudCategory {
   id: string;
   name: string;
   criteria: string;
+  /** 展示用预设色板 id；不填时按分类位置自动配色。不参与归类版本。 */
+  color?: OpinionCloudCategoryColor;
 }
 
 export interface OpinionCloudCategoryGroup {
@@ -125,10 +172,12 @@ export function readOpinionCloudCategories(node: OpinionCloudNode): OpinionCloud
   return raw.map((value, index) => {
     const row = object(value);
     const id = typeof row.id === 'string' && row.id.trim() ? row.id.trim() : `category-${index + 1}`;
+    const color = readOpinionCloudCategoryColor(row.color);
     return {
       id,
       name: typeof row.name === 'string' ? row.name : '',
       criteria: typeof row.criteria === 'string' ? row.criteria : '',
+      ...(color ? { color } : {}),
     };
   });
 }
@@ -183,6 +232,7 @@ export function opinionCloudCategoryErrors(
     }
     if (criteria.length > OPINION_CATEGORY_CRITERIA_MAX) errors.push(`${label}归类条件须在 ${OPINION_CATEGORY_CRITERIA_MAX} 字以内`);
     if (requireComplete && !criteria) errors.push(`${label}归类条件不能为空`);
+    if (row.color != null && !readOpinionCloudCategoryColor(row.color)) errors.push(`${label}颜色无效`);
   });
   return errors;
 }

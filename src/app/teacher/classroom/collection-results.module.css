@@ -468,3 +468,6 @@
 }
 
 .opinionViews > button { min-height: 32px; padding: 6px 12px; font-size: .8125rem; line-height: 1.4; }
+
+.opinionListName { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.categoryColorDot { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 1px rgb(255 255 255 / 80%), 0 1px 3px rgb(15 23 42 / 18%); }

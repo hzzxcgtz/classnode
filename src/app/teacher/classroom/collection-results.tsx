@@ -15,7 +15,7 @@ import { AnswerViewBody } from './answer-view';
 import { type QuestionStats, type StatsRow } from './worksheet-question-stats';
 import { api, type PreparedOpinions } from '@/lib/api';
 import { rankedOpinions, OPINION_CLOUD_LIMIT } from '@/lib/opinion-views';
-import { opinionCloudAnswer, opinionCloudBlank, isOpinionCloudQuestion, opinionCloudCategoryErrors, readOpinionCloudEnabled, readOpinionCloudMode } from '@/lib/opinion-cloud';
+import { opinionCloudAnswer, opinionCloudBlank, isOpinionCloudQuestion, opinionCloudCategoryErrors, opinionCloudCategoryGradient, readOpinionCloudCategories, readOpinionCloudEnabled, readOpinionCloudMode, resolvedOpinionCloudCategoryColor, type OpinionCloudCategoryColor } from '@/lib/opinion-cloud';
 import { RatingDistributionTable } from './rating-distribution';
 import { RatingTileResult } from './rating-tile-result';
 import { ObjectiveAnalysis } from './objective-charts/ObjectiveAnalysis';
@@ -111,10 +111,17 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const categorySetupIncomplete = categoryDisplay && opinionCloudCategoryErrors(node).length > 0;
   const published = publishedOverride ?? opinionCloud?.published ?? false;
   useEffect(() => { setPublishedOverride(null); }, [worksheetId, node.id, opinionCloud?.published]);
-  const categoryPhrases = useMemo(() => categoryGroups
-    ? categoryGroups.map(group => ({ phrase: group.name, studentIds: group.studentIds }))
-    : [], [categoryGroups]);
-  const allPhrases = useMemo(() => usingPrepared ? rankedOpinions(prepared?.phrases ?? [])
+  const categoryPhrases = useMemo<Array<{ phrase: string; studentIds: string[]; color?: OpinionCloudCategoryColor }>>(() => {
+    if (!categoryGroups) return [];
+    const colors = new Map(readOpinionCloudCategories(node).map((category, index) => [
+      category.id, resolvedOpinionCloudCategoryColor(category, index),
+    ]));
+    return categoryGroups.map(group => {
+      const color = colors.get(group.categoryId);
+      return { phrase: group.name, studentIds: group.studentIds, ...(color ? { color } : {}) };
+    });
+  }, [categoryGroups, node]);
+  const allPhrases = useMemo<Array<{ phrase: string; studentIds: string[]; color?: OpinionCloudCategoryColor }>>(() => usingPrepared ? rankedOpinions(prepared?.phrases ?? [])
     : categoryDisplay ? (categorySubmitted > 0 ? categoryPhrases : [])
       : loadingPreference ? []
         : rankedOpinions(reportPhrases ?? []), [loadingPreference, usingPrepared, prepared?.phrases, categoryDisplay, categorySubmitted, categoryPhrases, reportPhrases]);
@@ -262,12 +269,16 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
             {!presentation && opinionView === 'list' ? <ol className={styles.opinionList}>
               {allPhrases.map(item => <li key={item.phrase}>{usingPrepared ? <span>{item.phrase}</span> : <button type="button" aria-pressed={selectedPhrase === item.phrase}
                 onClick={() => setSelectedPhrase(selectedPhrase === item.phrase ? null : item.phrase)}>
-                <span>{item.phrase}</span><strong>{item.studentIds.length} {unit}</strong>
+                <span className={styles.opinionListName}>
+                  {categoryDisplay && item.color && <i className={styles.categoryColorDot} style={{ background: opinionCloudCategoryGradient(item.color) }} aria-hidden="true" />}
+                  {item.phrase}
+                </span><strong>{item.studentIds.length} {unit}</strong>
               </button>}</li>)}
             </ol> : <OpinionCloud phrases={sharedPhrases} presentation={presentation} fontScale={fontScale}
               showCounts={showCounts}
               selectedPhrase={selectedPhrase}
               preserveOrder={categoryDisplay}
+              colorIds={categoryDisplay ? sharedPhrases.map(item => item.color) : undefined}
               label={categoryDisplay ? '按老师设置的顺序展示观点分类' : undefined}
               onSelectPhrase={presentation || usingPrepared ? undefined : setSelectedPhrase} />}
             {categoryDisplay && opinionView === 'cloud' && allPhrases.length > 0 && allPhrases.every(item => item.studentIds.length === 0)

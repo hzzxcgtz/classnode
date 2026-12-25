@@ -1775,7 +1775,7 @@ router.post('/:id/restore', async (req, res) => {
         // 这里**只通知教师端**（学生要用新码重新加入，不在房间里）—— 与这段既有注释一致。
         // ★ 2026-09-30：「逐题开放」的清单**一起清掉** —— 那是**上一节课**的进度，
         // 留着会让新一节课一打开就开放着上次讲到的那几题（而教师以为要从头开始）。
-        data: { status: 'active', code: newCode, endedAt: null, answersLocked: false, worksheetOpen: Prisma.JsonNull },
+        data: { status: 'active', code: newCode, endedAt: null, answersLocked: false, worksheetOpen: Prisma.JsonNull, opinionCloudPublished: Prisma.JsonNull },
       });
       if (changed.count !== 1) throw new Error('INVALID_CLASSROOM_STATE');
       return tx.classroom.findUniqueOrThrow({ where: { id: req.params.id } });
@@ -2000,6 +2000,7 @@ router.post('/:id/clear-data', async (req, res) => {
         }
         await tx.classroom.update({ where: { id }, data: {
           agentContextStarts: Prisma.DbNull,
+          opinionCloudPublished: Prisma.JsonNull,
         } });
         return participants;
       });

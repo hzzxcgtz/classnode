@@ -46,7 +46,7 @@ test('清空单个课堂：事务清理、配置保留、其他课堂隔离及�
   const classrooms = [];
   for (const code of ['1111', '2222']) {
     const classroom = await prisma.classroom.create({ data: {
-      title: '保留课堂', code, worksheetOpen: { [worksheet.id]: ['q'] },
+      title: '保留课堂', code, worksheetOpen: { [worksheet.id]: ['q'] }, opinionCloudPublished: { [worksheet.id]: ['q'] },
       worksheets: { create: { worksheetId: worksheet.id } }, webapps: { create: { webappId: webapp.id } },
       students: { create: { studentId: student.id, totalRounds: 3, warningCount: 2, blacklisted: true } },
     }, include: { students: true } });
@@ -81,6 +81,9 @@ test('清空单个课堂：事务清理、配置保留、其他课堂隔离及�
   assert.equal(kept.code, '1111');
   assert.equal(kept.status, 'active');
   assert.deepEqual(kept.worksheetOpen, a.worksheetOpen);
+  assert.equal(kept.opinionCloudPublished, null, '清空课堂数据后上一轮的分类公布状态必须归零');
+  const keptB = await prisma.classroom.findUniqueOrThrow({ where: { id: b.id } });
+  assert.deepEqual(keptB.opinionCloudPublished, b.opinionCloudPublished, '其他课堂的公布状态不受影响');
   assert.equal(kept.worksheets.length, 1);
   assert.equal(kept.webapps.length, 1);
   assert.equal(kept.students[0].studentId, student.id);

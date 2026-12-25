@@ -175,6 +175,9 @@ model Classroom {
   /// 而那正是这个新功能在老课堂里该有的样子（不是「全部开放」，那会把卷子整个放开）。
   /// ⚠️ 按**学习单**分键：高级模式下各组拿的是不同的单，一份单一个进度。
   worksheetOpen Json?
+  /// 分类云结果公布状态：`{ [学习单 id]: [已公布给学生的题 id…] }`。
+  /// 可空、无默认值：NULL 表示一道题都没公布。判据在 `services/opinion-cloud-publish.ts`。
+  opinionCloudPublished Json?
   /// 探究空间：是否采集**画面**（截图）。关掉后学生端不传任何图片，
   /// 只传文字档（可见性 + 滚动深度）—— 那是给老设备用的便宜档。
   webappCaptureEnabled Boolean @default(true)

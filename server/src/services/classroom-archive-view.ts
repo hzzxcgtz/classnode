@@ -24,7 +24,7 @@ const labels: Record<string, string> = {
 };
 
 // Internal links remain in the archive renderer, but are not part of the reading copy.
-const technicalFields = new Set(['id', 'key', 'format', 'schemaVersion', 'requestId', 'generation', 'model', 'materialsRevision', 'sourceClassGroupId', 'apiKey', 'entryPath', 'code', 'agentContextStarts', 'openedQuestionIds', 'openedTaskIds', 'worksheetOpen', 'webappThumbnailWidth', 'webappFrameIntervalMs', 'webappDetailIntervalMs', 'clicks', 'inputs', 'maxDepth', 'reports', 'canvas', 'strokes', 'tool', 'color', 'width', 'shape', 'at', 'size', 'w', 'h']);
+const technicalFields = new Set(['id', 'key', 'format', 'schemaVersion', 'requestId', 'generation', 'model', 'materialsRevision', 'sourceClassGroupId', 'apiKey', 'entryPath', 'code', 'agentContextStarts', 'openedQuestionIds', 'openedTaskIds', 'worksheetOpen', 'opinionCloudPublished', 'webappThumbnailWidth', 'webappFrameIntervalMs', 'webappDetailIntervalMs', 'clicks', 'inputs', 'maxDepth', 'reports', 'canvas', 'strokes', 'tool', 'color', 'width', 'shape', 'at', 'size', 'w', 'h']);
 const internalField = (key: string) => technicalFields.has(key) || /(?:Id|Ids)$/.test(key);
 
 /** Reading copies retain classroom content without exposing implementation metadata. */

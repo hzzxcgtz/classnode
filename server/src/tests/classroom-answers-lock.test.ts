@@ -207,7 +207,7 @@ test('M5a · 不存在的课堂 ⇒ 404，且一条广播都不许发（阴性�
 test('M5a · 恢复即解锁：ended → restore ⇒ 库里 answersLocked 变回 false', async (t) => {
   const { post, prisma } = await withServer(t);
   const classroom = await prisma.classroom.create({
-    data: { status: 'ended', code: 'A1B2', answersLocked: true },
+    data: { status: 'ended', code: 'A1B2', answersLocked: true, opinionCloudPublished: { ws: ['q'] } },
   });
 
   // 前置条件：锁真的在（否则下面那句 assert 会因为「本来就是 false」而假绿）。
@@ -219,4 +219,5 @@ test('M5a · 恢复即解锁：ended → restore ⇒ 库里 answersLocked 变回
   const after = await prisma.classroom.findUnique({ where: { id: classroom.id } });
   assert.equal(after?.status, 'active', '前置条件：恢复真的发生了');
   assert.equal(after?.answersLocked, false, '恢复课堂 = 重新开始上课 ⇒ 顺手解锁');
+  assert.equal(after?.opinionCloudPublished, null, '恢复课堂 = 重新开始上课 ⇒ 清空上一轮的分类公布状态');
 });

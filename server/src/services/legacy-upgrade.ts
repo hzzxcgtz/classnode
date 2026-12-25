@@ -368,6 +368,10 @@ export async function migrateLegacyDatabase(prisma: PrismaClient, backupDatabase
       await prisma.$executeRawUnsafe(`ALTER TABLE "Classroom" ADD COLUMN "worksheetOpen" JSONB`);
       console.log('[server] Added worksheetOpen column to Classroom');
     }
+    if (!classroomColNames.includes('opinionCloudPublished')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "Classroom" ADD COLUMN "opinionCloudPublished" JSONB`);
+      console.log('[server] Added opinionCloudPublished column to Classroom');
+    }
 
     // M4a：三态判分结果与数值得分（规格 §12）——加列 + 回填旧行。
     // ⚠️ 实现在 `services/worksheet-schema.ts` 里（**不是**内联在这儿）：那两列的类型

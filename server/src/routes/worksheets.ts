@@ -39,7 +39,8 @@ import {
   summarizeOpinionCloud,
 } from '../services/opinion-cloud.js';
 import { parseOpinionCloudClassification } from '../services/opinion-cloud-classification.js';
-import { isOpinionCloudPublished } from '../services/opinion-cloud-publish.js';
+import { isOpinionCloudPublished, myOpinionCloudItem, publishedQuestionsFor } from '../services/opinion-cloud-publish.js';
+import { notifyPublishedOpinionCloud } from '../services/opinion-cloud-publish-events.js';
 import { readAnswerGeneration, advanceAnswerGeneration, answerGenerationFor, type AnswerGeneration } from '../services/answer-generation.js';
 import { analysisOperationKey, beginAnalysisOperation, readAnalysisBatches, resumeAnalysisOperation, stopAnalysisOperation, type AnalysisBatchProgress, type AnalysisOperation } from '../services/analysis-operation.js';
 import crypto from 'crypto';
@@ -178,7 +179,8 @@ export const worksheetAccessGate: RequestHandler = (req, res, next) => {
     const submit = req.method === 'POST' && /^\/[^/]+\/answers\/submit\/?$/.test(req.path);
     const reviews = (req.method === 'GET' || req.method === 'POST') && /^\/[^/]+\/answers\/reviews\/?$/.test(req.path);
     const match = req.method === 'POST' && /^\/[^/]+\/answers\/match\/?$/.test(req.path);
-    if (view || read || save || submit || reviews || match) return next();
+    const opinionCloudMine = req.method === 'GET' && /^\/[^/]+\/opinion-cloud\/mine\/?$/.test(req.path);
+    if (view || read || save || submit || reviews || match || opinionCloudMine) return next();
     res.status(403).json({ error: '该接口仅教师可用' });
     return;
   }
@@ -3126,6 +3128,7 @@ interface StudentWorksheetContext {
    * 是哪一份单之前**就已经查了这间课堂，而两种形状都要用它（写路径也要读）。
    */
   worksheetOpen: Prisma.JsonValue;
+  opinionCloudPublished: Prisma.JsonValue;
   worksheet: {
     id: string; title: string; description: string | null;
     content: Prisma.JsonValue; settings: Prisma.JsonValue;
@@ -3157,6 +3160,7 @@ async function requireOwnWorksheet(req: Request, res: Response, database?: Prism
           answersLocked: true,
           // ★ 2026-09-30：同上 —— 「逐题开放」的清单也随 context 走（学生读学习单那条路要下发它）。
           worksheetOpen: true,
+          opinionCloudPublished: true,
           groups: { select: { id: true, materials: { select: { kind: true, targetId: true } } } },
         },
       },
@@ -3200,6 +3204,7 @@ async function requireOwnWorksheet(req: Request, res: Response, database?: Prism
     individualStudent: participant.type === 'student' && participant.studentId !== null,
     answersLocked: participant.classroom.answersLocked,
     worksheetOpen: participant.classroom.worksheetOpen,
+    opinionCloudPublished: participant.classroom.opinionCloudPublished,
     worksheet,
   };
 }
@@ -3899,6 +3904,20 @@ function opinionCloudEvents(req: Request, classroomId: string, worksheetId: stri
   req.app.get('io')?.to(`teacher:${classroomId}`).emit('worksheet-analysis-updated', { worksheetId });
 }
 
+async function notifyPublishedClassification(
+  req: Request, classroomId: string, worksheetId: string, questionId: string, participantId: string,
+) {
+  if (!classroomId || !worksheetId || !questionId || !participantId) return;
+  try {
+    await notifyPublishedOpinionCloud(
+      { prisma: req.app.get('prisma') as PrismaClient, io: req.app.get('io') },
+      { classroomId, worksheetId, questionId, participantId },
+    );
+  } catch (error) {
+    console.error('[worksheets] 广播已公布分类结果失败:', error);
+  }
+}
+
 async function writeOpinionClassificationState(
   prisma: PrismaClient, reviewId: string, expectedVersion: string,
   next: { status: 'pending' | 'succeeded' | 'failed' | 'unreadable'; categoryId?: string | null; error?: string | null; analyzedAt?: string | null; durationMs?: number | null; agentId?: string | null },
@@ -3930,6 +3949,7 @@ async function evaluateOpinionClassification(
   let classroomId = '';
   let worksheetId = '';
   let questionId = '';
+  let participantId = '';
   try {
     const review = await prisma.worksheetAnswerReview.findUnique({
       where: { id: reviewId },
@@ -3941,7 +3961,7 @@ async function evaluateOpinionClassification(
     classroomId = review.answer.response.classroomId;
     worksheetId = review.answer.response.worksheetId;
     questionId = review.answer.questionId;
-    const participantId = review.answer.response.participantId;
+    participantId = review.answer.response.participantId;
     if (review.answer.status !== 'submitted') return;
     const latest = await prisma.worksheetAnswerReview.findFirst({
       where: { answerId: review.answerId, source: 'student' },
@@ -3982,6 +4002,7 @@ async function evaluateOpinionClassification(
         durationMs: Math.max(0, Date.now() - startedAt),
       });
       opinionCloudEvents(req, classroomId, worksheetId);
+      await notifyPublishedClassification(req, classroomId, worksheetId, questionId, participantId);
       return;
     }
 
@@ -4072,6 +4093,7 @@ async function evaluateOpinionClassification(
       });
     });
     opinionCloudEvents(req, classroomId, worksheetId);
+    await notifyPublishedClassification(req, classroomId, worksheetId, questionId, participantId);
   } catch (error) {
     const message = error instanceof Error ? error.message : '归类失败，请重试';
     if (reviewId) {
@@ -4080,7 +4102,10 @@ async function evaluateOpinionClassification(
           status: 'failed', error: message.slice(0, 500), analyzedAt: new Date().toISOString(),
           durationMs: Math.max(0, Date.now() - startedAt),
         });
-        if (classroomId && worksheetId) opinionCloudEvents(req, classroomId, worksheetId);
+        if (classroomId && worksheetId) {
+          opinionCloudEvents(req, classroomId, worksheetId);
+          await notifyPublishedClassification(req, classroomId, worksheetId, questionId, participantId);
+        }
       } catch (writeError) {
         console.error('[worksheets] 写入观点云归类失败状态时出错:', writeError);
       }
@@ -4362,6 +4387,52 @@ router.get('/:id/student-view', async (req, res) => {
  * 显示成「已开始作答」，而这条路径只是打开面板而已。
  */
 // 读取保留事务快照，但不排在全局保存/提交队列后面。
+/**
+ * 学生读取本人已公布题目的分类结果。
+ * 只返回当前课堂、当前学习单、当前学生本人最新提交的分类；未公布返回空数组。
+ */
+router.get('/:id/opinion-cloud/mine', async (req, res) => {
+  try {
+    const ctx = await requireOwnWorksheet(req, res);
+    if (!ctx) return;
+    const published = new Set(publishedQuestionsFor(ctx.opinionCloudPublished, ctx.worksheet.id));
+    const nodes = flattenAnswerable((ctx.worksheet.content as unknown as WorksheetContent).nodes ?? [])
+      .map(item => item.node)
+      .filter(node => published.has(node.id) && opinionCloudClassificationVersion(node) !== null);
+    if (nodes.length === 0) {
+      res.json({ items: [] });
+      return;
+    }
+    const reviews = await ctx.prisma.worksheetAnswerReview.findMany({
+      where: {
+        source: 'student',
+        answer: {
+          status: 'submitted',
+          questionId: { in: nodes.map(node => node.id) },
+          response: { classroomId: ctx.classroomId, worksheetId: ctx.worksheet.id, participantId: ctx.participantId },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      include: { answer: { select: { questionId: true } } },
+    });
+    const latest = new Map<string, (typeof reviews)[number]>();
+    for (const review of reviews) {
+      const questionId = review.answer.questionId;
+      if (!latest.has(questionId)) latest.set(questionId, review);
+    }
+    const items = nodes.flatMap(node => {
+      const review = latest.get(node.id);
+      if (!review) return [];
+      const item = myOpinionCloudItem(node.id, node, true, readOpinionCloudClassification(review.opinionClassification));
+      return item ? [item] : [];
+    });
+    res.json({ items });
+  } catch (error) {
+    console.error('[worksheets] 学生读取分类结果失败:', error);
+    res.status(500).json({ error: '读取分类结果失败' });
+  }
+});
+
 router.get('/:id/answers', worksheetMutation(async (req, res, database) => {
   try {
     const ctx = await requireOwnWorksheet(req, res, database);

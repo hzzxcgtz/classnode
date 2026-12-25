@@ -95,12 +95,13 @@ async function startFakeCoze(answer: string): Promise<{ base: string; close: () 
   return { base: `http://127.0.0.1:${port}`, close: () => server.close(), hits, messages, setAnswer: (next: string) => { current = next; } };
 }
 
-async function withServer(prisma: PrismaClient, analysisProxy?: typeof proxyAnalysisRequest, transcriptionFetch?: typeof fetch) {
+async function withServer(prisma: PrismaClient, analysisProxy?: typeof proxyAnalysisRequest, transcriptionFetch?: typeof fetch, io?: unknown) {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
   app.set('prisma', prisma);
   if (analysisProxy) app.set('analysisProxy', analysisProxy);
   if (transcriptionFetch) app.set('transcriptionFetch', transcriptionFetch);
+  if (io) app.set('io', io);
   app.use('/api/worksheets', worksheetRoutes);
   app.use('/api/system', systemRoutes);
   const server = createServer(app);
@@ -347,6 +348,8 @@ test('教师预设分类：提交即异步归类、失败可重试；重提交�
   const tokens = participants.map(participantId => createStudentToken(classroom.id, participantId));
   let failWang = true;
   const messages: string[] = [];
+  const publishedEvents: Array<{ room: string; event: string; payload: unknown }> = [];
+  const io = { to: (room: string) => ({ emit: (event: string, payload: unknown) => { publishedEvents.push({ room, event, payload }); } }) };
   const srv = await withServer(prisma, async (_agent, message, images, _signal, audio) => {
     messages.push(message);
     assert.deepEqual(images, []);
@@ -361,7 +364,7 @@ test('教师预设分类：提交即异步归类、失败可重试；重提交�
       opinionGroups: categories.map((_, index) => ({ categoryId: `C${index + 1}`, students: index === chosen ? [label] : [] })),
       opinionUnclassified: [],
     }) + '</classnode-feedback>' };
-  });
+  }, undefined, io);
   t.after(() => srv.close());
   const auth = (index: number) => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[index]}` });
   const submit = async (index: number, text: string, requestId: string) => {
@@ -396,6 +399,7 @@ test('教师预设分类：提交即异步归类、失败可重试；重提交�
   assert.deepEqual(first.map(task => task?.status), ['succeeded', 'succeeded', 'failed']);
   assert.deepEqual(first.slice(0, 2).map(task => task?.categoryId), ['c1', 'c2']);
   assert.equal(first[2]?.status, 'failed');
+  assert.equal(publishedEvents.filter(event => event.event === 'opinion-cloud-published').length, 0, '未公布时归类完成不通知学生');
   assert.ok(messages.some(message => /opinionGroups/.test(message) && /运动类/.test(message)));
   assert.equal(messages.length, 3, '每一次提交触发一次归类，不经过老师发全班分析');
 
@@ -422,6 +426,15 @@ test('教师预设分类：提交即异步归类、失败可重试；重提交�
   assert.equal((await retried.json() as { started: number }).started, 1);
   const repaired = await waitTask(2, task => task?.status === 'succeeded');
   assert.equal(repaired.categoryId, 'c3');
+  let notified = false;
+  for (let attempt = 0; attempt < 200 && !notified; attempt++) {
+    notified = publishedEvents.some(event => event.room === `participant:${classroom.id}:${participants[2]}`
+      && event.event === 'opinion-cloud-published'
+      && (event.payload as { worksheetId?: string; questionId?: string }).worksheetId === worksheet.id
+      && (event.payload as { questionId?: string }).questionId === 'q3');
+    if (!notified) await delay(10);
+  }
+  assert.ok(notified, '公布后归类写回应立即通知该学生');
 
   await submit(0, '我想安静地看课外书', 'opinion-classify-a2');
   const moved = await waitTask(0, task => task?.status === 'succeeded' && task.categoryId === 'c2');

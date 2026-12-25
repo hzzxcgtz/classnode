@@ -30,6 +30,29 @@ export function parseMyOpinionCloudResponse(raw: unknown): Record<string, MyOpin
   return result;
 }
 
+/** 只有学生真实作答、已提交且服务器返回了结果时才展示；教师预览/未提交不展示。 */
+export function visibleOpinionCloudResult(
+  results: Record<string, MyOpinionCloudItem> | undefined,
+  questionId: string,
+  state: { interactive: boolean; previewOnly: boolean; submitted: boolean },
+): MyOpinionCloudItem | null {
+  if (!state.interactive || state.previewOnly || !state.submitted) return null;
+  return results?.[questionId] ?? null;
+}
+
+/** 教师收回时立即从本地移除该题结果；题号为空时清空整表。 */
+export function withoutOpinionCloudResult(
+  results: Record<string, MyOpinionCloudItem> | undefined,
+  questionId: string,
+): Record<string, MyOpinionCloudItem> {
+  if (!results) return {};
+  if (!questionId) return {};
+  if (!(questionId in results)) return results;
+  const next = { ...results };
+  delete next[questionId];
+  return next;
+}
+
 export function opinionCloudResultMessage(item: MyOpinionCloudItem): string {
   if (item.status === 'classified') {
     const name = item.categoryName?.trim();

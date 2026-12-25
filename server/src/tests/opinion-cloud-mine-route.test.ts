@@ -141,6 +141,25 @@ test('状态与版本：pending / 版本不一致 / 未知分类 ⇒ pending；n
   }
 });
 
+test('同一题有多条提交记录时取最新一条，不被旧的成功归类覆盖', async (t) => {
+  const { get } = await start(t, {
+    published: { ws1: ['q_cloud'] },
+    reviews: [
+      {
+        id: 'r-new', source: 'student', status: 'submitted',
+        opinionClassification: { status: 'failed', categoryVersion: version },
+        answer: { questionId: 'q_cloud' },
+      },
+      {
+        id: 'r-old', source: 'student', status: 'submitted',
+        opinionClassification: { status: 'succeeded', categoryVersion: version, categoryId: 'c1' },
+        answer: { questionId: 'q_cloud' },
+      },
+    ],
+  });
+  assert.deepEqual(await (await get()).json(), { items: [{ questionId: 'q_cloud', status: 'failed' }] });
+});
+
 test('未提交（没有 review 行）与非分类云题不出现在结果中', async (t) => {
   const { get } = await start(t, { published: { ws1: ['q_cloud', 'q_other'] }, reviews: [] });
   assert.deepEqual(await (await get()).json(), { items: [] });

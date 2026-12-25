@@ -13,7 +13,7 @@ import { parseAiAdvice, parseAiReferenceScores, type StudentAiReferenceScore } f
 import { AiReviewFeedback } from './ai-review-feedback';
 import { ReviewThinking } from './review-thinking';
 import { OpinionCloudResult } from './opinion-cloud-result';
-import { parseMyOpinionCloudResponse } from '@/lib/opinion-cloud-mine';
+import { parseMyOpinionCloudResponse, visibleOpinionCloudResult, withoutOpinionCloudResult } from '@/lib/opinion-cloud-mine';
 import type { MyOpinionCloudItem } from '@/lib/opinion-cloud-publish';
 
 import { normalizeGeneration, type WorksheetGeneration } from './worksheet-generation';
@@ -445,7 +445,7 @@ export function WorksheetQuestionList({
         const draft = raw ?? emptyDraftFor(node);
         const state = questionDisplayState(statuses[node.id], raw);
         const submitted = statuses[node.id] === 'submitted';
-        const opinionCloudResult = opinionCloudResults[node.id];
+        const opinionCloudResult = visibleOpinionCloudResult(opinionCloudResults, node.id, { interactive, previewOnly, submitted });
         // 已提交 + 不许重交 ⇒ 这一题对学生是「定稿」。控件收起，按钮不出现。
         // 评价题与不计分任务只显示完成状态，不展示待评分的奖励槽位。
         const questionRewardEnabled = questionCanEarnReward(node);
@@ -661,7 +661,7 @@ export function WorksheetQuestionList({
         // 读屏用户识别题目的依据；图文主题没有题型签，也靠它。
         const actions = (<>
             {(interactive || reviewOnly) && !(interactive && showReviewHistory) && <AiReviewFeedback reason={aiReferenceScore?.comment || (feedbackReady ? latestReview?.reason : null)} advice={studentAdvice || (feedbackReady ? latestReview?.advice : null)} review={latestReview} />}
-            {interactive && !previewOnly && submitted && opinionCloudResult && <OpinionCloudResult item={opinionCloudResult} />}
+            {opinionCloudResult && <OpinionCloudResult item={opinionCloudResult} />}
 
             {/* 「提交本题」内联在每题下方，**不做固定底栏**（规格 §3-AC）。
                 ⚠️ 锁住时不渲染按钮，而是说清楚为什么 —— 一个按不动的「重新提交」比
@@ -1168,7 +1168,12 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
     const timer = window.setInterval(() => { if (active && document.visibilityState === 'visible') void refresh(); }, 5000);
     const submitted = (event: Event) => { if ((event as CustomEvent).detail?.worksheetId === worksheetId) void refresh(); };
     const opinionCloudChanged = (event: Event) => {
-      if ((event as CustomEvent).detail?.worksheetId === worksheetId) void refreshOpinionCloud();
+      const detail = (event as CustomEvent).detail as { worksheetId?: string; questionId?: string; published?: boolean } | undefined;
+      if (detail?.worksheetId !== worksheetId) return;
+      if (detail.published === false) {
+        setOpinionCloudResults(previous => withoutOpinionCloudResult(previous, typeof detail.questionId === 'string' ? detail.questionId : ''));
+      }
+      void refreshOpinionCloud();
     };
     window.addEventListener('worksheet-review-refresh', submitted);
     window.addEventListener('opinion-cloud-mine-refresh', opinionCloudChanged);

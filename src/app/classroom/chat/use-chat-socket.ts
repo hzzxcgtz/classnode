@@ -254,7 +254,8 @@ export function useChatSocket(options: ChatSocketOptions) {
         const worksheetId = typeof data?.worksheetId === 'string' ? data.worksheetId : '';
         if (!worksheetId) return;
         const questionId = typeof data?.questionId === 'string' ? data.questionId : '';
-        window.dispatchEvent(new CustomEvent('opinion-cloud-mine-refresh', { detail: { worksheetId, questionId } }));
+        const published = typeof data?.published === 'boolean' ? data.published : undefined;
+        window.dispatchEvent(new CustomEvent('opinion-cloud-mine-refresh', { detail: { worksheetId, questionId, published } }));
       });
 
       socket.on('worksheet-analysis-updated', publishWorksheetAnalysisUpdated);

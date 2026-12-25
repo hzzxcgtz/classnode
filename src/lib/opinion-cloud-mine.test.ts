@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { opinionCloudResultMessage, parseMyOpinionCloudResponse } from './opinion-cloud-mine.js';
+import { opinionCloudResultMessage, parseMyOpinionCloudResponse, visibleOpinionCloudResult, withoutOpinionCloudResult } from './opinion-cloud-mine.js';
 
 test('本人分类文案：四类状态各有一句固定说法', () => {
   assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类' }), '你属于「运动类」');
@@ -25,6 +25,24 @@ test('解析本人分类响应：空列表为空对象，有效项按题 id 建�
     q3: { questionId: 'q3', status: 'unclassified' },
     q4: { questionId: 'q4', status: 'failed' },
   });
+});
+
+test('未公布（无结果）或教师预览、未提交时不渲染；已提交且有结果才显示', () => {
+  const item = { questionId: 'q1', status: 'classified' as const, categoryId: 'c1', categoryName: '运动类' };
+  assert.equal(visibleOpinionCloudResult({}, 'q1', { interactive: true, previewOnly: false, submitted: true }), null);
+  assert.equal(visibleOpinionCloudResult({ q1: item }, 'q1', { interactive: false, previewOnly: false, submitted: true }), null);
+  assert.equal(visibleOpinionCloudResult({ q1: item }, 'q1', { interactive: true, previewOnly: true, submitted: true }), null);
+  assert.equal(visibleOpinionCloudResult({ q1: item }, 'q1', { interactive: true, previewOnly: false, submitted: false }), null);
+  assert.deepEqual(visibleOpinionCloudResult({ q1: item }, 'q1', { interactive: true, previewOnly: false, submitted: true }), item);
+});
+
+test('教师收回时可按题立即移除本地结果，空题号则清空整表', () => {
+  const q1 = { questionId: 'q1', status: 'classified' as const, categoryName: '运动类' };
+  const q2 = { questionId: 'q2', status: 'pending' as const };
+  assert.deepEqual(withoutOpinionCloudResult({ q1, q2 }, 'q1'), { q2 });
+  assert.deepEqual(withoutOpinionCloudResult({ q1, q2 }, 'missing'), { q1, q2 });
+  assert.deepEqual(withoutOpinionCloudResult({ q1, q2 }, ''), {});
+  assert.deepEqual(withoutOpinionCloudResult(undefined, 'q1'), {});
 });
 
 test('解析本人分类响应：坏形状与不完整项静默忽略', () => {

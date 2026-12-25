@@ -1,4 +1,7 @@
+'use client';
+
 import { FeedbackHeading } from '../../classroom/worksheet/feedback-heading';
+import { useEvaluatorName } from '@/lib/evaluator-name';
 import type { ReactNode } from 'react';
 import { IconChartBar, IconTarget, IconBulb, IconZoomIn, IconSchool } from '@tabler/icons-react';
 import { classFocus, classTemplates, type ClassProfile } from '../../../../server/src/services/class-report';
@@ -13,12 +16,13 @@ export function ClassReportCards({ profile, sections, introduction, evidence, le
   lecture?: ReactNode;
   answerCount?: number;
 }) {
+  const evaluatorName = useEvaluatorName();
   const grade = WORKSHEET_GRADES.find(g => g.value === profile.grade)?.label;
   const template = classTemplates.find(t => t.id === profile.template);
   const focus = classFocus.find(f => f.id === profile.focus);
   return <div className={styles.cards}>
     <header>
-      <strong><IconSchool size={21}/>支点博士的班级分析</strong>
+      <strong><IconSchool size={21}/>{evaluatorName}的班级分析</strong>
       <span>{[grade && grade + profile.subject, profile.custom?.name ?? template?.name, focus?.name].filter(Boolean).join(' · ')}</span>
       <span>已提交 {profile.submitted} 份 · 纳入 {profile.included} 份</span>
     </header>

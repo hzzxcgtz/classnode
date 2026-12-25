@@ -170,6 +170,8 @@ export const api = {
 
   // Settings
   getSettings: () => request<Record<string, string>>('/api/settings'),
+  getEvaluatorName: () => request<{ evaluatorName: string }>('/api/settings/evaluator-name'),
+  saveEvaluatorName: (evaluatorName: string) => request<{ evaluatorName: string }>('/api/settings/evaluator-name', { method: 'PUT', body: JSON.stringify({ evaluatorName }) }),
   updateSetting: (key: string, value: string) =>
     request(`/api/settings/${key}`, { method: 'PUT', body: JSON.stringify({ value }) }),
   setAdminPassword: (password: string) =>

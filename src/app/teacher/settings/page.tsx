@@ -7,6 +7,7 @@ import ShieldPage from '../shield/page';
 import AboutPage from '../about/page';
 import { VoiceSettings } from '../voice/voice-settings';
 import { ClassroomConnectionSettings } from '../network/recording-settings';
+import { EvaluatorSettings } from './evaluator-settings';
 import { settingsItems, type SettingsTab } from './settings-navigation';
 import styles from './settings.module.css';
 
@@ -44,6 +45,7 @@ export default function SettingsPage() {
           {tab === 'network' && <ClassroomConnectionSettings />}
           {tab === 'voice' && <VoiceSettings embedded />}
           {tab === 'shield' && <ShieldPage />}
+          {tab === 'evaluator' && <EvaluatorSettings />}
           {tab === 'avatars' && <AvatarsPage />}
           {tab === 'about' && <AboutPage />}
         </div>

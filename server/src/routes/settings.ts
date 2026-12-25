@@ -7,6 +7,7 @@ import { preparedOpinionPrefix } from '../services/prepared-opinion-cloud.js';
 import type { PrismaClient, Prisma } from '@prisma/client';
 import { externalDeviceOriginsKey } from '../services/external-webapp-policy.js';
 import type { LanHttps } from '../services/lan-https.js';
+import { DEFAULT_REVIEW_EVALUATOR_NAME, normalizeReviewEvaluatorName, REVIEW_EVALUATOR_NAME_KEY } from '../services/review-evaluator.js';
 import { hashPassword, isAcceptablePassword, SCRYPT_PREFIX, verifyPassword } from '../services/password-security.js';
 import {
   createTeacherSession,
@@ -253,6 +254,33 @@ function registerTemplates(path: string, templatePrefix: string, validate: typeo
     }
   }
 }
+
+router.get('/evaluator-name', async (req, res) => {
+  try {
+    const prisma: PrismaClient = req.app.get('prisma');
+    const row = await prisma.setting.findUnique({ where: { key: REVIEW_EVALUATOR_NAME_KEY } });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ evaluatorName: normalizeReviewEvaluatorName(row?.value ?? DEFAULT_REVIEW_EVALUATOR_NAME) });
+  } catch {
+    res.status(500).json({ error: '读取评价称呼失败' });
+  }
+});
+
+router.put('/evaluator-name', requireTeacher, async (req, res) => {
+  try {
+    if (typeof req.body?.evaluatorName !== 'string') return res.status(400).json({ error: '请填写评价称呼' });
+    const evaluatorName = normalizeReviewEvaluatorName(req.body.evaluatorName);
+    const prisma: PrismaClient = req.app.get('prisma');
+    await prisma.setting.upsert({
+      where: { key: REVIEW_EVALUATOR_NAME_KEY },
+      create: { key: REVIEW_EVALUATOR_NAME_KEY, value: evaluatorName },
+      update: { value: evaluatorName },
+    });
+    res.json({ evaluatorName });
+  } catch {
+    res.status(500).json({ error: '保存评价称呼失败' });
+  }
+});
 
 router.get('/', async (req, res) => {
   try {

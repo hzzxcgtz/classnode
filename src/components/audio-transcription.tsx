@@ -9,7 +9,30 @@ export function AudioTranscription({src,title,showActions=true,fontSize,inline=f
  const [text,setText]=useState(''),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[full,setFull]=useState(false),[size,setSize]=useState(24);
  const autoOpened=useRef(false);
  const url=(()=>{try{return new URL(src,window.location.href).pathname;}catch{return src;}})();
- useEffect(()=>{let alive=true;api.transcribeRecording(url).then(({result})=>{if(alive&&result){setText(result.text);if(autoOpen&&!autoOpened.current){autoOpened.current=true;setOpen(true);}}}).catch(()=>{});return()=>{alive=false;};},[url,autoOpen]);
+ useEffect(()=>{
+  let alive=true,hasText=false;
+  const load=async()=>{
+   if(!alive||hasText)return;
+   try{
+    const {result}=await api.transcribeRecording(url);
+    if(!alive||!result?.text)return;
+    hasText=true;setText(result.text);
+    if(autoOpen&&!autoOpened.current){autoOpened.current=true;setOpen(true);}
+   }catch{/* 尚未转写或暂时不可用，稍后再试。 */}
+  };
+  void load();
+  const onReady=(event:Event)=>{
+   if((event as CustomEvent).detail?.url===url)void load();
+  };
+  window.addEventListener('audio-transcript-ready',onReady);
+  let attempts=0;
+  const timer=autoOpen?window.setInterval(()=>{
+   if(!alive||hasText)return;
+   if(attempts>=30){if(timer!==null)window.clearInterval(timer);return;}
+   attempts+=1;void load();
+  },2000):null;
+  return()=>{alive=false;if(timer!==null)window.clearInterval(timer);window.removeEventListener('audio-transcript-ready',onReady);};
+ },[url,autoOpen]);
  const expanded=useContext(AnnotationTranscriptContext);const displayed=expanded?expanded.includes(url):open;
  const toggle=async()=>{if(text){setOpen(v=>!v);return;}setBusy(true);setError('');try{const {result}=await api.transcribeRecording(url,true);if(result){setText(result.text);setOpen(true);}}catch(e){setError(e instanceof Error?e.message:'转写失败，请重试');}finally{setBusy(false);}};
  const actionLabel=busy?'正在转写…':text?(displayed?'收起文字':'查看文字'):error&&!error.includes('尚未开启')?'重试转写':'转文字';

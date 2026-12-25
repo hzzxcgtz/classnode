@@ -3318,9 +3318,22 @@
 @keyframes reviewThinking { 0%, 70%, 100% { opacity: .4; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .thinkingDots i, .submitButton .spinner { animation: none; } }
 .reviewThinkingCard { gap: 14px; padding: 14px 18px; border: 1px solid #dbe8f4; border-radius: 14px; background: linear-gradient(110deg, #edf6ff, #fafcff); }
-.opinionCloudResult { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; margin: 12px 0; padding: 11px 14px; border: 1px solid #cfe0ef; border-radius: 14px; background: #f3f8fd; color: #2f5478; font-size: .9rem; line-height: 1.5; }
-.opinionCloudResultLabel { color: #5f7b96; }
-.opinionCloudResult strong { font-weight: 600; }
+.opinionCloudResult { position: relative; display: flex; align-items: center; gap: 12px; margin: 14px 0; padding: 14px 16px; overflow: hidden; border: 1px solid #d6e7dd; border-radius: 16px; background: linear-gradient(135deg, #f6fcf8 0%, #eef6ff 100%); box-shadow: 0 6px 18px rgba(61, 117, 96, .08); color: #254c3d; animation: opinionCloudReveal .5s cubic-bezier(.2, .8, .2, 1) both; }
+.opinionCloudResult::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, .7) 45%, transparent 70%); transform: translateX(-110%); animation: opinionCloudShine 1.15s .15s ease-out both; }
+.opinionCloudResultIcon { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #d99a2b; box-shadow: 0 2px 8px rgba(217, 154, 43, .2); animation: opinionCloudPop .55s .08s cubic-bezier(.2, 1.4, .4, 1) both; }
+.opinionCloudResultBody { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opinionCloudResultLabel { font-size: .78rem; line-height: 1.4; letter-spacing: .02em; color: #6a8679; }
+.opinionCloudResultMessage { font-size: 1rem; line-height: 1.5; font-weight: 600; color: #254c3d; }
+.opinionCloudResult[data-status='pending'] .opinionCloudResultIcon { color: #5b87b5; box-shadow: 0 2px 8px rgba(91, 135, 181, .18); }
+.opinionCloudResult[data-status='failed'] .opinionCloudResultIcon,
+.opinionCloudResult[data-status='unclassified'] .opinionCloudResultIcon { color: #9a7b4f; box-shadow: 0 2px 8px rgba(154, 123, 79, .16); }
+@keyframes opinionCloudReveal { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes opinionCloudPop { 0% { opacity: 0; transform: scale(.5); } 70% { transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes opinionCloudShine { to { transform: translateX(110%); } }
+@media (prefers-reduced-motion: reduce) {
+  .opinionCloudResult, .opinionCloudResultIcon { animation: none; }
+  .opinionCloudResult::after { display: none; }
+}
 .reviewThinkingBuddy { position: relative; flex: 0 0 50px; height: 54px; display: flex; align-items: center; justify-content: center; }
 .reviewThinkingBuddy img { width: 38px; height: 38px; border-radius: 11px; animation: reviewBuddyFloat 2.8s ease-in-out infinite; }
 .reviewThinkingBuddy > i { position: absolute; right: -2px; top: 0; color: #e4ae46; font-size: 15px; font-style: normal; animation: reviewSparkle 2.4s ease-in-out infinite; }

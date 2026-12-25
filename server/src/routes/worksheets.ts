@@ -4910,6 +4910,7 @@ router.post('/:id/answers/submit', worksheetMutation(async (req, res, database) 
         void warmAudioTranscripts(req.app.get('prisma') as PrismaClient, answer.value, transcriptionFetch(req), (url) => {
           const classroomId = recordingClassroomId(url) || ctx.classroomId;
           io?.to(`teacher:${classroomId}`).emit('audio-transcript-ready', { classroomId, url });
+          io?.to(`participant:${classroomId}:${ctx.participantId}`).emit('audio-transcript-ready', { classroomId, url });
         });
       });
       if (evaluate) mutationEvents.get(req)!.push(() => { void evaluateIndividualReview(req, review.id); });

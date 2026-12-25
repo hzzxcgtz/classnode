@@ -661,7 +661,7 @@ export function WorksheetQuestionList({
         // 读屏用户识别题目的依据；图文主题没有题型签，也靠它。
         const actions = (<>
             {(interactive || reviewOnly) && !(interactive && showReviewHistory) && <AiReviewFeedback reason={aiReferenceScore?.comment || (feedbackReady ? latestReview?.reason : null)} advice={studentAdvice || (feedbackReady ? latestReview?.advice : null)} review={latestReview} />}
-            {opinionCloudResult && <OpinionCloudResult item={opinionCloudResult} />}
+            {opinionCloudResult && <OpinionCloudResult key={`${node.id}:${opinionCloudResult.status}:${opinionCloudResult.categoryName ?? ''}`} item={opinionCloudResult} />}
 
             {/* 「提交本题」内联在每题下方，**不做固定底栏**（规格 §3-AC）。
                 ⚠️ 锁住时不渲染按钮，而是说清楚为什么 —— 一个按不动的「重新提交」比

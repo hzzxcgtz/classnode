@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { opinionCloudResultMessage, parseMyOpinionCloudResponse, visibleOpinionCloudResult, withoutOpinionCloudResult } from './opinion-cloud-mine.js';
 
-test('本人分类文案：四类状态各有一句固定说法', () => {
-  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类' }), '你属于「运动类」');
-  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'unclassified' }), '你属于「未归入」');
-  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'pending' }), '正在归类，稍后更新');
-  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'failed' }), '暂未归类');
+test('本人分类文案：亲切地告诉学生自己被分在哪一类', () => {
+  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'classified', categoryId: 'c1', categoryName: '运动类' }), '你被分到了「运动类」这一类～');
+  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'unclassified' }), '这次没有归入具体分类，你的想法也很独特～');
+  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'pending' }), '老师正在整理你的回答，稍等一会儿～');
+  assert.equal(opinionCloudResultMessage({ questionId: 'q1', status: 'failed' }), '这次暂时没能归类，等老师来看看吧～');
 });
 
 test('解析本人分类响应：空列表为空对象，有效项按题 id 建索引', () => {

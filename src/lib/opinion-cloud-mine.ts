@@ -56,9 +56,9 @@ export function withoutOpinionCloudResult(
 export function opinionCloudResultMessage(item: MyOpinionCloudItem): string {
   if (item.status === 'classified') {
     const name = item.categoryName?.trim();
-    return name ? `你属于「${name}」` : '正在归类，稍后更新';
+    return name ? `你被分到了「${name}」这一类～` : '老师正在整理你的回答，稍等一会儿～';
   }
-  if (item.status === 'unclassified') return '你属于「未归入」';
-  if (item.status === 'failed') return '暂未归类';
-  return '正在归类，稍后更新';
+  if (item.status === 'unclassified') return '这次没有归入具体分类，你的想法也很独特～';
+  if (item.status === 'failed') return '这次暂时没能归类，等老师来看看吧～';
+  return '老师正在整理你的回答，稍等一会儿～';
 }

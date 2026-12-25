@@ -141,7 +141,7 @@ export function AudioBody({ worksheetId, questionId, draft, onChange, disabled, 
   const uploadedSrc = draft.url && !draft.url.startsWith('blob:') ? worksheetAssetUrl(draft.url) : '';
   const playerSrc = uploadedSrc || clip?.preview || worksheetAssetUrl(draft.url);
   const player = hasAudio && !busy && <VoiceAnswerPlayer worksheet={!compact} compact={compact} key={playerSrc}
-    src={playerSrc} durationMs={clip?.durationMs || draft.durationMs} />;
+    src={playerSrc} durationMs={clip?.durationMs || draft.durationMs} autoOpenTranscript={disabled && !localOnly} />;
   const recordingActions = !disabled && canRecord && hasAudio && !busy && <>
     <button type="button" data-voice-control className={styles.voiceAction} aria-label="重新录音" title="重新录音" disabled={!supported || uploading}
       onClick={() => { setTapMode(true); begin(null); }}><IconRefresh size={18} aria-hidden="true" /></button>

@@ -258,6 +258,12 @@ export function useChatSocket(options: ChatSocketOptions) {
         window.dispatchEvent(new CustomEvent('opinion-cloud-mine-refresh', { detail: { worksheetId, questionId, published } }));
       });
 
+      socket.on('audio-transcript-ready', (data) => {
+        const url = typeof data?.url === 'string' ? data.url : '';
+        if (!url) return;
+        window.dispatchEvent(new CustomEvent('audio-transcript-ready', { detail: { url } }));
+      });
+
       socket.on('worksheet-analysis-updated', publishWorksheetAnalysisUpdated);
       socket.on('image-orientation-updated', publishImageOrientationUpdated);
 

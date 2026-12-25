@@ -250,6 +250,13 @@ export function useChatSocket(options: ChatSocketOptions) {
       // 而那条链上每一次投递都要让整棵会话树重渲染一遍；教师报「学生在输入时清除该题
       // ⇒ 学生端浏览器假死」，而我在那条链上读了三遍都没读出回路。命令（边沿触发）
       // 本来就该走总线而不是 state（电平触发）—— 见 `worksheet-clear-bus.ts` 那一段。
+      socket.on('opinion-cloud-published', (data) => {
+        const worksheetId = typeof data?.worksheetId === 'string' ? data.worksheetId : '';
+        if (!worksheetId) return;
+        const questionId = typeof data?.questionId === 'string' ? data.questionId : '';
+        window.dispatchEvent(new CustomEvent('opinion-cloud-mine-refresh', { detail: { worksheetId, questionId } }));
+      });
+
       socket.on('worksheet-analysis-updated', publishWorksheetAnalysisUpdated);
       socket.on('image-orientation-updated', publishImageOrientationUpdated);
 

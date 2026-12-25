@@ -3318,6 +3318,9 @@
 @keyframes reviewThinking { 0%, 70%, 100% { opacity: .4; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .thinkingDots i, .submitButton .spinner { animation: none; } }
 .reviewThinkingCard { gap: 14px; padding: 14px 18px; border: 1px solid #dbe8f4; border-radius: 14px; background: linear-gradient(110deg, #edf6ff, #fafcff); }
+.opinionCloudResult { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; margin: 12px 0; padding: 11px 14px; border: 1px solid #cfe0ef; border-radius: 14px; background: #f3f8fd; color: #2f5478; font-size: .9rem; line-height: 1.5; }
+.opinionCloudResultLabel { color: #5f7b96; }
+.opinionCloudResult strong { font-weight: 600; }
 .reviewThinkingBuddy { position: relative; flex: 0 0 50px; height: 54px; display: flex; align-items: center; justify-content: center; }
 .reviewThinkingBuddy img { width: 38px; height: 38px; border-radius: 11px; animation: reviewBuddyFloat 2.8s ease-in-out infinite; }
 .reviewThinkingBuddy > i { position: absolute; right: -2px; top: 0; color: #e4ae46; font-size: 15px; font-style: normal; animation: reviewSparkle 2.4s ease-in-out infinite; }

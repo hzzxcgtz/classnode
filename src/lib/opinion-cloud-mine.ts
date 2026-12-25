@@ -1,0 +1,41 @@
+import type { MyOpinionCloudItem, MyOpinionCloudStatus } from './opinion-cloud-publish';
+
+const STATUSES: ReadonlySet<string> = new Set(['classified', 'unclassified', 'pending', 'failed']);
+
+function isStatus(value: unknown): value is MyOpinionCloudStatus {
+  return typeof value === 'string' && STATUSES.has(value);
+}
+
+/** 学生端只读取自己的分类结果；坏形状静默忽略，不能拖垮学习单。 */
+export function parseMyOpinionCloudResponse(raw: unknown): Record<string, MyOpinionCloudItem> {
+  const items = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as { items?: unknown }).items
+    : undefined;
+  if (!Array.isArray(items)) return {};
+  const result: Record<string, MyOpinionCloudItem> = {};
+  for (const entry of items) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const row = entry as Record<string, unknown>;
+    const questionId = typeof row.questionId === 'string' ? row.questionId.trim() : '';
+    if (!questionId || !isStatus(row.status)) continue;
+    if (row.status === 'classified') {
+      const categoryName = typeof row.categoryName === 'string' ? row.categoryName.trim() : '';
+      if (!categoryName) continue;
+      const categoryId = typeof row.categoryId === 'string' && row.categoryId.trim() ? row.categoryId.trim() : undefined;
+      result[questionId] = { questionId, status: row.status, ...(categoryId ? { categoryId } : {}), categoryName };
+      continue;
+    }
+    result[questionId] = { questionId, status: row.status };
+  }
+  return result;
+}
+
+export function opinionCloudResultMessage(item: MyOpinionCloudItem): string {
+  if (item.status === 'classified') {
+    const name = item.categoryName?.trim();
+    return name ? `你属于「${name}」` : '正在归类，稍后更新';
+  }
+  if (item.status === 'unclassified') return '你属于「未归入」';
+  if (item.status === 'failed') return '暂未归类';
+  return '正在归类，稍后更新';
+}

@@ -44,6 +44,8 @@ export interface ServerToClientEvents {
    * 空载荷会让客户端要么整份重拉、要么显示过期的一屏。
    */
   'worksheet-open-changed': (data: { worksheetId: string; questionIds: string[] }) => void;
+  /** 服务端 → 学生：教师公布了某题分类结果，或该生已公布题的归类刚刚完成。 */
+  'opinion-cloud-published': (data: { worksheetId: string; questionId: string; published?: boolean }) => void;
   'worksheet-analysis-updated': (data: { worksheetId: string }) => void;
   /** 服务端 → 教师：某段语音作答的转写结果已写入缓存，看板上的语音卡片据此刷新文字。 */
   'audio-transcript-ready': (data: { classroomId?: string; url: string }) => void;

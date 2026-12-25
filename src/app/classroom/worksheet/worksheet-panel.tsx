@@ -12,6 +12,9 @@ import { ReviewFailure, SubmissionHistory, type AnswerReview } from './review-hi
 import { parseAiAdvice, parseAiReferenceScores, type StudentAiReferenceScore } from './student-feedback';
 import { AiReviewFeedback } from './ai-review-feedback';
 import { ReviewThinking } from './review-thinking';
+import { OpinionCloudResult } from './opinion-cloud-result';
+import { parseMyOpinionCloudResponse } from '@/lib/opinion-cloud-mine';
+import type { MyOpinionCloudItem } from '@/lib/opinion-cloud-publish';
 
 import { normalizeGeneration, type WorksheetGeneration } from './worksheet-generation';
 import { subscribeWorksheetAnalysisUpdated } from './worksheet-socket-bus';
@@ -325,6 +328,8 @@ export interface WorksheetQuestionListProps {
   aiReferenceScores?: Record<string, StudentAiReferenceScore>;
   aiAdvice?: Record<string, string>;
   reviews?: AnswerReview[];
+  /** 教师已公布时，学生本人各题的最新分类结果；不传或没有条目即不渲染。 */
+  opinionCloudResults?: Record<string, MyOpinionCloudItem>;
   onRetryReview?: (id: string) => void;
   wrongBlankIndexes?: Record<string, number[]>;
   /** ★ 2026-09-27：答错的空的正确答案（空下标 → 答案）。**只在已提交的题上有内容**。 */
@@ -375,6 +380,7 @@ export function WorksheetQuestionList({
   aiReferenceScores,
   aiAdvice,
   reviews = [],
+  opinionCloudResults = {},
   onRetryReview,
   wrongBlankIndexes,
   correctBlanks,
@@ -439,6 +445,7 @@ export function WorksheetQuestionList({
         const draft = raw ?? emptyDraftFor(node);
         const state = questionDisplayState(statuses[node.id], raw);
         const submitted = statuses[node.id] === 'submitted';
+        const opinionCloudResult = opinionCloudResults[node.id];
         // 已提交 + 不许重交 ⇒ 这一题对学生是「定稿」。控件收起，按钮不出现。
         // 评价题与不计分任务只显示完成状态，不展示待评分的奖励槽位。
         const questionRewardEnabled = questionCanEarnReward(node);
@@ -654,6 +661,7 @@ export function WorksheetQuestionList({
         // 读屏用户识别题目的依据；图文主题没有题型签，也靠它。
         const actions = (<>
             {(interactive || reviewOnly) && !(interactive && showReviewHistory) && <AiReviewFeedback reason={aiReferenceScore?.comment || (feedbackReady ? latestReview?.reason : null)} advice={studentAdvice || (feedbackReady ? latestReview?.advice : null)} review={latestReview} />}
+            {interactive && !previewOnly && submitted && opinionCloudResult && <OpinionCloudResult item={opinionCloudResult} />}
 
             {/* 「提交本题」内联在每题下方，**不做固定底栏**（规格 §3-AC）。
                 ⚠️ 锁住时不渲染按钮，而是说清楚为什么 —— 一个按不动的「重新提交」比
@@ -968,8 +976,9 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
   /** 重试按钮的计数器：+1 ⇒ 重新拉一次（不改 key，避免把面板整个重挂）。 */
   const [reloadToken, setReloadToken] = useState(0);
   const [reviews, setReviews] = useState<AnswerReview[]>([]);
+  const [opinionCloudResults, setOpinionCloudResults] = useState<Record<string, MyOpinionCloudItem>>({});
   const [reviewedAnswers, setReviewedAnswers] = useState<SavedAnswerRow[]>();
-  useEffect(() => { setReviews([]); setReviewedAnswers(undefined); }, [worksheetId]);
+  useEffect(() => { setReviews([]); setReviewedAnswers(undefined); setOpinionCloudResults({}); }, [worksheetId]);
   const retryReview = async (reviewId: string) => {
     try {
       const res = await fetch(`${getApiBaseUrl()}/api/worksheets/${encodeURIComponent(worksheetId!)}/answers/reviews`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getStudentSessionAuthorization() }, body: JSON.stringify({ reviewId }) });
@@ -983,7 +992,7 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
    * 内联箭头每次渲染都是新引用 ⇒ 那条 effect 每帧都跑。今天有 token 守卫兜着不会成环，
    * 但那是**碰巧**（守卫在调用之前）—— 别把这个当许可。
    */
-  const handleCleared = useCallback(() => { setReviews([]); setReviewedAnswers(undefined); setReloadToken((n) => n + 1); }, []);
+  const handleCleared = useCallback(() => { setReviews([]); setReviewedAnswers(undefined); setOpinionCloudResults({}); setReloadToken((n) => n + 1); }, []);
 
   useEffect(() => {
     if (!worksheetId) {
@@ -1004,6 +1013,9 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
         //     那正是这次要修的那个症状，只是换了个成因。宁可整块报错 + 给一个重试按钮
         //     （下面那个 `error` 卡片），也不要让他看着空白以为自己白写了。
         //   · 提交记录现在也是多次提交题目的作答展示本身，所以和题目、作答一起读。
+        const opinionCloudPromise = fetch(`${base}/opinion-cloud/mine`, { credentials: 'include', headers: auth, signal: controller.signal })
+          .then(response => response.ok ? response.json() : null)
+          .catch(() => null);
         const [viewRes, rowsRes, reviewsRes] = await Promise.all([
           fetch(`${base}/student-view`, { credentials: 'include', headers: auth, signal: controller.signal }),
           // ⚠️ 与 `student-view` **分两条路**（不是把那五列塞进 `student-view` 的响应体）：
@@ -1045,12 +1057,14 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
           /** ★ 2026-09-30：这间课堂已开放的题 id（`manual` 档用；更老的服务端不发这一格）。 */
           openQuestions?: unknown;
         };
-        const [rowsData, reviewsData] = await Promise.all([
+        const [rowsData, reviewsData, opinionCloudData] = await Promise.all([
           rowsRes.json().catch(() => null),
           reviewsRes.json().catch(() => null),
+          opinionCloudPromise,
         ]);
         if (cancelled) return;
         setReviews(Array.isArray(reviewsData?.reviews) ? reviewsData.reviews : []);
+        setOpinionCloudResults(parseMyOpinionCloudResponse(opinionCloudData));
         const rawNodes = data.content && Array.isArray(data.content.nodes) ? data.content.nodes : [];
         const groups = studentVisibleGroups(rawNodes as WorksheetQuestionNode[]);
         const questions = groups.flatMap((group) => group.items.map((item) => item.node));
@@ -1111,6 +1125,7 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
     let cancelled = false;
     let revision = 0;
     let reviewRevision = 0;
+    let opinionRevision = 0;
     const fetchData = async (path: string) => {
       const response = await fetch(`${getApiBaseUrl()}/api/worksheets/${encodeURIComponent(worksheetId)}/${path}`, {
         credentials: 'include', headers: getStudentSessionAuthorization(),
@@ -1124,9 +1139,17 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
         if (!cancelled && current === reviewRevision && history) setReviews(history.reviews ?? []);
       } catch { /* 暂时保留已有评价。 */ }
     };
+    const refreshOpinionCloud = async () => {
+      const current = ++opinionRevision;
+      try {
+        const data = await fetchData('opinion-cloud/mine');
+        if (!cancelled && current === opinionRevision && data) setOpinionCloudResults(parseMyOpinionCloudResponse(data));
+      } catch { /* 暂时保留已有分类结果。 */ }
+    };
     const refresh = async () => {
       const current = ++revision;
       void refreshReviews();
+      void refreshOpinionCloud();
       try {
         const [data, config] = await Promise.all([fetchData('answers'), fetchData('student-view')]);
         if (cancelled || current !== revision || !data) return;
@@ -1144,11 +1167,15 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
     const visible = () => { if (document.visibilityState === 'visible') void refresh(); };
     const timer = window.setInterval(() => { if (active && document.visibilityState === 'visible') void refresh(); }, 5000);
     const submitted = (event: Event) => { if ((event as CustomEvent).detail?.worksheetId === worksheetId) void refresh(); };
+    const opinionCloudChanged = (event: Event) => {
+      if ((event as CustomEvent).detail?.worksheetId === worksheetId) void refreshOpinionCloud();
+    };
     window.addEventListener('worksheet-review-refresh', submitted);
+    window.addEventListener('opinion-cloud-mine-refresh', opinionCloudChanged);
     window.addEventListener('focus', visible);
     document.addEventListener('visibilitychange', visible);
     // 首次加载已并行读取题目和作答；不要在挂载时再发一轮相同请求。
-    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('worksheet-review-refresh', submitted); unsubscribe(); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); };
+    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('worksheet-review-refresh', submitted); window.removeEventListener('opinion-cloud-mine-refresh', opinionCloudChanged); unsubscribe(); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); };
   }, [worksheetId, session?.id, active, reloadToken, onWorksheetOpenSync]);
 
   const questions = load.kind === 'ready' ? load.worksheet.questions : [];
@@ -1337,6 +1364,7 @@ export function WorksheetPanel({ active, classroom, session, toast, setToast, an
                 aiReferenceScores={load.worksheet.aiReferenceScores}
                 aiAdvice={load.worksheet.aiAdvice}
                 reviews={reviews}
+                opinionCloudResults={opinionCloudResults}
                 onRetryReview={retryReview}
                 wrongBlankIndexes={answers.wrongBlankIndexes}
                 correctBlanks={answers.correctBlanks}

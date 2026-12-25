@@ -3318,15 +3318,18 @@
 @keyframes reviewThinking { 0%, 70%, 100% { opacity: .4; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .thinkingDots i, .submitButton .spinner { animation: none; } }
 .reviewThinkingCard { gap: 14px; padding: 14px 18px; border: 1px solid #dbe8f4; border-radius: 14px; background: linear-gradient(110deg, #edf6ff, #fafcff); }
-.opinionCloudResult { position: relative; display: flex; align-items: center; gap: 12px; margin: 14px 0; padding: 14px 16px; overflow: hidden; border: 1px solid #d6e7dd; border-radius: 16px; background: linear-gradient(135deg, #f6fcf8 0%, #eef6ff 100%); box-shadow: 0 6px 18px rgba(61, 117, 96, .08); color: #254c3d; animation: opinionCloudReveal .5s cubic-bezier(.2, .8, .2, 1) both; }
-.opinionCloudResult::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, .7) 45%, transparent 70%); transform: translateX(-110%); animation: opinionCloudShine 1.15s .15s ease-out both; }
-.opinionCloudResultIcon { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #d99a2b; box-shadow: 0 2px 8px rgba(217, 154, 43, .2); animation: opinionCloudPop .55s .08s cubic-bezier(.2, 1.4, .4, 1) both; }
+.opinionCloudResult { position: relative; display: flex; align-items: center; gap: 12px; margin: 14px 0; padding: 14px 16px; overflow: hidden; border: 1px solid #7fc4ae; border-left: 4px solid #3fa98a; border-radius: 16px; background: linear-gradient(135deg, #daf7e9 0%, #e1efff 100%); box-shadow: 0 8px 22px rgba(46, 125, 98, .18); color: #123f30; animation: opinionCloudReveal .5s cubic-bezier(.2, .8, .2, 1) both; }
+.opinionCloudResult::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, .75) 45%, transparent 70%); transform: translateX(-110%); animation: opinionCloudShine 1.15s .15s ease-out both; }
+.opinionCloudResultIcon { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: #fff3cc; color: #c77a00; box-shadow: 0 3px 10px rgba(199, 122, 0, .28); animation: opinionCloudPop .55s .08s cubic-bezier(.2, 1.4, .4, 1) both; }
 .opinionCloudResultBody { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.opinionCloudResultLabel { font-size: .78rem; line-height: 1.4; letter-spacing: .02em; color: #6a8679; }
-.opinionCloudResultMessage { font-size: 1rem; line-height: 1.5; font-weight: 600; color: #254c3d; }
-.opinionCloudResult[data-status='pending'] .opinionCloudResultIcon { color: #5b87b5; box-shadow: 0 2px 8px rgba(91, 135, 181, .18); }
+.opinionCloudResultLabel { font-size: .78rem; line-height: 1.4; letter-spacing: .02em; color: #3f7561; font-weight: 500; }
+.opinionCloudResultMessage { font-size: 1rem; line-height: 1.5; font-weight: 700; color: #123f30; }
+.opinionCloudResult[data-status='pending'] { border-color: #9ec3e6; border-left-color: #4f8fc9; background: linear-gradient(135deg, #e2f1ff 0%, #edf5ff 100%); box-shadow: 0 8px 22px rgba(79, 143, 201, .16); }
+.opinionCloudResult[data-status='pending'] .opinionCloudResultIcon { background: #e8f3ff; color: #3b7fbd; box-shadow: 0 3px 10px rgba(59, 127, 189, .24); }
+.opinionCloudResult[data-status='failed'],
+.opinionCloudResult[data-status='unclassified'] { border-color: #e0c08f; border-left-color: #c58a3a; background: linear-gradient(135deg, #fff4dd 0%, #fdf8ef 100%); box-shadow: 0 8px 22px rgba(197, 138, 58, .16); }
 .opinionCloudResult[data-status='failed'] .opinionCloudResultIcon,
-.opinionCloudResult[data-status='unclassified'] .opinionCloudResultIcon { color: #9a7b4f; box-shadow: 0 2px 8px rgba(154, 123, 79, .16); }
+.opinionCloudResult[data-status='unclassified'] .opinionCloudResultIcon { background: #fff0d4; color: #a86c1b; box-shadow: 0 3px 10px rgba(168, 108, 27, .22); }
 @keyframes opinionCloudReveal { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes opinionCloudPop { 0% { opacity: 0; transform: scale(.5); } 70% { transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes opinionCloudShine { to { transform: translateX(110%); } }

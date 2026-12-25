@@ -676,6 +676,10 @@ export const api = {
     request<{ started: number }>(
       `/api/worksheets/${worksheetId}/opinion-cloud/${questionId}/retry?classroomId=${encodeURIComponent(classroomId)}`,
       { method: 'POST', body: '{}' }),
+  setOpinionCloudPublished: (classroomId: string, worksheetId: string, questionId: string, published: boolean) =>
+    request<{ opinionCloudPublished: Record<string, string[]> }>(
+      `/api/classroom/${encodeURIComponent(classroomId)}/opinion-cloud-published`,
+      { method: 'POST', body: JSON.stringify({ worksheetId, questionId, published }) }),
   /**
    * ★ M7b：AI 外发请求（把本次参与分析的作业发给第三方 AI）。
    * 界面静默调用，但必须先经过 `computeWorksheetAnalysis` 返回的 `canSend` 能力闸门。

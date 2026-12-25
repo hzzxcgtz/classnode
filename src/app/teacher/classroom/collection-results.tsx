@@ -88,6 +88,8 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const [preparedError, setPreparedError] = useState('');
   const [retryingClassifications, setRetryingClassifications] = useState(false);
   const [classificationError, setClassificationError] = useState('');
+  const [publishedOverride, setPublishedOverride] = useState<boolean | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const loadingPreference = supportsPrepared && prepared === undefined;
   const usingPrepared = supportsPrepared && prepared?.enabled === true;
   const categoryMode = cloudEnabled && readOpinionCloudMode(node) === 'categories';
@@ -107,6 +109,8 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
   const categoryClassified = (categoryGroups?.reduce((total, group) => total + group.studentIds.length, 0) ?? 0)
     + categoryUnclassified.length;
   const categorySetupIncomplete = categoryDisplay && opinionCloudCategoryErrors(node).length > 0;
+  const published = publishedOverride ?? opinionCloud?.published ?? false;
+  useEffect(() => { setPublishedOverride(null); }, [worksheetId, node.id, opinionCloud?.published]);
   const categoryPhrases = useMemo(() => categoryGroups
     ? categoryGroups.map(group => ({ phrase: group.name, studentIds: group.studentIds }))
     : [], [categoryGroups]);
@@ -170,6 +174,21 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
     }
   }
 
+  async function togglePublished() {
+    if (publishing) return;
+    setPublishing(true);
+    setClassificationError('');
+    try {
+      const next = !published;
+      const result = await api.setOpinionCloudPublished(classroomId, worksheetId, node.id, next);
+      setPublishedOverride(result.opinionCloudPublished[worksheetId]?.includes(node.id) ?? next);
+    } catch (problem) {
+      setClassificationError(problem instanceof Error ? problem.message : '设置分类公布状态失败，请重试');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   function renderContent(presentation: boolean) {
     const projectionButton = <button ref={presentation ? undefined : launchButton} type="button"
       className={`btn btn-secondary ${styles.projectionButton}`} disabled={!presentation && (waitingPreference || (usingPrepared && sharedPhrases.length === 0))} onClick={() => {
@@ -211,6 +230,11 @@ export function CollectionResults({ classroomId, worksheetId, node, stats, rows,
               </div>}
             </div>
             <div className={styles.cloudControls} role="group" aria-label={`${cloudTitle}展示操作`}>
+              {!presentation && categoryDisplay && <button type="button" className="btn btn-secondary"
+                aria-pressed={published} disabled={publishing || categorySetupIncomplete}
+                onClick={() => void togglePublished()}>
+                {publishing ? '正在更新…' : published ? '已公布 · 停止公布' : '公布分类结果'}
+              </button>}
               {sharedPhrases.length > 0 && (presentation || opinionView === 'cloud') && <>
                 <div className={styles.fontControls} role="group" aria-label={`${cloudTitle}字号`}>
                   <button type="button" className="btn btn-secondary" aria-label={`缩小${cloudTitle}字号`} disabled={fontScale <= 70}

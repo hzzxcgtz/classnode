@@ -39,6 +39,7 @@ import {
   summarizeOpinionCloud,
 } from '../services/opinion-cloud.js';
 import { parseOpinionCloudClassification } from '../services/opinion-cloud-classification.js';
+import { isOpinionCloudPublished } from '../services/opinion-cloud-publish.js';
 import { readAnswerGeneration, advanceAnswerGeneration, answerGenerationFor, type AnswerGeneration } from '../services/answer-generation.js';
 import { analysisOperationKey, beginAnalysisOperation, readAnalysisBatches, resumeAnalysisOperation, stopAnalysisOperation, type AnalysisBatchProgress, type AnalysisOperation } from '../services/analysis-operation.js';
 import crypto from 'crypto';
@@ -1922,9 +1923,16 @@ async function payloadResponse(
       const summary = summarizeOpinionCloud(node, payload.entries.map(entry => ({
         studentId: entry.studentId, classification: byStudent.get(entry.studentId) ?? null,
       })));
-      return summary
-        ? { ...summary, ...opinionCloudQueueSnapshot(opinionCloudScopeKey(classroomId, worksheetId, payload.questionId), summary.version) }
-        : undefined;
+      if (!summary) return undefined;
+      const classroom = await prisma.classroom.findUnique({
+        where: { id: classroomId },
+        select: { opinionCloudPublished: true },
+      });
+      return {
+        ...summary,
+        published: isOpinionCloudPublished(classroom?.opinionCloudPublished, worksheetId, payload.questionId),
+        ...opinionCloudQueueSnapshot(opinionCloudScopeKey(classroomId, worksheetId, payload.questionId), summary.version),
+      };
     })()
     : undefined;
   const sections = node ? analysisSections(node) : [];

@@ -23,6 +23,8 @@ import { formatDuration } from '../services/worksheet-report.js';
 // ★ 2026-09-30：课堂级「逐题开放」。判据在那个服务里（含 `normalizeWorksheetOpen`），
 // 这里只用它；`flattenAnswerable` 用来核「这些题 id 真的在这份单里」（见那个端点的注释）。
 import { normalizeWorksheetOpen, withOpenQuestions } from '../services/worksheet-open.js';
+import { normalizeOpinionCloudPublished, withOpinionCloudPublished } from '../services/opinion-cloud-publish.js';
+import { opinionCloudClassificationVersion } from '../services/opinion-cloud.js';
 import { flattenAnswerable } from '../services/worksheet-heading.js';
 import type { WorksheetContent } from '../services/worksheet-questions.js';
 
@@ -1751,6 +1753,54 @@ router.post('/:id/worksheet-open', async (req, res) => {
   } catch (error) {
     console.error('[Classroom] worksheet-open error:', error);
     res.status(500).json({ error: '设置逐题开放失败' });
+  }
+});
+
+/**
+ * 教师按题控制分类云结果何时推送给学生。
+ * 路径挂在 `/api/classroom` 下，天然由 `classroomAccessGate` 拦下学生令牌。
+ */
+router.post('/:id/opinion-cloud-published', async (req, res) => {
+  try {
+    const prisma: PrismaClient = req.app.get('prisma');
+    const worksheetId = typeof req.body?.worksheetId === 'string' ? req.body.worksheetId : '';
+    const questionId = typeof req.body?.questionId === 'string' ? req.body.questionId : '';
+    const published = req.body?.published;
+    if (!worksheetId || !questionId || typeof published !== 'boolean') {
+      return res.status(400).json({ error: '参数无效' });
+    }
+    const classroom = await prisma.classroom.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, opinionCloudPublished: true },
+    });
+    if (!classroom) return res.status(404).json({ error: '课堂不存在' });
+    const worksheet = await prisma.worksheet.findUnique({
+      where: { id: worksheetId },
+      select: { id: true, content: true },
+    });
+    if (!worksheet) return res.status(404).json({ error: '学习单不存在' });
+    const node = flattenAnswerable((worksheet.content as unknown as WorksheetContent).nodes ?? [])
+      .map(item => item.node)
+      .find(item => item.id === questionId);
+    if (!node) return res.status(400).json({ error: '这一题不在这份学习单里，刷新页面后重试' });
+    if (opinionCloudClassificationVersion(node) === null) {
+      return res.status(400).json({ error: '这道题没有启用完整的分类云分类' });
+    }
+    const next = withOpinionCloudPublished(classroom.opinionCloudPublished, worksheetId, questionId, published);
+    const updated = await prisma.classroom.update({
+      where: { id: classroom.id },
+      data: { opinionCloudPublished: next },
+    });
+    const io = req.app.get('io');
+    if (io) {
+      const payload = { worksheetId, questionId, published };
+      io.to(`classroom:${updated.id}`).emit('opinion-cloud-published', payload);
+      io.to(`teacher:${updated.id}`).emit('opinion-cloud-published', payload);
+    }
+    res.json({ opinionCloudPublished: normalizeOpinionCloudPublished(updated.opinionCloudPublished) });
+  } catch (error) {
+    console.error('[Classroom] opinion-cloud-published error:', error);
+    res.status(500).json({ error: '设置分类公布状态失败' });
   }
 });
 

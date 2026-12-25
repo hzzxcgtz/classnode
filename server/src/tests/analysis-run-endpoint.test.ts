@@ -405,12 +405,16 @@ test('教师预设分类：提交即异步归类、失败可重试；重提交�
 
   const firstSnapshot = await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id), { method: 'POST' });
   assert.equal(firstSnapshot.status, 200);
-  const summary = await firstSnapshot.json() as { opinionCloud?: { submitted: number; groups: Array<{ categoryId: string; studentIds: string[] }>; unclassified: string[]; failed: string[]; pending: string[] } };
+  const summary = await firstSnapshot.json() as { opinionCloud?: { submitted: number; published?: boolean; groups: Array<{ categoryId: string; studentIds: string[] }>; unclassified: string[]; failed: string[]; pending: string[] } };
   assert.equal(summary.opinionCloud?.submitted, 3);
+  assert.equal(summary.opinionCloud?.published, false, '尚未公布给学生的结果不能标记为已公布');
   assert.deepEqual(summary.opinionCloud?.groups.map(group => [...group.studentIds].sort()), [[participants[0]], [participants[1]], []]);
   assert.deepEqual(summary.opinionCloud?.failed, [participants[2]]);
   assert.deepEqual(summary.opinionCloud?.pending, []);
   assert.deepEqual(summary.opinionCloud?.unclassified, []);
+  await prisma.classroom.update({ where: { id: classroom.id }, data: { opinionCloudPublished: { [worksheet.id]: ['q3'] } } });
+  const publishedSnapshot = await (await fetch(payloadUrl(srv.base, worksheet.id, 'q3', classroom.id))).json() as { opinionCloud?: { published?: boolean } };
+  assert.equal(publishedSnapshot.opinionCloud?.published, true, '公布后看板载荷要带上 published');
 
   failWang = false;
   const retried = await fetch(`${srv.base}/api/worksheets/${worksheet.id}/opinion-cloud/q3/retry?classroomId=${classroom.id}`, { method: 'POST' });

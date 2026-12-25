@@ -571,6 +571,8 @@ export interface WorksheetAnalysisFeedback {
 /** 按老师分类的观点云：从逐份提交的归类结果汇总，与全班文字分析互不依赖。 */
 export interface WorksheetOpinionCloudSummary {
   version: string;
+  /** 教师是否已把本题的分类结果公布给学生。 */
+  published: boolean;
   groups: Array<{ categoryId: string; name: string; studentIds: string[] }>;
   unclassified: string[];
   pending: string[];
